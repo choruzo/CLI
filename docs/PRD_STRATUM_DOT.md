@@ -3466,12 +3466,68 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
     límites, y el orden lo pone Claude: **M25 fase 4 (push-to-talk), las mediciones de M29, M29,
     M24 y M26**. El push-to-talk va primero porque el satélite usa su mismo camino (subir audio y
     transcribir con la cola de `VoiceNotes`).
+  - *Investigado el 2026-11-28* (fuentes primarias, salvo donde se dice; sin medir todavía):
+    - **Dónde corre**: el usuario quiere llevar las huellas y el TTS a su servidor de inferencia,
+      con una **Intel Arc Pro B50** (16 GB, 70 W), que ahora no está disponible. Se mide en Windows
+      (Ryzen 5 5600G y RTX 5060 Ti), y los tiempos de la RTX no predicen los de la B50. Eso abre
+      otra decisión: el motor estaría en otra máquina que el daemon.
+    - **TTS**: propuesta del usuario, Qwen3-TTS 0.6B con una voz diseñada antes. Encaja: los
+      modelos son Apache-2.0 y hablan español; el diseño de voz solo existe en el de 1.7B y la
+      clonación, en los Base (0.6B y 1.7B). Se diseña una vez con el grande y el pequeño clona esa
+      voz sintética. El motor candidato es `qwentts.cpp` (MIT, GGML, streaming), con CUDA y Vulkan:
+      la vía Vulkan es la de la B50, con incidencias abiertas en algunas GPU. Las cifras de
+      terceros en otras Arc no sirven para la B50. Ningún texto oficial promete acento de España,
+      y hay que oírlo. Alternativas: Piper es_ES (CPU; `davefx` y `sharvard`) y Chatterbox
+      Multilingual **es-ES** (MIT, unos 3,2 GB), si el acento de Qwen no convence. Kokoro no
+      ofrece una voz identificada como es-ES.
+    - **Huellas**: modelos ONNX de 26–220 MB con `sherpa-onnx` u `onnxruntime`. Trampas: los
+      exports de WeSpeaker no declaran la normalización de la media que necesitan, y algunos CAM++
+      dan huellas que dependen de la duración. La GPU no se da por necesaria hasta medir la CPU.
+    - **Palabra de activación**: openWakeWord solo admite inglés oficialmente, y sus modelos
+      preentrenados son CC BY-NC-SA. LiveKit WakeWord (Apache-2.0) admite español y en su propia
+      prueba, que puede favorecerle, detecta el 89 % con 0,5 falsas activaciones por hora, frente
+      al 46 % de openWakeWord. **Para entrenar genera las voces en LiveKit Cloud** (cuenta y
+      cuota); la detección es local. Falta ver si se puede entrenar con voces locales.
+    - **Satélite**: `wyoming-satellite` está en desuso. Su sucesor, `linux-voice-assistant`, se
+      declara experimental y habla el protocolo de ESPHome con Home Assistant, no con `stratumd`.
+  - *Mediciones del 2026-11-28* (Windows, RTX 5060 Ti y Ryzen 5 5600G; código de opencode con
+    `nan/deepseek-v4-flash`, revisado y recalculado por Claude; las cifras no valen para la B50):
+    - **Voz de respuesta: el usuario eligió de oído la voz C** (hombre adulto, tranquilo y grave;
+      semilla 11), diseñada con Qwen3-TTS 1.7B VoiceDesign. Por defecto se clona con el **0.6B Base
+      y la transcripción (ICL)**. Juntando las cuatro voces, da el mismo WER con Canary que el
+      1.7B (0,62 %; Piper, 2,1–2,5 %), con 1 GB menos de VRAM. Medido con la voz A: el primer byte
+      llega a los 44 ms, pero lo audible empieza a los 462 ms (p95: 787), porque el audio empieza
+      con unos 420 ms de silencio. RTF: 0,32. La **voz C** tiene más silencio y tarda más: 582 ms
+      (p95: 1.129). Simulado con sus llegadas reales, recortarlo y guardar **300 ms de audio antes
+      de reproducir** lo deja en 425 ms (p95: 654) sin cortes en 60 peticiones; sin búfer, 25 de 60
+      se cortan (hasta 162 ms). El 1.7B tuvo además una pausa aislada de 238 ms.
+    - **Huellas: CAM++ zh-en en CPU, provisional** (Apache-2.0; 24 ms para 3 s con 4 hilos; no
+      hace falta GPU). A igualdad de invitados aceptados (1 %, con el umbral puesto en test: solo
+      para comparar), reconoce al miembro en el 90,5 % de las pruebas, y WeSpeaker R293, diez veces
+      más lento, en el 92,2 %. Con 1,5 s y la tele a 5 dB falla cerca del 40 %: se decide con la
+      orden entera, no solo con «Calíope», y en caso de duda es un invitado. El umbral no se
+      traslada: puesto al 1 % en 20 personas, en otras 20 dio un 0,5 % (CAM++) y un 3,6 %
+      (WeSpeaker). Son audiolibros, casi siempre con la misma grabación: **el umbral se fija con
+      voces de casa y el reSpeaker antes de dejar leer datos personales por voz**.
+    - **Palabra de activación: funciona, pero salta sola demasiado para usarla sin más.**
+      Entrenada con LiveKit WakeWord 2.1.3 y 1.650 audios sintéticos. Probada el 2026-11-29 con 106
+      «Calíope» sueltas de voces sintéticas no vistas y 23,6 h de habla real leída en español que
+      no está en el entrenamiento. Con el umbral de fábrica (0,5) detecta el 99 % en limpio, el
+      88 % con tele a 5 dB y el 90 % en una sala simulada a 3 m con tele, y salta sola **0,72
+      veces por hora** (IC 95 %: 0,42–1,16; con música, 1,3). Con 0,65, elegido en otras 23,4 h (0,04/h
+      allí), detecta el 99, el 75 y el 83 %, y salta **0,30** (0,12–0,61). Ningún umbral da a la vez
+      menos de 0,1 por hora y buena detección con ruido. Entre las palabras parecidas, la activan
+      «alíope», «talíope», «¿Cali o Pepe?», «cállate, Pepe» y «Cleopatra». Coste: un 1,2 % de
+      un núcleo del Ryzen (no predice la Raspberry Pi). **Propuesto por Claude, sin medir**: una
+      segunda comprobación en el equipo del daemon (Canary transcribe el audio de la activación y
+      se descarta si no suena a «Calíope»), y otro entrenamiento con esas palabras y habla española
+      como ejemplos negativos. Falta la prueba con el reSpeaker y voces de casa.
   - *Nombre de la palabra de activación*: el usuario pidió uno poco común y fácil de pronunciar.
     Se busca el de 3 o 4 sílabas, con unos 6 fonemas o más, con vocales distintas y que no salga en
-    la tele, las noticias ni la conversación de casa. Candidatos de Claude, que se medirán:
-    *Estrato* (lo que significa Stratum), *Calíope*, *Cobalto* y *Amaru*. Se descartan *Dot*
-    (corto y se confunde con «dos»), *Calima* (sale en los avisos de AEMET), *Alexa* y los nombres
-    de la familia. Elige el usuario cuando se mida.
+    la tele, las noticias ni la conversación de casa. Los candidatos de Claude eran *Estrato*,
+    *Calíope*, *Cobalto* y *Amaru*. Se descartaron *Dot* (corto y se confunde con «dos»), *Calima*
+    (sale en los avisos de AEMET), *Alexa* y los nombres de la familia. **Elegida por el usuario el
+    2026-11-28: «Calíope»**. Es la que se entrena y se mide; las otras solo se retoman si falla.
 
 ### 23.12 Fuera, por ahora
 
