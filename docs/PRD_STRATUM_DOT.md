@@ -3518,10 +3518,18 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
       allí), detecta el 99, el 75 y el 83 %, y salta **0,30** (0,12–0,61). Ningún umbral da a la vez
       menos de 0,1 por hora y buena detección con ruido. Entre las palabras parecidas, la activan
       «alíope», «talíope», «¿Cali o Pepe?», «cállate, Pepe» y «Cleopatra». Coste: un 1,2 % de
-      un núcleo del Ryzen (no predice la Raspberry Pi). **Propuesto por Claude, sin medir**: una
-      segunda comprobación en el equipo del daemon (Canary transcribe el audio de la activación y
-      se descarta si no suena a «Calíope»), y otro entrenamiento con esas palabras y habla española
-      como ejemplos negativos. Falta la prueba con el reSpeaker y voces de casa.
+      un núcleo del Ryzen (no predice la Raspberry Pi). Falta la prueba con el reSpeaker y voces de casa.
+    - **Segunda comprobación con Canary: descartada (2026-11-29).** Se midió en 61,1 h nuevas de
+      audiolibros y 210 audios con voces sintéticas separadas de las de elegir. Con la mejor
+      combinación elegida en dev, Canary deja 8 falsas en limpio y 7 con música (0,13 y 0,11/h),
+      pero con ruido rechaza «Calíope» buenas: detecta el 56 % con tele a 5 dB y el 51 % lejos.
+      Subir el umbral del detector a 0,80, sin Canary, da menos falsas (3 y 4) y detecta más (66 y
+      70 %). Ese 0,80 sale de mirar la prueba: sirve para comparar, no como valor final.
+    - **Siguiente: volver a entrenar el detector.** Solo 9 de los 168 fragmentos de habla negativa
+      del entrenador (el 5 %) son en español, y 3 de 24 en su calibración. Se prueba a darle más
+      peso al español y a añadir voces locales y más ruido. «¿Cali o Pepe?» (contiene /kaliope/),
+      «alíope» y «talíope» **no** se usan como negativos: chocan con la palabra. La prueba final se
+      hace con horas y voces nuevas.
   - *Nombre de la palabra de activación*: el usuario pidió uno poco común y fácil de pronunciar.
     Se busca el de 3 o 4 sílabas, con unos 6 fonemas o más, con vocales distintas y que no salga en
     la tele, las noticias ni la conversación de casa. Los candidatos de Claude eran *Estrato*,
