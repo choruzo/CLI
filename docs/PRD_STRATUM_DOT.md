@@ -3525,11 +3525,28 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
       pero con ruido rechaza «Calíope» buenas: detecta el 56 % con tele a 5 dB y el 51 % lejos.
       Subir el umbral del detector a 0,80, sin Canary, da menos falsas (3 y 4) y detecta más (66 y
       70 %). Ese 0,80 sale de mirar la prueba: sirve para comparar, no como valor final.
-    - **Siguiente: volver a entrenar el detector.** Solo 9 de los 168 fragmentos de habla negativa
-      del entrenador (el 5 %) son en español, y 3 de 24 en su calibración. Se prueba a darle más
-      peso al español y a añadir voces locales y más ruido. «¿Cali o Pepe?» (contiene /kaliope/),
-      «alíope» y «talíope» **no** se usan como negativos: chocan con la palabra. La prueba final se
-      hace con horas y voces nuevas.
+    - **Nuevo entrenamiento, todo en local (2026-11-30): hay un candidato, D1, pero aún no sirve.**
+      Solo 9 de los 168 fragmentos de habla negativa del entrenador eran en español. Se probaron
+      siete entrenamientos: un control con la receta original (B1) y dos semillas de cada receta
+      (más español; además, 120 voces locales de Qwen; y además, más ruido). «¿Cali o Pepe?»,
+      «alíope» y «talíope» no se añadieron como negativos: chocan con la palabra. D1 (más español
+      y voces locales) y su umbral (0,66) se eligieron en dev, y se probaron una vez con 40,1 h y
+      360 audios sintéticos nuevos, frente al modelo anterior (A0) con 0,75:
+      - *Detección*, A0 → D1: limpio, 90,0 → 92,5 %; tele a 5 dB, 60,8 → 78,9 %; lejos,
+        61,4 → 77,8 %. **Casi toda la mejora está en las voces de Qwen**, el motor de las voces
+        locales de entrenamiento. En Piper, Helena y Kokoro (10 grupos de voz) no hay diferencia
+        clara: +1,7 puntos con tele a 5 dB (IC 95 %: −1,7 a 5,0) y +1,7 lejos (−3,3 a 7,5).
+      - *Falsas activaciones por hora*, limpio / música: D1, 0,175 / 0,225; A0, 0,200 / 0,299. La
+        diferencia no es concluyente y **ninguno demuestra menos de 0,1**. En limpio, 4 de las 7 de
+        D1 son de frases con «galeotes».
+      - *La receta no es estable*: D2, igual que D1 salvo la semilla, queda por debajo de A0 en dev.
+        Dar más peso al español, sin más cambios, no mostró una mejora (C1 y C2 quedan por debajo
+        de A0 y B1). Además, todo salía de Common Voice: el entrenador descartó FLEURS.
+      - Los datos de la prueba ya se han visto: no sirven como prueba final de otra versión.
+    - **Siguiente: voces reales con el reSpeaker**, antes de entrenar más. Se graba el audio
+      original, con permiso de cada persona y en dos momentos distintos, y horas de tele y vida
+      normal sin decir «Calíope». Con las mismas grabaciones se comparan D1, A0 y B1. Una parte
+      sirve para fijar el umbral y otra, separada, para probarlo.
   - *Nombre de la palabra de activación*: el usuario pidió uno poco común y fácil de pronunciar.
     Se busca el de 3 o 4 sílabas, con unos 6 fonemas o más, con vocales distintas y que no salga en
     la tele, las noticias ni la conversación de casa. Los candidatos de Claude eran *Estrato*,
