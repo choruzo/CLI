@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Box, Text } from 'ink';
 import { theme } from './theme.js';
 import {
@@ -12,7 +12,6 @@ import {
   liveThinkingPhase,
   shimmerParts,
   strataFrameAt,
-  strataIntervalMs,
   type LiveTurnShape,
 } from './strata-loader.js';
 import { formatInput, type ToolCallState } from './ToolCallBlock.js';
@@ -29,24 +28,16 @@ interface Props {
   item: (LiveTurnShape & { toolCalls?: ToolCallState[] }) | null;
   /** Cuándo empezó el turno, para la frase y los segundos. */
   startedAt: number;
+  now: number;
 }
 
 /**
  * Sobre el input mientras el agente trabaja. Arriba, si hay una tool (o un
  * subagente) corriendo, su icono, nombre y argumento; debajo, siempre, el
- * símbolo de Stratum depositándose y la frase de estratos. Lleva su propio
- * reloj: el de la conversación (250 ms) es lento para la animación, y así solo
- * se repinta esto.
+ * símbolo de Stratum depositándose y la frase de estratos. Comparte reloj con las acciones.
  */
-export function ThinkingIndicator({ seed, item, startedAt }: Props) {
+export function ThinkingIndicator({ seed, item, startedAt, now }: Props) {
   const phase: ThinkingPhase = liveThinkingPhase(item);
-  const interval = strataIntervalMs(phase);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const iv = setInterval(() => setNow(Date.now()), interval);
-    return () => clearInterval(iv);
-  }, [interval]);
-
   const elapsed = Math.max(0, now - startedAt);
   const phrase = thinkingPhrase(seed, phase, elapsed);
   const [before, glint, after] = shimmerParts(phrase, now);

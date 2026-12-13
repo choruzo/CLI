@@ -25,6 +25,7 @@ import type {
   TokenAccounting,
 } from '../../agent/types.js';
 import type { TodoItem } from '../../agent/todo.js';
+import { LiveViewport } from './LiveViewport.js';
 import { useLiveClock } from './spinner.js';
 import { ThinkingIndicator, thinkingIndicatorRows } from './ThinkingIndicator.js';
 import { conversationRows, pinnedPanelRows } from './layout.js';
@@ -122,7 +123,15 @@ interface Props {
   subagentView?: React.ReactNode;
 }
 
-export function ConversationView({
+export function ConversationView(props: Props) {
+  return (
+    <LiveViewport>
+      <ConversationContent {...props} />
+    </LiveViewport>
+  );
+}
+
+function ConversationContent({
   completedItems,
   currentItem,
   inputValue,
@@ -175,7 +184,7 @@ export function ConversationView({
   verbosity,
   subagentView,
 }: Props) {
-  const liveNow = useLiveClock(thinking);
+  const liveNow = useLiveClock(thinking && !subagentView, 200);
   // Un gate (confirmación, preguntas, aprobación de plan) es dueño del teclado.
   const gateOpen = !!pendingConfirm || !!pendingQuestions?.length || !!pendingApproval;
   // Con el agente trabajando el input sigue vivo: lo enviado es steering.
@@ -273,6 +282,7 @@ export function ConversationView({
       {overlay}
       {showIndicator && (
         <ThinkingIndicator
+          now={liveNow}
           seed={String(completedItems.length)}
           item={liveAgentItem}
           startedAt={turnStartRef.current ?? Date.now()}

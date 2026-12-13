@@ -45,7 +45,7 @@ export const STRATA_FRAMES: readonly string[] = SEQUENCE.map((rows) => cell(rows
 
 /** Cadencia por fase: con una tool en marcha el depósito va más deprisa. */
 export function strataIntervalMs(phase: ThinkingPhase): number {
-  return phase === 'tool' ? 70 : 120;
+  return phase === 'tool' ? 200 : 400;
 }
 
 export function strataFrameAt(now: number, phase: ThinkingPhase): string {

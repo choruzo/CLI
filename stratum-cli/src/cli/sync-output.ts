@@ -13,11 +13,15 @@
  * `STRATUM_NO_SYNC_OUTPUT=1` si algún terminal lo pinta mal.
  */
 
+import { LiveFrameDiff } from './live-frame-diff.js';
+
 export const SYNC_BEGIN = '\x1b[?2026h';
 export const SYNC_END = '\x1b[?2026l';
 
 interface Output {
   isTTY?: boolean;
+  columns?: number;
+  rows?: number;
   // `any` para aceptar la sobrecarga de `write` de `process.stdout` sin reescribirla.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   write: (chunk: any, ...rest: any[]) => boolean;
@@ -57,6 +61,7 @@ export function installSyncOutput(
   proc: Pick<NodeJS.Process, 'once' | 'off'> = process,
 ): () => void {
   if (!out.isTTY || env['STRATUM_NO_SYNC_OUTPUT'] === '1') return () => undefined;
+  const diff = new LiveFrameDiff();
   const original = out.write;
   let pending: string | null = null;
   const flush = (): void => {
@@ -67,14 +72,17 @@ export function installSyncOutput(
   };
   out.write = function patched(this: unknown, chunk: unknown, ...rest: unknown[]): boolean {
     if (rest.length === 0 && isFrameWrite(chunk)) {
+      const frame = diff.update(chunk, out.columns, out.rows);
+      if (!frame) return true;
       if (pending === null) {
-        pending = chunk;
+        pending = frame;
         queueMicrotask(flush);
       } else {
-        pending += chunk;
+        pending += frame;
       }
       return true;
     }
+    diff.reset();
     flush();
     return original.call(out, chunk, ...rest);
   };
