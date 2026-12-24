@@ -140,6 +140,29 @@ export function launch({
     scrollback: () => lines(true).join('\n'),
     /** Bytes crudos emitidos por el proceso (secuencias ANSI incluidas). */
     raw: () => raw,
+    /** Las celdas visibles, por filas, con su color (para pintar la pantalla como imagen). */
+    cells() {
+      const buf = term.buffer.active;
+      const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+      return Array.from({ length: term.rows }, (_, y) => {
+        const line = buf.getLine(buf.viewportY + y);
+        const row = [];
+        for (let x = 0; x < term.cols; x++) {
+          const c = line?.getCell(x);
+          if (c?.getWidth() === 0) continue; // la segunda mitad de un carácter ancho
+          row.push({
+            char: c?.getChars() ?? '',
+            width: c?.getWidth() ?? 1,
+            fg: c?.isFgRGB() ? hex(c.getFgColor()) : c?.isFgPalette() ? c.getFgColor() : 'default',
+            bg: c?.isBgRGB() ? hex(c.getBgColor()) : c?.isBgPalette() ? c.getBgColor() : 'default',
+            bold: !!c?.isBold(),
+            dim: !!c?.isDim(),
+            inverse: !!c?.isInverse(),
+          });
+        }
+        return row;
+      });
+    },
     /** Lecturas del pty `{ at, bytes }` desde el arranque. */
     chunks: () => chunks,
     /** `{ exitCode }` cuando el proceso ha terminado; `null` mientras vive. */

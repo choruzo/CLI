@@ -35,12 +35,12 @@ export const APP =
 /** La CLI compilada: la que arranca y para el daemon del test. */
 export const CLI = process.env.STRATUM_E2E_CLI ?? join(ROOT, '..', 'stratum-cli', 'dist', 'index.js');
 
-function tauriDriver() {
+export function tauriDriver() {
   const local = join(homedir(), '.cargo', 'bin', WINDOWS ? 'tauri-driver.exe' : 'tauri-driver');
   return existsSync(local) ? local : 'tauri-driver';
 }
 
-function freePort() {
+export function freePort() {
   return new Promise((res, rej) => {
     const srv = createServer();
     srv.unref();

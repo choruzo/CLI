@@ -28,8 +28,11 @@ export class Session {
     this.id = id;
   }
 
-  /** Abre la app (tauri-driver la lanza) y devuelve la sesión. */
-  static async create(driverUrl, application, timeoutMs = 60_000) {
+  /**
+   * Abre la app (tauri-driver la lanza) y devuelve la sesión. `capabilities`
+   * son capacidades de más para el driver nativo.
+   */
+  static async create(driverUrl, application, timeoutMs = 60_000, capabilities = {}) {
     const started = Date.now();
     let lastError;
     // tauri-driver tarda un poco en escuchar tras lanzarse.
@@ -37,7 +40,7 @@ export class Session {
       try {
         const value = await call(driverUrl, 'POST', '/session', {
           capabilities: {
-            alwaysMatch: { 'tauri:options': { application } },
+            alwaysMatch: { ...capabilities, 'tauri:options': { application } },
           },
         });
         return new Session(driverUrl, value.sessionId);

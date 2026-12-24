@@ -45,6 +45,7 @@ try {
 | `type(texto)` / `key(nombre, veces)` / `submit(texto)` | Teclear, pulsar una tecla de `KEYS`, teclear + Enter |
 | `paste(texto)` / `resize(cols, rows)` | Pegado en bloque, cambio de tamaño |
 | `screen()` / `tail(n)` / `scrollback()` / `raw()` | Pantalla visible, sus últimas líneas, con historial, bytes crudos |
+| `cells()` | Las celdas visibles con su color (la usa `scripts/pilot` para capturar en PNG) |
 | `styleOf(texto)` | Color y atributos de la celda donde empieza ese texto |
 | `waitFor(re)` / `waitGone(re)` / `waitForBanner()` / `waitForIdle()` / `waitExit()` | Esperas; al vencer lanzan con la pantalla en el mensaje |
 | `shot(etiqueta, { last })` | Imprime la pantalla |
