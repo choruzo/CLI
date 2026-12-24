@@ -4,16 +4,15 @@ Cambios de cada versión de la app de escritorio, de la más reciente a la más 
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [0.12.0] — 2026-12-24
 
-Quitar un provider y restablecer un ajuste necesitan una **Stratum CLI** con `stratum config unset --global` (posterior a la 0.17.0); con una más vieja, Ajustes avisa de que hay que actualizarla (y no deja editar los comandos vigilados). `/init` y `/mcp reload` también necesitan esa CLI (revisión 4 del protocolo).
+Acompaña a **Stratum CLI 0.18.0**, que es la que conviene tener instalada. Quitar un provider, restablecer un ajuste, editar los comandos vigilados, `/init` y `/mcp reload` la necesitan; con una más vieja, Ajustes avisa de que hay que actualizarla.
 
 ### Añadido
 - **Más ajustes sin salir de Desktop**, siempre con confirmación en la ventana nativa y de elemento en elemento: los hosts privados que puede leer `web_fetch`, los destinos de cada entorno y, en cada provider, la ventana y la visión de un modelo concreto, los plazos y la caché. Los comandos vigilados, las palabras destructivas y los textos que se ocultan en las salidas también se editan, pero **solo para proteger más**: aflojarlos sigue siendo cosa de `stratum config`. Los textos que se ocultan no se enseñan nunca, solo su motivo.
 - **Permitir durante 10, 30 o 60 minutos** al aprobar, como en Dot: no vuelve a preguntar por esa herramienta y ese destino en esa sesión. La ventana nativa enseña cuánto dura y qué abarca. Los permisos vigentes se ven sobre el campo de mensaje y se revocan con un clic. Nunca se ofrece en lo que exige una política ni en lo que pide teclear una frase.
 - **Volver al valor por defecto** en Ajustes: cada ajuste cambiado tiene «Restablecer» (o «Quitar», si no tiene uno). Los que llevan candado lo confirman en la ventana nativa.
 - **Quitar un provider** desde Ajustes, siempre con confirmación en la ventana nativa, que dice qué se borra y qué ajustes lo siguen nombrando. El de por defecto no se quita mientras haya otros: antes se elige otro.
-
 - **`/init [foco]`** (modo código): el agente explora el proyecto y crea o actualiza su `STRATUM.md`, con las confirmaciones de siempre. Sin sesión abierta, la abre en la carpeta elegida.
 - **Recargar los servers MCP** de la sesión, con el botón «Recargar» del panel *Montaje* o `/mcp reload`; dice cuántos conectaron y por qué no los demás. `/mcp` abre el panel.
 - **Panel de subagentes** (modo código, `/subagents`): los del último turno, con lo que se les pidió, por dónde van, las herramientas que usaron, los ficheros que cambiaron y lo que entregaron.

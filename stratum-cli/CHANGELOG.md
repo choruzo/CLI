@@ -6,18 +6,21 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 > Las versiones anteriores a la 0.2.1-beta.0 solo existen como tags de git: la primera publicación en npm fue la 0.2.1-beta.0.
 
-## [Sin publicar]
+## [0.18.0] — 2026-12-24
+
+Es la versión de la CLI que necesita **Stratum Desktop 0.12.0** (revisión 4 del protocolo). Stratum Dot 0.4.1 y Stratum Desktop 0.11.0 siguen funcionando con ella y avisan de que el daemon es más nuevo.
 
 ### Añadido
 - **`stratum config unset <clave> --global`**: quita una clave de la config global para que vuelva a valer su valor por defecto. Valida el resultado antes de escribir y guarda una copia del fichero.
 - `stratum config list --global --json` incluye `guards`: la acción por defecto de cada comando vigilado. Lo usa Stratum Desktop para dejar solo endurecerlos.
-- **`sessions.init` y `sessions.reloadMcp`** para clientes del protocolo (revisión 4): `/init` y `/mcp reload` en las sesiones del daemon. Stratum Dot 0.4.1 y Stratum Desktop 0.11.0 siguen funcionando y avisan de que el daemon es más nuevo.
+- **`sessions.init` y `sessions.reloadMcp`** para clientes del protocolo (revisión 4): `/init` y `/mcp reload` en las sesiones del daemon.
 
 ### Cambiado
 - `stratum init` y `/init` dan por escrito `STRATUM.md` también si el agente lo edita, y ya no insisten si se canceló o si denegaste la escritura.
 
 ### Corregido
 - **Pegar un texto largo en el chat ya no pierde trozos.** Si el terminal lo entregaba en varias lecturas seguidas, algunas se pisaban y el mensaje salía incompleto.
+- El chat parpadea menos en conversaciones largas y con subagentes trabajando.
 - Al completar un comando o recuperar un mensaje del historial, el cursor queda al final del texto.
 
 ## [0.17.0] — 2026-11-28
