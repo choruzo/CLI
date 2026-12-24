@@ -1,8 +1,881 @@
 {
-  "generatedAt": "2026-11-11T16:19:33.8943568+01:00",
+  "generatedAt": "2026-12-25T00:59:11.0041164+01:00",
   "repository": "choruzo/CLI",
   "branch": "main",
   "commits": [
+    {
+      "sha": "a7a31a645c84c52faf16495b44a8e93a26280d7f",
+      "date": "2026-12-25T00:55:41+01:00",
+      "author": "Javi_1",
+      "subject": "chore(release): Dot 0.5.0",
+      "add": 20,
+      "del": 14,
+      "files": 9
+    },
+    {
+      "sha": "76bc2416bab1926504d864e7e59e6aa91b51d15d",
+      "date": "2026-12-24T23:37:45+01:00",
+      "author": "Javi_1",
+      "subject": "chore: release v0.18.0",
+      "add": 3,
+      "del": 3,
+      "files": 2
+    },
+    {
+      "sha": "7e8a0297bf704069e76ad1b3f35ac9ff6107f8fb",
+      "date": "2026-12-24T23:28:56+01:00",
+      "author": "Javi_1",
+      "subject": "chore: CHANGELOG de la CLI 0.18.0 y Desktop 0.12.0",
+      "add": 13,
+      "del": 11,
+      "files": 7
+    },
+    {
+      "sha": "d1f974f0f15d0867b16bd398c894a16061d420da",
+      "date": "2026-12-24T22:32:56+01:00",
+      "author": "Javi_1",
+      "subject": "fix(desktop): un adjunto pequeño ya no se queda en «Copiando…»",
+      "add": 102,
+      "del": 13,
+      "files": 4
+    },
+    {
+      "sha": "e7fdbff7aeaef17793e407c4d08db74cfd94bade",
+      "date": "2026-12-24T22:11:02+01:00",
+      "author": "Javi_1",
+      "subject": "docs(desktop): suites E2E, sus topes y las listas de Ajustes en el README",
+      "add": 19,
+      "del": 5,
+      "files": 1
+    },
+    {
+      "sha": "a9becaceb7b4c96dc5e4a6e46f2ffbb585b92249",
+      "date": "2026-12-24T21:33:09+01:00",
+      "author": "Javi_1",
+      "subject": "test(desktop): el proceso de un E2E acaba aunque WebKit siga vivo",
+      "add": 22,
+      "del": 2,
+      "files": 1
+    },
+    {
+      "sha": "c9fe03a04be7e08bb97ee23fe9d3d911cc6de7c4",
+      "date": "2026-12-24T20:33:13+01:00",
+      "author": "Javi_1",
+      "subject": "test(desktop): plazos en los E2E para que un cuelgue falle y diga dónde",
+      "add": 79,
+      "del": 52,
+      "files": 4
+    },
+    {
+      "sha": "28fef4c014377b1d41844f56227aa05ff380c1df",
+      "date": "2026-12-24T19:18:00+01:00",
+      "author": "Javi_1",
+      "subject": "feat(desktop,cli): editar listas y mapas en Ajustes",
+      "add": 2202,
+      "del": 90,
+      "files": 15
+    },
+    {
+      "sha": "4566f59ec7a4e1d44250d2f0a89d3549d6e10f48",
+      "date": "2026-12-24T19:01:14+01:00",
+      "author": "Javi_1",
+      "subject": "feat(desktop,cli): /init, /mcp reload y panel de subagentes",
+      "add": 1274,
+      "del": 75,
+      "files": 39
+    },
+    {
+      "sha": "1cdc5ccdceb2e24bff755fa528d4c189cd926869",
+      "date": "2026-12-24T18:43:05+01:00",
+      "author": "Javi_1",
+      "subject": "feat(desktop): permitir 10, 30 o 60 minutos al aprobar, y E2E de la frase",
+      "add": 390,
+      "del": 67,
+      "files": 24
+    },
+    {
+      "sha": "78b426b579e5f17c7bde8010ecfef5deb2c090f0",
+      "date": "2026-12-24T18:31:17+01:00",
+      "author": "Javi_1",
+      "subject": "feat(desktop,cli): restablecer un ajuste y quitar un provider",
+      "add": 921,
+      "del": 90,
+      "files": 23
+    },
+    {
+      "sha": "9e5bd4c572da9a58696793891bc49e345dd9b7c9",
+      "date": "2026-12-24T18:21:21+01:00",
+      "author": "Javi_1",
+      "subject": "test(desktop): E2E en WebKit, arrastre por coordenadas y clic que cierra su ventana",
+      "add": 26,
+      "del": 9,
+      "files": 3
+    },
+    {
+      "sha": "a5960b1a1d6f0c6a11e1c5deb796ac739d962c2b",
+      "date": "2026-12-24T18:21:21+01:00",
+      "author": "Javi_1",
+      "subject": "fix(cli): pegar un texto largo en el chat ya no pierde trozos",
+      "add": 231,
+      "del": 39,
+      "files": 18
+    },
+    {
+      "sha": "83fc418a7858e6eaf77e2b4f216d3311c62a239d",
+      "date": "2026-12-24T17:40:57+01:00",
+      "author": "Javi_1",
+      "subject": "feat(pilot): manejar la CLI, Desktop y Dot paso a paso en un laboratorio aislado",
+      "add": 1762,
+      "del": 5,
+      "files": 16
+    },
+    {
+      "sha": "2c51986d4c7bcfb8d63597c2404bce76efab4286",
+      "date": "2026-12-24T15:12:43+01:00",
+      "author": "Javi_1",
+      "subject": "feat(dot): la marca se mueve con la voz mientras se graba una nota",
+      "add": 187,
+      "del": 16,
+      "files": 15
+    },
+    {
+      "sha": "ad85df03b4ffff374e73093c3f8766a4034d01c8",
+      "date": "2026-12-24T14:16:45+01:00",
+      "author": "Javi_1",
+      "subject": "feat(dot): rediseño «Carril», reposo y escucha, y aprobar desde el chat",
+      "add": 2716,
+      "del": 1045,
+      "files": 56
+    },
+    {
+      "sha": "e9b947b89e034db571c7156fe74102316454ea93",
+      "date": "2026-12-13T18:36:05+01:00",
+      "author": "Javi_1",
+      "subject": "fix(cli): reduce el parpadeo del chat en conversaciones largas y con subagentes",
+      "add": 267,
+      "del": 18,
+      "files": 8
+    },
+    {
+      "sha": "dfa46e6ea108bec6f6df93d8250c69793d5ed24c",
+      "date": "2026-11-30T03:15:48+01:00",
+      "author": "Javi_1",
+      "subject": "docs: M29, resultado del nuevo entrenamiento de la palabra de activación",
+      "add": 22,
+      "del": 5,
+      "files": 1
+    },
+    {
+      "sha": "f681fec34f8a36c4f80d3e86e58617dcfbe3494c",
+      "date": "2026-11-29T14:06:46+01:00",
+      "author": "Javi_1",
+      "subject": "docs: M29, Canary descartado como filtro de la palabra de activación",
+      "add": 12,
+      "del": 4,
+      "files": 1
+    },
+    {
+      "sha": "c7d971e365e95d5f13de5f065c34d39dfd95395e",
+      "date": "2026-11-29T11:12:07+01:00",
+      "author": "Javi_1",
+      "subject": "docs: mediciones de M29 (voz de respuesta, huellas y palabra de activación)",
+      "add": 60,
+      "del": 4,
+      "files": 1
+    },
+    {
+      "sha": "13b5758e7b30ed7e5724e648b7d59937b9cec0fc",
+      "date": "2026-11-28T12:30:06+01:00",
+      "author": "Javi_1",
+      "subject": "fix(ci): Dot en Linux necesita libasound2-dev (cpal sobre ALSA)",
+      "add": 4,
+      "del": 2,
+      "files": 2
+    },
+    {
+      "sha": "421d748783523ac8a65dc6a4c874b16966e1ab94",
+      "date": "2026-11-28T12:15:35+01:00",
+      "author": "Javi_1",
+      "subject": "chore: release v0.17.0",
+      "add": 3,
+      "del": 3,
+      "files": 2
+    },
+    {
+      "sha": "a37cec2e7fd44ddf8a722bf1672a76e691d14878",
+      "date": "2026-11-28T12:09:14+01:00",
+      "author": "Javi_1",
+      "subject": "test: plazos holgados en tres tests que caían con la suite entera",
+      "add": 9,
+      "del": 5,
+      "files": 3
+    },
+    {
+      "sha": "760640c6760f8c0debe6e9149ad76aceb108f8a4",
+      "date": "2026-11-28T11:55:39+01:00",
+      "author": "Javi_1",
+      "subject": "chore(release): Dot 0.4.1 y la entrada 0.17.0 del changelog de la CLI",
+      "add": 46,
+      "del": 16,
+      "files": 9
+    },
+    {
+      "sha": "f6fb59713a4ddac868c247810e35cf8895cfc11a",
+      "date": "2026-11-28T11:43:30+01:00",
+      "author": "Javi_1",
+      "subject": "docs: notas de voz en Dot (M25 fase 4, partes 1–4)",
+      "add": 28,
+      "del": 0,
+      "files": 2
+    },
+    {
+      "sha": "f856fb3f8972bff776f449ff5994524e13906d8a",
+      "date": "2026-11-28T11:26:40+01:00",
+      "author": "Javi_1",
+      "subject": "fix(dot): soltar fuera del micro del chat tira la nota",
+      "add": 23,
+      "del": 2,
+      "files": 2
+    },
+    {
+      "sha": "7637388ae9208b9dfa65926c193e68e6a4b65c9b",
+      "date": "2026-11-28T11:25:08+01:00",
+      "author": "Javi_1",
+      "subject": "feat(dot): botón de micro en el chat para notas de voz",
+      "add": 718,
+      "del": 6,
+      "files": 6
+    },
+    {
+      "sha": "c15be0fd0f03a3b200a516e8e1456cf6d7ade3d9",
+      "date": "2026-11-28T10:49:58+01:00",
+      "author": "Javi_1",
+      "subject": "feat(dot): rediseño del compacto como paleta de comandos",
+      "add": 271,
+      "del": 40,
+      "files": 3
+    },
+    {
+      "sha": "9489fdd448fc67a528e64f2b30e742d3602b573b",
+      "date": "2026-11-27T21:53:40+01:00",
+      "author": "Javi_1",
+      "subject": "fix(dot): start ya no tiene el candado de la nota mientras abre el micro (colgaba Dot al perder el foco)",
+      "add": 78,
+      "del": 10,
+      "files": 1
+    },
+    {
+      "sha": "21cdc3b283baaf639da9e936a0b7040ec68781dd",
+      "date": "2026-11-27T21:48:38+01:00",
+      "author": "Javi_1",
+      "subject": "fix(dot): el atajo pasa a Ctrl+Alt+D (Ctrl+Alt+Space lo usa la app de Claude)",
+      "add": 11,
+      "del": 9,
+      "files": 4
+    },
+    {
+      "sha": "d52f25672501f7374d2690864ca766875e3ef2ac",
+      "date": "2026-11-27T21:39:08+01:00",
+      "author": "Javi_1",
+      "subject": "fix(dot): soltar el atajo sin nota no borra el error del arranque",
+      "add": 27,
+      "del": 1,
+      "files": 1
+    },
+    {
+      "sha": "2b197751722dd9e43a1e27f391106d264d19f7d5",
+      "date": "2026-11-27T21:33:54+01:00",
+      "author": "Javi_1",
+      "subject": "feat(dot): push-to-talk con el atajo mantenido y su presentación en el compacto",
+      "add": 1508,
+      "del": 54,
+      "files": 7
+    },
+    {
+      "sha": "6a48d384d4edf3a0bc19d0a070f306b246f26227",
+      "date": "2026-11-27T20:34:38+01:00",
+      "author": "Javi_1",
+      "subject": "fix(dot): una sola nota a la vez sin carrera en start, y prueba con un micro elegido por nombre",
+      "add": 102,
+      "del": 2,
+      "files": 1
+    },
+    {
+      "sha": "adacfc2ab12c17ff7253fce1ebb66c70b12a858c",
+      "date": "2026-11-27T20:24:23+01:00",
+      "author": "Javi_1",
+      "subject": "feat(dot): grabación nativa del micrófono y subida por voice.*",
+      "add": 2207,
+      "del": 42,
+      "files": 18
+    },
+    {
+      "sha": "ba38e1d6912087c121b1b87e8bb217ec0e0b720c",
+      "date": "2026-11-27T19:38:22+01:00",
+      "author": "Javi_1",
+      "subject": "fix(daemon): como mucho 4 subidas de push-to-talk abiertas en todo el daemon",
+      "add": 47,
+      "del": 9,
+      "files": 5
+    },
+    {
+      "sha": "17b0944e5beeb8e8292f661fbc4e8f46693684de",
+      "date": "2026-11-27T19:35:12+01:00",
+      "author": "Javi_1",
+      "subject": "feat(daemon): push-to-talk con voice.begin|append|end|cancel",
+      "add": 1345,
+      "del": 17,
+      "files": 6
+    },
+    {
+      "sha": "280bb695520899864008209890ee41ad8db735b2",
+      "date": "2026-11-27T19:23:13+01:00",
+      "author": "Javi_1",
+      "subject": "fix(trace): la fuente de una nota de voz admite cualquier client.kind",
+      "add": 1,
+      "del": 1,
+      "files": 1
+    },
+    {
+      "sha": "e6587bff0300c9ae94a2dd27796f873c3fdc3a1e",
+      "date": "2026-11-27T19:22:25+01:00",
+      "author": "Javi_1",
+      "subject": "feat(protocol): contrato de voice.begin|append|end|cancel para el push-to-talk (M25 fase 4, revisión 3)",
+      "add": 142,
+      "del": 3,
+      "files": 7
+    },
+    {
+      "sha": "8aeda8e83681347733d1a29f493886696c92bd2f",
+      "date": "2026-11-27T19:08:06+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): M29 sin niños, orden de los hitos y candidatos a palabra de activación",
+      "add": 10,
+      "del": 2,
+      "files": 1
+    },
+    {
+      "sha": "1e3e26d64420b29b8200cfc86ca70a3366b6c724",
+      "date": "2026-11-27T18:09:56+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): M29, Dot para la casa (varias personas y satélite de voz); la activación y los hablantes salen de M25",
+      "add": 55,
+      "del": 29,
+      "files": 1
+    },
+    {
+      "sha": "352df9ffa677a3145d67df71f4063caba2c3d10c",
+      "date": "2026-11-27T17:51:32+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): diseño del push-to-talk en Dot y fases 5 y 6 de M25 (activación por voz y hablantes)",
+      "add": 89,
+      "del": 3,
+      "files": 1
+    },
+    {
+      "sha": "348888693e63a5237827daa90d54c21708d396cd",
+      "date": "2026-11-27T17:42:01+01:00",
+      "author": "Javi_1",
+      "subject": "feat(doctor): área voice con el modelo, el runtime y el dispositivo de las notas (M25)",
+      "add": 390,
+      "del": 18,
+      "files": 15
+    },
+    {
+      "sha": "dcf42d8fcc3fb8e7fc1a751e2d6a0a6deab8e12f",
+      "date": "2026-11-27T14:18:06+01:00",
+      "author": "Javi_1",
+      "subject": "feat(voice): notas de voz de Telegram transcritas en local en el companion (M25 fase 3)",
+      "add": 3455,
+      "del": 31,
+      "files": 29
+    },
+    {
+      "sha": "353712b54cbabbe11e3b2da892a07749cd89c364",
+      "date": "2026-11-27T12:47:52+01:00",
+      "author": "Javi_1",
+      "subject": "test(voice): el comentario del worker falso habla de la sonda de carga",
+      "add": 3,
+      "del": 3,
+      "files": 1
+    },
+    {
+      "sha": "b900e87055d92ed9f911df91cafa08b43a87ed06",
+      "date": "2026-11-27T12:47:41+01:00",
+      "author": "Javi_1",
+      "subject": "feat(voice): sonda de la GPU al cargar y umbral de silencio medido (M25 fase 2)",
+      "add": 224,
+      "del": 71,
+      "files": 9
+    },
+    {
+      "sha": "9bfdd5aa91ebda01f659291d000b0c1bbbde2d8e",
+      "date": "2026-11-27T10:49:16+01:00",
+      "author": "Javi_1",
+      "subject": "feat(voice): modelo Canary en local, descarga verificada y stratum voice (M25 fase 2)",
+      "add": 6490,
+      "del": 6,
+      "files": 27
+    },
+    {
+      "sha": "b49f01bc6d03db8d6ce888dc90cc285744556ac7",
+      "date": "2026-11-27T00:22:01+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): resultados de la fase 1 de M25 (notas largas, troceo y sumas de Canary)",
+      "add": 84,
+      "del": 7,
+      "files": 1
+    },
+    {
+      "sha": "9cfdb7d7e4c3edd8358a84157702157cfd15b663",
+      "date": "2026-11-25T13:41:57+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): diseño de M25, notas de voz transcritas en local con Canary-1B-v2",
+      "add": 107,
+      "del": 3,
+      "files": 1
+    },
+    {
+      "sha": "3570ca624194ff2357a9d4cbf875369f574a190a",
+      "date": "2026-11-22T12:39:26+01:00",
+      "author": "Javi_1",
+      "subject": "feat(home-assistant): proponer y borrar automatizaciones propias con confirmación forzada (M27 fase 2)",
+      "add": 1502,
+      "del": 32,
+      "files": 26
+    },
+    {
+      "sha": "ce718c0b45aa1ef75b8aa48c6eb3f7391cf0b974",
+      "date": "2026-11-22T11:57:28+01:00",
+      "author": "Javi_1",
+      "subject": "feat(home-assistant): automatizaciones, trazas, registro y avisos de solo lectura (M27 fase 1)",
+      "add": 3164,
+      "del": 123,
+      "files": 24
+    },
+    {
+      "sha": "db83f0ffbf1664d0ac99b18d7b660750a426c122",
+      "date": "2026-11-21T23:50:51+01:00",
+      "author": "Javi_1",
+      "subject": "fix(ci): los instaladores de Dot se nombran sin espacios, como los sirve GitHub",
+      "add": 6,
+      "del": 2,
+      "files": 1
+    },
+    {
+      "sha": "8b091f477e08dcfaf675f2fcf52f2a286a65e1ed",
+      "date": "2026-11-21T23:33:03+01:00",
+      "author": "Javi_1",
+      "subject": "test(reminders): la zona de Madrid se fija antes de calcular las fechas del test",
+      "add": 23,
+      "del": 19,
+      "files": 1
+    },
+    {
+      "sha": "332dad454f69385b2e7382564629a4c32d74ccf7",
+      "date": "2026-11-21T23:26:46+01:00",
+      "author": "Javi_1",
+      "subject": "chore: release v0.16.0",
+      "add": 3,
+      "del": 3,
+      "files": 2
+    },
+    {
+      "sha": "9c8e7ad3043dfb8832a06a3840849284901562c9",
+      "date": "2026-11-21T23:21:29+01:00",
+      "author": "Javi_1",
+      "subject": "test(daemon): más margen en el test de avisos de degradación con la suite entera",
+      "add": 3,
+      "del": 2,
+      "files": 1
+    },
+    {
+      "sha": "f7fc7d392b1a77de3ad24e84526702e648b8aaaf",
+      "date": "2026-11-21T23:05:11+01:00",
+      "author": "Javi_1",
+      "subject": "feat(dot): auto-update, aviso de CLI ausente y release firmada (Dot 0.4.0)",
+      "add": 1426,
+      "del": 83,
+      "files": 35
+    },
+    {
+      "sha": "d80d167fd459f52775c60d85d3b5aa6fc8f287e2",
+      "date": "2026-11-21T22:29:44+01:00",
+      "author": "Javi_1",
+      "subject": "feat(m23): avisos de degradación del asistente y desfase de versiones",
+      "add": 2612,
+      "del": 63,
+      "files": 95
+    },
+    {
+      "sha": "ba95f91fbfae05da3035b3b34a8d9b12f8362384",
+      "date": "2026-11-21T20:13:01+01:00",
+      "author": "Javi_1",
+      "subject": "feat(dot): panel Health con el diagnóstico del daemon (doctor.run)",
+      "add": 466,
+      "del": 5,
+      "files": 19
+    },
+    {
+      "sha": "5c1949f1742536ab07d194732d1f89ed0fb6df59",
+      "date": "2026-11-21T20:12:59+01:00",
+      "author": "Javi_1",
+      "subject": "feat(daemon): la caja arranca con el daemon y stratum doctor diagnostica al asistente",
+      "add": 1972,
+      "del": 1,
+      "files": 19
+    },
+    {
+      "sha": "0fdf1981d4a80db95a0a8e1468e1a15ac68a8561",
+      "date": "2026-11-21T12:49:54+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): escritura en grocy con aprobación (compra, despensa, recetas y menú)",
+      "add": 2115,
+      "del": 235,
+      "files": 15
+    },
+    {
+      "sha": "faa39f402494e138c6c523329c7ddbc3322c9362",
+      "date": "2026-11-21T12:23:17+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): conector grocy de solo lectura (despensa, recetas, menú y compra)",
+      "add": 3744,
+      "del": 10,
+      "files": 30
+    },
+    {
+      "sha": "b3f2ae7477f83beef7d2679e8b5817fd8aef6f63",
+      "date": "2026-11-21T11:35:28+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): M28, despensa, recetas y menú con Grocy, antes de M23",
+      "add": 74,
+      "del": 0,
+      "files": 1
+    },
+    {
+      "sha": "3e352a45e788cab1db2235e51d1bf0ac6400bc8f",
+      "date": "2026-11-20T23:46:50+01:00",
+      "author": "Javi_1",
+      "subject": "feat(memory): cambios del agente en Dot y Desktop con deshacer, y dreaming que aplica lo claro",
+      "add": 1224,
+      "del": 15,
+      "files": 42
+    },
+    {
+      "sha": "7c5ea477134368f0abc4fcca136d52273e07e584",
+      "date": "2026-11-20T23:20:41+01:00",
+      "author": "Javi_1",
+      "subject": "feat(memory): el agente corrige o retira lo que ya no es cierto en su memoria",
+      "add": 954,
+      "del": 4,
+      "files": 15
+    },
+    {
+      "sha": "0f5c618260c3de06ff1cb84ccc9da27369d85b47",
+      "date": "2026-11-20T22:47:37+01:00",
+      "author": "Javi_1",
+      "subject": "fix(memory): la extracción del asistente no repite lo ya analizado ni lo ya recordado",
+      "add": 273,
+      "del": 21,
+      "files": 5
+    },
+    {
+      "sha": "cf17355ef7a487b335e08d198de860d73919eee7",
+      "date": "2026-11-20T22:27:10+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): M27 aceptado (automatizaciones propuestas) y orden M23, M27, M24–M26",
+      "add": 13,
+      "del": 8,
+      "files": 1
+    },
+    {
+      "sha": "ef219d0c48c94218ca054d7b0aa751509d218caa",
+      "date": "2026-11-20T21:48:13+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): hitos M23–M27 hacia un asistente local completo",
+      "add": 66,
+      "del": 0,
+      "files": 1
+    },
+    {
+      "sha": "5a7239a3a25be1383d1f36ac40dfdcd9687da908",
+      "date": "2026-11-20T21:07:12+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): M22 cerrado; la caja se paraba al apagar el equipo",
+      "add": 4,
+      "del": 0,
+      "files": 1
+    },
+    {
+      "sha": "3eda1b6807e9ca32f03b798b84f2953b1285dcdc",
+      "date": "2026-11-20T12:27:22+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): M22 parte 4, historial de Home Assistant (ha_historial)",
+      "add": 835,
+      "del": 17,
+      "files": 10
+    },
+    {
+      "sha": "0709f8f27a32cfd07e4f861173e858584c3b6392",
+      "date": "2026-11-20T11:35:34+01:00",
+      "author": "Javi_1",
+      "subject": "feat(mcp): M22 parte 3, MCP por Streamable HTTP en companion.mcp.servers",
+      "add": 783,
+      "del": 23,
+      "files": 8
+    },
+    {
+      "sha": "6ef4740ba1a9252d32f16262b0cf29881db0bcfe",
+      "date": "2026-11-20T10:23:49+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): M22 parte 2, Google Calendar en el conector google",
+      "add": 1542,
+      "del": 24,
+      "files": 12
+    },
+    {
+      "sha": "163b40fe1d74e03525ea025b93b731a6afb06b13",
+      "date": "2026-11-19T21:38:15+01:00",
+      "author": "Javi_1",
+      "subject": "feat(watches): M22 fase 4, lanzar una rutina al saltar y comprobaciones de aemet, renfe y google",
+      "add": 1931,
+      "del": 119,
+      "files": 44
+    },
+    {
+      "sha": "a3f21749af60bedf789bbe6cd6203c2c365d7d47",
+      "date": "2026-11-19T21:07:16+01:00",
+      "author": "Javi_1",
+      "subject": "feat(watches): M22 fase 3, watches.*, propose_watch, stratum watches y panel en Dot",
+      "add": 3619,
+      "del": 51,
+      "files": 50
+    },
+    {
+      "sha": "d2f59cbab80a20fab4fb08d092c0826ed92fc789",
+      "date": "2026-11-19T10:22:42+01:00",
+      "author": "Javi_1",
+      "subject": "feat(watches): M22 fase 2, vigilantes evaluados por el daemon",
+      "add": 3740,
+      "del": 2,
+      "files": 30
+    },
+    {
+      "sha": "e53b110de5d20295f01edba33b115926454a73da",
+      "date": "2026-11-19T09:42:27+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): M22 fase 1, comprobaciones de conector y ha_comprobar",
+      "add": 1083,
+      "del": 31,
+      "files": 16
+    },
+    {
+      "sha": "c2fdd25e400496307e542013aee76e5f7c4ef18c",
+      "date": "2026-11-18T22:56:59+01:00",
+      "author": "Javi_1",
+      "subject": "fix(home-assistant): listas de entity_id metidas en un texto y mensaje de DNS más claro",
+      "add": 48,
+      "del": 4,
+      "files": 5
+    },
+    {
+      "sha": "183d524b33d8de4315416858b4c0976375146510",
+      "date": "2026-11-18T22:41:05+01:00",
+      "author": "Javi_1",
+      "subject": "feat(crtm): autobuses urbanos (M9) e interurbanos (M89); estilos del panel de recordatorios en Dot",
+      "add": 1303,
+      "del": 104,
+      "files": 30
+    },
+    {
+      "sha": "35e03610d832ea30d4e02164f856156828d60525",
+      "date": "2026-11-18T21:20:33+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): M21 fase 3, conector google (Gmail y Tasks con OAuth propio)",
+      "add": 3718,
+      "del": 6,
+      "files": 19
+    },
+    {
+      "sha": "4e8dc0244e8bb1e5c8161c35eccfa403d7c7ff66",
+      "date": "2026-11-18T07:26:24+01:00",
+      "author": "Javi_1",
+      "subject": "fix(ci): horas de 24 h en los avisos de Dot y tests que no dependen del equipo",
+      "add": 21,
+      "del": 7,
+      "files": 4
+    },
+    {
+      "sha": "6b3203f593886612ef4d023883e0b253e7694c77",
+      "date": "2026-11-17T23:59:54+01:00",
+      "author": "Javi_1",
+      "subject": "feat(dot): M21, recordatorios en Dot",
+      "add": 1088,
+      "del": 29,
+      "files": 26
+    },
+    {
+      "sha": "958438932a754b1a5dec0f17b87f84872f0afa2a",
+      "date": "2026-11-17T23:46:06+01:00",
+      "author": "Javi_1",
+      "subject": "feat(reminders): M21 fase 4, recordatorios del companion en el daemon",
+      "add": 2801,
+      "del": 14,
+      "files": 27
+    },
+    {
+      "sha": "3bda595612d4c4ebd4f284cecb77a03ad1e1f6cf",
+      "date": "2026-11-17T22:51:46+01:00",
+      "author": "Javi_1",
+      "subject": "feat(protocol): M21, contrato de los recordatorios del companion",
+      "add": 171,
+      "del": 5,
+      "files": 7
+    },
+    {
+      "sha": "f16152fca03f09793f1c1bcde8b89d0589ac5291",
+      "date": "2026-11-17T22:27:32+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): M21 fase 2, conector aemet (tiempo y avisos)",
+      "add": 3960,
+      "del": 4,
+      "files": 29
+    },
+    {
+      "sha": "1a4f0d95217c6c8088a23eec50e96828ee743c90",
+      "date": "2026-11-17T21:36:53+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): M21 fase 1, conector crtm (transporte de Madrid)",
+      "add": 5014,
+      "del": 2,
+      "files": 41
+    },
+    {
+      "sha": "1ecca51984d02f78847d7e5722b7199ab5bb63d8",
+      "date": "2026-11-17T21:36:51+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): M21, más conectores y recordatorios",
+      "add": 89,
+      "del": 0,
+      "files": 1
+    },
+    {
+      "sha": "c0f013c2e232db50dffd9ca8a94b9af780987b0f",
+      "date": "2026-11-17T20:27:21+01:00",
+      "author": "Javi_1",
+      "subject": "feat(eval): M20, escenarios de los conectores con server de fixtures",
+      "add": 511,
+      "del": 26,
+      "files": 15
+    },
+    {
+      "sha": "7822e2719e12fc64588722d2fbe968486d0b89c1",
+      "date": "2026-11-12T08:51:25+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): M20 fase 3 probada con la ventana real de Dot",
+      "add": 2,
+      "del": 1,
+      "files": 1
+    },
+    {
+      "sha": "20d6d318d6d703831e3a4c0b844ea2cb2c725c58",
+      "date": "2026-11-12T08:51:12+01:00",
+      "author": "Javi_1",
+      "subject": "test(dot): E2E de la confirmación nativa al activar un conector",
+      "add": 311,
+      "del": 1,
+      "files": 3
+    },
+    {
+      "sha": "2853b036c397ef1dc126afbd22735d647d904e53",
+      "date": "2026-11-12T08:45:49+01:00",
+      "author": "Javi_1",
+      "subject": "fix(connectors): Renfe larga distancia ignora el CANCELED del tiempo real",
+      "add": 79,
+      "del": 85,
+      "files": 8
+    },
+    {
+      "sha": "fa72712c32e93d20a5cc7628c1803dc8c2e9231f",
+      "date": "2026-11-12T08:22:10+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): M20 fase 4, secretos de conectores y Home Assistant",
+      "add": 2637,
+      "del": 59,
+      "files": 34
+    },
+    {
+      "sha": "5ef8c5df4672c260b1ef753242deb8064b450a7b",
+      "date": "2026-11-11T23:38:23+01:00",
+      "author": "Javi_1",
+      "subject": "feat(dot): M20 fase 3, panel de conectores y confirmación nativa",
+      "add": 1247,
+      "del": 15,
+      "files": 28
+    },
+    {
+      "sha": "e7c0cdedd21733901211b63e019440ce3dd4ee27",
+      "date": "2026-11-11T20:55:58+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): M20 fase 2b, larga y media distancia de Renfe",
+      "add": 3373,
+      "del": 108,
+      "files": 26
+    },
+    {
+      "sha": "1b80948904d049351c2940e6b004220a9be1b2bb",
+      "date": "2026-11-11T20:30:40+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): M20 fase 2a, conector Renfe Cercanías",
+      "add": 19840,
+      "del": 4,
+      "files": 43
+    },
+    {
+      "sha": "6126088f99b0e306f4165e50642ec2d89249c3d3",
+      "date": "2026-11-11T19:56:58+01:00",
+      "author": "Javi_1",
+      "subject": "feat(connectors): M20 fase 1, conectores del companion con Open-Meteo",
+      "add": 5170,
+      "del": 67,
+      "files": 60
+    },
+    {
+      "sha": "72c9bed09329935941cdfec7ad920fcbd04ce711",
+      "date": "2026-11-11T18:59:17+01:00",
+      "author": "Javi_1",
+      "subject": "docs(prd): M20 catálogo de conectores del companion",
+      "add": 188,
+      "del": 0,
+      "files": 1
+    },
+    {
+      "sha": "2ee0f30947ed012255fae508815bbb7412fe5790",
+      "date": "2026-11-11T17:55:53+01:00",
+      "author": "Javi_1",
+      "subject": "feat(config,companion): M18 avisos de config, cierre del hito",
+      "add": 324,
+      "del": 3,
+      "files": 8
+    },
+    {
+      "sha": "c856ff9f4b806cb6f6bd4174b2cb4d14def223ab",
+      "date": "2026-11-11T17:18:41+01:00",
+      "author": "Javi_1",
+      "subject": "docs(definition): roadmap §9 al día con los hitos cerrados y M0–M19",
+      "add": 10,
+      "del": 6,
+      "files": 1
+    },
+    {
+      "sha": "48d2d147e387c8334c95157a77d1cbf4f4fa8ca6",
+      "date": "2026-11-11T16:19:41+01:00",
+      "author": "Javi_1",
+      "subject": "docs(landing): CLI 0.15.0 y Desktop 0.11.0",
+      "add": 470,
+      "del": 15,
+      "files": 6
+    },
     {
       "sha": "7b617350c86a969a417e2f30bdc8160e7336b9b9",
       "date": "2026-11-11T14:50:36+01:00",
@@ -3629,396 +4502,41 @@
       "add": 174,
       "del": 0,
       "files": 1
-    },
-    {
-      "sha": "c48fce7ec9a8c02ef147f80a1f2785c73d644790",
-      "date": "2026-05-29T20:24:41+02:00",
-      "author": "Javi_1",
-      "subject": "fix: increase timeout duration for AbortSignal in InitAgent",
-      "add": 1,
-      "del": 1,
-      "files": 1
-    },
-    {
-      "sha": "b84300485cb59f80266c3a0e0384e6224c128538",
-      "date": "2026-05-29T20:21:57+02:00",
-      "author": "Javi_1",
-      "subject": "fix: update onSend handler in Banner component to use handleSend function",
-      "add": 1,
-      "del": 1,
-      "files": 1
-    },
-    {
-      "sha": "efc4d7be4e3dce9136826f9a0eed8af976ee4288",
-      "date": "2026-05-29T20:13:21+02:00",
-      "author": "Javi_1",
-      "subject": "feat: enhance SSH client with connection pooling, command execution options, and security features",
-      "add": 387,
-      "del": 75,
-      "files": 1
-    },
-    {
-      "sha": "fcbe735aef9468fe8a360e0cc3c3e719a3fcbbf0",
-      "date": "2026-05-29T20:07:30+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add native SSH client support with connection pooling and file transfer tools",
-      "add": 276,
-      "del": 4,
-      "files": 1
-    },
-    {
-      "sha": "15ebde52f42f3f7d198b610e1832adf4f8d35132",
-      "date": "2026-05-29T19:20:54+02:00",
-      "author": "Javi_1",
-      "subject": "feat: implement tool session disabling and enhance tool schema filtering",
-      "add": 26,
-      "del": 19,
-      "files": 2
-    },
-    {
-      "sha": "a827ea74bc58919df78c539782e5b2fc58752a6e",
-      "date": "2026-05-29T18:33:04+02:00",
-      "author": "Javi_1",
-      "subject": "feat: enhance .gitignore handling and add lastPrompt tracking in SynthesisProvider",
-      "add": 103,
-      "del": 25,
-      "files": 3
-    },
-    {
-      "sha": "7b9255c4cb7f918f7d4a7903fc55a65ef8cbbc3d",
-      "date": "2026-05-29T18:23:08+02:00",
-      "author": "Javi_1",
-      "subject": "feat: enhance command input area with real-time autocompletion and add CommandPalette component",
-      "add": 46,
-      "del": 17,
-      "files": 3
-    },
-    {
-      "sha": "49b482e05bbdcb96efbe385fffba40e3f45dd0f0",
-      "date": "2026-05-29T18:16:31+02:00",
-      "author": "Javi_1",
-      "subject": "Fix , implement Hito 2",
-      "add": 149,
-      "del": 41,
-      "files": 3
-    },
-    {
-      "sha": "4e668573ae64ce806a7cfd296f8b53bee9e1f1e8",
-      "date": "2026-05-29T17:56:13+02:00",
-      "author": "Javi_1",
-      "subject": "feat: enhance session management and add diagnostic commands",
-      "add": 68,
-      "del": 0,
-      "files": 3
-    },
-    {
-      "sha": "71a9f7dc33b80be36347d6eb8720159946e8cf52",
-      "date": "2026-05-29T17:26:37+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add packing step to GitHub release workflow",
-      "add": 9,
-      "del": 2,
-      "files": 1
-    },
-    {
-      "sha": "a6cfb54184e75b546c83c9b285ca4e0ba74aee2d",
-      "date": "2026-05-29T14:31:25+02:00",
-      "author": "Javi_1",
-      "subject": "DOC, implementacion Hito2. Actualiza la documentación de los módulos CLI, config, memory, providers y sessions para reflejar los cambios en la implementación y el estado de los hitos. Se añade el módulo de memoria y se implementan nuevas funcionalidades en el manejo de sesiones. Se corrigen fechas y se amplían descripciones en el roadmap. Se mejora la gestión de comandos y se documentan nuevas características como la compresión de contexto y la persistencia de sesiones.",
-      "add": 833,
-      "del": 173,
-      "files": 9
-    },
-    {
-      "sha": "4d4eb0395f82935ba68575a0c5b8117f51a5342d",
-      "date": "2026-05-29T14:07:02+02:00",
-      "author": "Javi_1",
-      "subject": "feat: implement Hito 2 — Memory Layer 1",
-      "add": 2315,
-      "del": 113,
-      "files": 28
-    },
-    {
-      "sha": "8db12142f469a826ea716c5fe45dc086781a1a07",
-      "date": "2026-05-29T08:27:40+02:00",
-      "author": "Javi_1",
-      "subject": "chore: release v0.1.4",
-      "add": 3,
-      "del": 3,
-      "files": 2
-    },
-    {
-      "sha": "9525c75fbf07e2269573180673cba22aa547217f",
-      "date": "2026-05-29T08:27:19+02:00",
-      "author": "Javi_1",
-      "subject": "chore: remove npm publish step until NPM_TOKEN is configured",
-      "add": 0,
-      "del": 15,
-      "files": 1
-    },
-    {
-      "sha": "8d60af60fc06f0685e49011dc3b03eb9a64c249e",
-      "date": "2026-05-29T08:14:29+02:00",
-      "author": "Javi_1",
-      "subject": "chore: release v0.1.3",
-      "add": 3,
-      "del": 3,
-      "files": 2
-    },
-    {
-      "sha": "9af69a7de4ece31052be9e0a771e19ba687da06e",
-      "date": "2026-05-29T08:14:00+02:00",
-      "author": "Javi_1",
-      "subject": "fix: kill entire process group on timeout to prevent orphan processes blocking streams on Linux",
-      "add": 39,
-      "del": 9,
-      "files": 1
-    },
-    {
-      "sha": "ac215cb1999747120adc4dd34f6663051f8900ac",
-      "date": "2026-05-28T23:28:44+02:00",
-      "author": "Javi_1",
-      "subject": "fix: release script manages git commit and tag directly to avoid Windows npm-git integration issues",
-      "add": 8,
-      "del": 2,
-      "files": 1
-    },
-    {
-      "sha": "817f645485bbddc1af563cd48e1fef7094316cdc",
-      "date": "2026-05-28T23:27:20+02:00",
-      "author": "Javi_1",
-      "subject": "chore: release v0.1.2",
-      "add": 4,
-      "del": 4,
-      "files": 3
-    },
-    {
-      "sha": "aa61391f90af3afb4849d9e59c1c72f26594ed7c",
-      "date": "2026-05-28T22:43:34+02:00",
-      "author": "Javi_1",
-      "subject": "feat: bump version to 0.1.1 in package.json and package-lock.json",
-      "add": 3,
-      "del": 3,
-      "files": 2
-    },
-    {
-      "sha": "637994d4448377d2976d8922467d287cb6cd83a3",
-      "date": "2026-05-28T22:33:52+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add GitHub Actions workflow for automated release process",
-      "add": 81,
-      "del": 0,
-      "files": 1
-    },
-    {
-      "sha": "73de0ddd205fe11f65459f014d8a51abf3c23535",
-      "date": "2026-05-28T22:33:41+02:00",
-      "author": "Javi_1",
-      "subject": "feat: enhance ESLint rules and add release script for version management",
-      "add": 126,
-      "del": 30,
-      "files": 4
-    },
-    {
-      "sha": "6c2319e71fd05c16c8cf3724965d36d7b9e0a61c",
-      "date": "2026-05-28T22:02:02+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add versioning strategy and release pipeline details to project definition",
-      "add": 105,
-      "del": 1,
-      "files": 1
-    },
-    {
-      "sha": "aa64b6509dfb0e670a4617ce4a611968906a9e7c",
-      "date": "2026-05-28T21:53:45+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add `/init` command to scan project and generate/update `STRATUM.md`",
-      "add": 279,
-      "del": 0,
-      "files": 2
-    },
-    {
-      "sha": "c1e949957146e92645be5b23c73f38c670c4e55a",
-      "date": "2026-05-28T21:29:32+02:00",
-      "author": "Javi_1",
-      "subject": "feat: extend AgentEvent.done to include 'error' stop reason and update UI specifications for scrolling behavior",
-      "add": 73,
-      "del": 7,
-      "files": 2
-    },
-    {
-      "sha": "dacf71ddf0cd70d0dde24615214a5153388219b4",
-      "date": "2026-05-28T21:14:00+02:00",
-      "author": "Javi_1",
-      "subject": "feat: update project definition with healthCheck implementation details and decision ID generation process",
-      "add": 75,
-      "del": 23,
-      "files": 1
-    },
-    {
-      "sha": "b7d025f95be402997f3fdaafbf63b4fdad0ee87a",
-      "date": "2026-05-28T20:39:23+02:00",
-      "author": "Javi_1",
-      "subject": "feat: implement dual-mode markdown rendering for agent responses",
-      "add": 124,
-      "del": 7,
-      "files": 2
-    },
-    {
-      "sha": "4f5116040e5ac28b50516df0a9eead5a71ab7a33",
-      "date": "2026-05-28T16:53:49+02:00",
-      "author": "Javi_1",
-      "subject": "feat: update milestone 1 tasks to completed in project definition",
-      "add": 7,
-      "del": 7,
-      "files": 1
-    },
-    {
-      "sha": "e6bc5e3a6057340ff486ae671e4356868d5b7f51",
-      "date": "2026-05-28T15:23:35+02:00",
-      "author": "Javi_1",
-      "subject": "test: add tests for runCommand and useAgentStream functionality",
-      "add": 282,
-      "del": 2,
-      "files": 3
-    },
-    {
-      "sha": "c89257705e735c02a927d8db6d58e3851a81757f",
-      "date": "2026-05-28T15:12:04+02:00",
-      "author": "Javi_1",
-      "subject": "fix: handle AbortError in streamWithRetry and improve error formatting in run command",
-      "add": 28,
-      "del": 8,
-      "files": 3
-    },
-    {
-      "sha": "a2ff856e70ea852c936a18ecf5d906a9c55e5fc1",
-      "date": "2026-05-28T14:33:42+02:00",
-      "author": "Javi_1",
-      "subject": "feat: enhance shell command instructions for Windows and update bash tool shell handling",
-      "add": 28,
-      "del": 1,
-      "files": 2
-    },
-    {
-      "sha": "9695c55033de65fb7c965de804fc3a9db30ffed5",
-      "date": "2026-05-28T14:18:57+02:00",
-      "author": "Javi_1",
-      "subject": "style: aplicar formato Prettier a todo el codebase",
-      "add": 355,
-      "del": 273,
-      "files": 27
-    },
-    {
-      "sha": "f7f10219bc22de5cfaa0794241adfe71b489ed5b",
-      "date": "2026-05-28T14:16:56+02:00",
-      "author": "Javi_1",
-      "subject": "fix: update hook file paths to absolute paths in settings.json",
-      "add": 3,
-      "del": 3,
-      "files": 1
-    },
-    {
-      "sha": "736b858140a2b4acad271267301faacde1754bc2",
-      "date": "2026-05-28T14:11:42+02:00",
-      "author": "Javi_1",
-      "subject": "fix: corregir incumplimientos de spec 12.1 y 12.3 en el core agent loop",
-      "add": 159,
-      "del": 96,
-      "files": 4
-    },
-    {
-      "sha": "8896661cc013127d978cad048147c5077de56d45",
-      "date": "2026-05-28T13:41:06+02:00",
-      "author": "Javi_1",
-      "subject": "feat: implement Hito 1 — Core Agent Loop",
-      "add": 4063,
-      "del": 77,
-      "files": 45
-    },
-    {
-      "sha": "48f75fc4aa23b169dbb8d79a0df23e61f76f3e0a",
-      "date": "2026-05-28T09:49:18+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add hooks for documentation updates, linting, and distribution blocking in settings",
-      "add": 36,
-      "del": 0,
-      "files": 1
-    },
-    {
-      "sha": "2254bfb91f3077d0c6b6e85022b669f7faebb0a2",
-      "date": "2026-05-28T09:41:24+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add hooks for documentation updates, linting, and validation in Stratum CLI",
-      "add": 184,
-      "del": 0,
-      "files": 6
-    },
-    {
-      "sha": "91091756ca1a4a733034a75ff777eeca50c9b5a9",
-      "date": "2026-05-28T09:40:55+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add architecture and roadmap documentation for Stratum CLI",
-      "add": 216,
-      "del": 0,
-      "files": 4
-    },
-    {
-      "sha": "204786912edf5b50798778256a4d7abd1aa592f9",
-      "date": "2026-05-27T23:41:18+02:00",
-      "author": "Javi_1",
-      "subject": "feat: implement Hito 0 — Stratum CLI scaffolding",
-      "add": 5237,
-      "del": 7,
-      "files": 22
-    },
-    {
-      "sha": "3e622b8f46c35abe6065fdc100c4e58fafd62fca",
-      "date": "2026-05-27T21:22:48+02:00",
-      "author": "Javi_1",
-      "subject": "Update UI specifications and implementation details for Stratum CLI, including enhancements to the ASCII art display and color handling in terminal interactions.",
-      "add": 285,
-      "del": 59,
-      "files": 2
-    },
-    {
-      "sha": "27f79c8b93859c844db3a021101cbba4754e43a3",
-      "date": "2026-05-27T21:07:48+02:00",
-      "author": "Javi_1",
-      "subject": "Add UI specifications for various components and functionalities in Stratum CLI",
-      "add": 16,
-      "del": 0,
-      "files": 1
-    },
-    {
-      "sha": "ea5068f6991da48334c5950465a4c225231d7402",
-      "date": "2026-05-27T20:57:52+02:00",
-      "author": "Javi_1",
-      "subject": "Add related documents section to project definition and create UI specification document",
-      "add": 521,
-      "del": 0,
-      "files": 2
-    },
-    {
-      "sha": "aad9f3ba90c12b07f06c351a7774875c1f70356a",
-      "date": "2026-05-27T20:38:57+02:00",
-      "author": "Javi_1",
-      "subject": "Add detailed technical specifications and event schema for Stratum CLI",
-      "add": 488,
-      "del": 0,
-      "files": 1
-    },
-    {
-      "sha": "2ce1ac8aab4f49e9d7bfe4301299f7fd8b21ec2c",
-      "date": "2026-05-27T19:49:09+02:00",
-      "author": "Javi_1",
-      "subject": "first commit",
-      "add": 570,
-      "del": 0,
-      "files": 2
     }
   ],
   "tags": [
+    {
+      "name": "dot-v0.5.0",
+      "date": "2026-12-25T00:55:41+01:00"
+    },
+    {
+      "name": "desktop-v0.12.0",
+      "date": "2026-12-24T23:37:45+01:00"
+    },
+    {
+      "name": "v0.18.0",
+      "date": "2026-12-24T23:37:45+01:00"
+    },
+    {
+      "name": "dot-v0.4.1",
+      "date": "2026-11-28T12:30:06+01:00"
+    },
+    {
+      "name": "v0.17.0",
+      "date": "2026-11-28T12:15:35+01:00"
+    },
+    {
+      "name": "dot-updater",
+      "date": "2026-11-21T23:33:03+01:00"
+    },
+    {
+      "name": "dot-v0.4.0",
+      "date": "2026-11-21T23:33:03+01:00"
+    },
+    {
+      "name": "v0.16.0",
+      "date": "2026-11-21T23:33:03+01:00"
+    },
     {
       "name": "v0.15.0",
       "date": "2026-11-11T16:00:34+01:00"

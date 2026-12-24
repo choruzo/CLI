@@ -16,7 +16,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=1cc584e973" />
+    <link rel="stylesheet" href="./styles.css?v=a3765f2703" />
   </head>
   <body>
     <a class="skip" href="#main">Saltar al contenido</a>
@@ -438,14 +438,14 @@ stratum logs tail 100</code></pre></div>
               Desde la 0.5.0, Desktop es un cliente de <code>stratumd</code> y <b>necesita la CLI instalada</b>
               (<code>npm i -g stratum-cli</code>, Node 22 o más reciente); si el daemon no está en marcha, lo
               arranca. Los instaladores están en las releases de GitHub con etiqueta <code>desktop-v…</code>;
-              la actual es la <b id="desk-version">0.8.0</b>.
+              la actual es la <b id="desk-version">0.12.0</b>.
             </p>
             <div class="hero-actions doc-downloads">
-              <a class="btn btn-primary" id="dl-exe" href="https://github.com/choruzo/CLI/releases/download/desktop-v0.8.0/Stratum_0.8.0_x64-setup.exe">↓ Windows · .exe</a>
-              <a class="btn" id="dl-msi" href="https://github.com/choruzo/CLI/releases/download/desktop-v0.8.0/Stratum_0.8.0_x64_en-US.msi">↓ Windows · .msi</a>
-              <a class="btn" id="dl-deb" href="https://github.com/choruzo/CLI/releases/download/desktop-v0.8.0/Stratum_0.8.0_amd64.deb">↓ Linux · .deb</a>
-              <a class="btn" id="dl-appimage" href="https://github.com/choruzo/CLI/releases/download/desktop-v0.8.0/Stratum_0.8.0_amd64.AppImage">↓ Linux · .AppImage</a>
-              <a class="btn" id="dl-all" href="https://github.com/choruzo/CLI/releases/tag/desktop-v0.8.0" target="_blank" rel="noreferrer">[ todas las descargas ↗ ]</a>
+              <a class="btn btn-primary" id="dl-exe" href="https://github.com/choruzo/CLI/releases/download/desktop-v0.12.0/Stratum_0.12.0_x64-setup.exe">↓ Windows · .exe</a>
+              <a class="btn" id="dl-msi" href="https://github.com/choruzo/CLI/releases/download/desktop-v0.12.0/Stratum_0.12.0_x64_en-US.msi">↓ Windows · .msi</a>
+              <a class="btn" id="dl-deb" href="https://github.com/choruzo/CLI/releases/download/desktop-v0.12.0/Stratum_0.12.0_amd64.deb">↓ Linux · .deb</a>
+              <a class="btn" id="dl-appimage" href="https://github.com/choruzo/CLI/releases/download/desktop-v0.12.0/Stratum_0.12.0_amd64.AppImage">↓ Linux · .AppImage</a>
+              <a class="btn" id="dl-all" href="https://github.com/choruzo/CLI/releases/tag/desktop-v0.12.0" target="_blank" rel="noreferrer">[ todas las descargas ↗ ]</a>
             </div>
 
             <p>
@@ -467,11 +467,11 @@ curl -fsSL https://taskplatform.pro/install.sh | sh -s -- --desktop</code></pre>
 
             <h4>Linux</h4>
             <div class="code"><pre><code># Debian / Ubuntu
-sudo apt install ./Stratum_0.8.0_amd64.deb
+sudo apt install ./Stratum_0.12.0_amd64.deb
 
 # Cualquier distribución
-chmod +x Stratum_0.8.0_amd64.AppImage
-./Stratum_0.8.0_amd64.AppImage</code></pre></div>
+chmod +x Stratum_0.12.0_amd64.AppImage
+./Stratum_0.12.0_amd64.AppImage</code></pre></div>
 
             <h4>Comprobar la descarga</h4>
             <p>Cada release incluye <code>SHA256SUMS.txt</code>:</p>
@@ -479,7 +479,7 @@ chmod +x Stratum_0.8.0_amd64.AppImage
 sha256sum -c SHA256SUMS.txt --ignore-missing
 
 # Windows (PowerShell): compara el resultado con la línea del fichero
-Get-FileHash .\Stratum_0.8.0_x64-setup.exe -Algorithm SHA256</code></pre></div>
+Get-FileHash .\Stratum_0.12.0_x64-setup.exe -Algorithm SHA256</code></pre></div>
 
             <h4>Actualizaciones</h4>
             <p>
@@ -518,16 +518,16 @@ npm run tauri build       # instaladores</code></pre></div>
               Se abren con <kbd>Ctrl+,</kbd>, con <code>/settings</code> o con el icono ⚙. Editan el mismo
               fichero global que <code>stratum config</code> (<code>~/.stratum/.stratumrc.json</code>), con la
               misma validación: Desktop llama a la CLI instalada para escribirlo, así que necesita una versión
-              de la CLI que sepa <code>stratum config set --global</code>; con una más vieja, Ajustes se queda
-              en solo lectura y te pide actualizar.
+              de la CLI que sepa <code>stratum config set --global</code> (y la 0.18.0 para restablecer un ajuste o
+              quitar un provider); con una más vieja, te pide actualizar.
             </p>
             <div class="tscroll">
               <table class="dtable">
                 <thead><tr><th>Tipo de ajuste</th><th>Cómo se cambia</th></tr></thead>
                 <tbody>
                   <tr><td>Preferencias (modelo por defecto, límites, interfaz, Desktop…)</td><td>Se guardan al momento</td></tr>
-                  <tr><td>Lo que cambia lo que el agente puede hacer (confirmaciones y permisos, providers y claves, memoria remota, capturas en la traza…), marcado con un candado</td><td>Se abre una ventana aparte para confirmar el cambio; si la cierras, no se escribe nada</td></tr>
-                  <tr><td>Lo que ejecuta código o abre acceso (plugins, servidores MCP, SSH, la caja, canales, comandos, listas de reglas)</td><td>Solo desde la CLI (<code>stratum config</code>); Desktop dice si hay algo definido, nunca qué</td></tr>
+                  <tr><td>Lo que cambia lo que el agente puede hacer (confirmaciones y permisos, providers y claves, memoria remota, capturas en la traza…), marcado con un candado</td><td>Se abre una ventana aparte para confirmar el cambio; si la cierras, no se escribe nada. Los comandos vigilados y las palabras destructivas solo se pueden endurecer</td></tr>
+                  <tr><td>Lo que ejecuta código o abre acceso (plugins, servidores MCP, SSH, la caja, canales, comando de pruebas, rutas)</td><td>Solo desde la CLI (<code>stratum config</code>); Desktop dice si hay algo definido, nunca qué</td></tr>
                 </tbody>
               </table>
             </div>
@@ -728,6 +728,6 @@ npm run tauri build       # instaladores</code></pre></div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-    <script src="./guias.js?v=1cc584e973" defer></script>
+    <script src="./guias.js?v=a3765f2703" defer></script>
   </body>
 </html>

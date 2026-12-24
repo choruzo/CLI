@@ -91,20 +91,44 @@ const MILESTONES = [
     body: ["Las sesiones del daemon guardan su conversación entera, compactan lo antiguo a una memoria de sesión con procedencia y sobreviven a un reinicio.", "Stratum Desktop deja su sidecar: es un cliente de stratumd, hermano de la CLI y de Dot, con el asistente embebido como agente."] },
   { id: "M13–M16", title: "Dot como asistente: caja, computer use y rutinas", date: "2026-11-03", track: "dot", status: "done", release: "v0.12.0 · dot 0.2.0 β",
     body: ["companion: el asistente de Dot, con memoria propia y exec solo dentro de su caja (Podman o Docker), vetado fuera antes de cualquier aprobación.", "Computer use en el escritorio virtual de la caja, solo con modelos de visión declarada, y rutinas programadas que el agente propone y tú apruebas."] },
-  { id: "M17–M18", title: "Conectores, memoria y Telegram", date: "2026-11-05", track: "dot", status: "current", release: "v0.13.0 · dot 0.3.0 β",
+  { id: "M17–M18", title: "Conectores, memoria y Telegram", date: "2026-11-05", track: "dot", status: "done", release: "v0.13.0 · dot 0.3.0 β",
     body: ["Concesiones de aprobación de 10, 30 o 60 minutos, conectores MCP propios del companion e inspector de su memoria en Dot.", "El asistente en Telegram: la misma conversación que en Dot, por long polling desde el daemon, con aprobaciones por botones y nunca lo forzado."] },
+  { id: "M19", title: "Memoria estructurada", date: "2026-11-08", track: "dot", status: "done", release: "v0.15.0",
+    body: ["Recuerdos del asistente por secciones, búsqueda en sus conversaciones y dreaming, que propone cambios.", "El agente corrige o retira lo que ya no es cierto; cada cambio se guarda y se deshace."] },
+  { id: "D8", title: "Modo Código", date: "2026-11-11", track: "desktop", status: "done", release: "desktop 0.11.0",
+    body: ["El conmutador Chat | Código: sesiones del agente de código sobre un proyecto real, con cambios git, deshacer turnos y procesos en segundo plano."] },
+  { id: "M20–M23", title: "Conectores propios, vigilantes y siempre listo", date: "2026-11-21", track: "dot", status: "done", release: "v0.16.0 · dot 0.4.0 β",
+    body: ["Conectores propios en una caja aparte: tiempo, transporte, Home Assistant, Google y Grocy.", "Recordatorios, vigilantes que comprueban sin modelo, stratum doctor, avisos de degradación y auto-update de Dot."] },
+  { id: "M25", title: "Notas de voz en local", date: "2026-11-28", track: "dot", status: "current", release: "v0.17.0 · dot 0.4.1 β",
+    body: ["Canary-1B-v2 transcribe en tu equipo las notas de Telegram y las que grabas en Dot; el audio ni sale ni se guarda."] },
+  { id: "M24", title: "Medir al asistente", date: "pendiente", track: "dot", status: "next",
+    body: ["Evals del día a día sobre conectores grabados, para comparar modelos sin depender de la red."] },
+  { id: "M26", title: "Documentos", date: "pendiente", track: "dot", status: "next",
+    body: ["Mandar ficheros al asistente y leer PDF y ofimática dentro de su caja."] },
+  { id: "M29", title: "Dot para la casa", date: "pendiente", track: "dot", status: "next",
+    body: ["Varias personas, cada una con su conversación y su memoria, y un satélite de voz con palabra de activación."] },
   { id: "H18", title: "Tools de diagnóstico", date: "pendiente", track: "cli", status: "next",
     body: ["net_probe, sys_inspect, log_query y service_status."] },
   { id: "H19", title: "Diagnóstico verificado", date: "pendiente", track: "cli", status: "next",
     body: ["Tool diagnosis, perfiles de triaje y .stratum/incidents/."] },
   { id: "H20", title: "Cloud y virtualización", date: "pendiente", track: "cli", status: "next",
-    body: ["Wrappers cloud y de virtualización, contexto activo en la barra."] },
-  { id: "D8", title: "Modo Code", date: "pendiente", track: "desktop", status: "next",
-    body: ["El conmutador Chat | Code: el comportamiento de la CLI sobre un proyecto real, dentro de la app."] }
+    body: ["Wrappers cloud y de virtualización, contexto activo en la barra."] }
 ];
 
 // `match` elige los commits que se cuentan en la tarjeta; sin él, los del hito (`Hito N`).
 const NEWS = [
+  { id: "v0.18 · desktop 0.12.0 · dot 0.5.0 β", title: "Dot se rediseña y Desktop hace más sin la terminal", date: "2026-12-25", match: /\((desktop|dot|cli|desktop,cli|pilot)\)/, since: "2026-12-01T00:00",
+    text: "Dot estrena cinco secciones siempre a la vista, una agenda con recordatorios, rutinas y vigilantes, y aprobar desde el propio chat. Desktop permite 10, 30 o 60 minutos al aprobar, edita más ajustes y los devuelve a su valor por defecto, y suma /init, recargar los MCP y el panel de subagentes. En la CLI, pegar un texto largo ya no pierde trozos y el chat parpadea menos.",
+    pre: "❯ stratum config unset <clave> --global\nStratum_0.12.0_x64-setup.exe · necesita stratum-cli ≥ 0.18\nStratum.Dot_0.5.0_x64-setup.exe · va con stratum-cli 0.18",
+    href: "#dot", more: "qué hace Dot →" },
+  { id: "v0.17 · dot 0.4.1 β", title: "Háblale al asistente", date: "2026-11-28", match: /\((voice|dot|daemon)\)/, since: "2026-11-25T00:00",
+    text: "Notas de voz transcritas en tu equipo con Canary-1B-v2, desde Telegram o manteniendo Ctrl+Alt+D en Dot: el audio no sale ni se guarda. Y Home Assistant a fondo: por qué no saltó una automatización, avisos y automatizaciones que el asistente propone y tú apruebas viendo el YAML entero.",
+    pre: "❯ stratum voice download\n❯ stratum voice status",
+    href: "#dot", more: "qué hace Dot →" },
+  { id: "v0.16 · dot 0.4.0 β", title: "El asistente conoce tu día y avisa solo", date: "2026-11-21", match: /M2[0-8]|\((connectors|watches|reminders|doctor|dot|daemon)\)/, since: "2026-11-11T17:00",
+    text: "Conectores propios en una caja aparte: tiempo, trenes, transporte de Madrid, Home Assistant, Google y Grocy. Recordatorios y vigilantes que comprueban sin gastar modelo, stratum doctor para saber qué falla, y Dot se actualiza solo.",
+    pre: "❯ stratum connectors list\n❯ stratum watches list\n❯ stratum doctor",
+    href: "#dot", more: "qué hace Dot →" },
   { id: "v0.15 · desktop 0.11.0", title: "Desktop programa, y la memoria del asistente se ordena", date: "2026-11-11", match: /M19|\((desktop|memory|cli|ui|question|providers)/, since: "2026-11-06T19:00",
     text: "Desktop estrena el modo código: sesiones del agente de código en una carpeta de proyecto, con perfil, solo lectura, cambios git, deshacer turnos, procesos en segundo plano y /btw. El agente tiene su propio navegador, sin interfaz y sin puertos, para comprobar su trabajo en la app real. La memoria del asistente va por secciones, busca en sus conversaciones y el dreaming propone cambios que solo se aplican si tú quieres.",
     pre: "❯ stratum memory dream\n❯ stratum memory proposals list\nStratum_0.11.0_x64-setup.exe · necesita stratum-cli ≥ 0.15",
@@ -183,9 +207,15 @@ const PR_DETAILS = {
 };
 
 const ROADMAP = [
-  { id: "M17–M18", title: "Conectores e inspector de memoria",
-    text: "El companion se conecta a tus servicios y puedes ver y corregir lo que recuerda cada agente.",
-    why: "siguiente del plano de control" },
+  { id: "M24", title: "Medir al asistente",
+    text: "Una batería de tareas del día a día sobre conectores grabados, para comparar modelos con datos.",
+    why: "saber qué modelo acierta antes de confiarle más" },
+  { id: "M26", title: "Documentos",
+    text: "Mandar ficheros al asistente, desde Dot o Telegram, y leer PDF y ofimática dentro de su caja.",
+    why: "lo que más se le pide a un asistente" },
+  { id: "M29", title: "Dot para la casa",
+    text: "Varias personas, cada una con su conversación y su memoria, y un satélite de voz con palabra de activación.",
+    why: "midiendo la voz antes de diseñarlo" },
   { id: "H18", title: "Diagnóstico puro",
     text: "net_probe, sys_inspect, log_query y service_status, sin dependencias externas.",
     why: "sustrato para el hito 19" },
@@ -194,17 +224,16 @@ const ROADMAP = [
     why: "la pieza diferencial" },
   { id: "H20", title: "Cloud y virtualización",
     text: "Wrappers cloud y de virtualización con el contexto activo visible en la barra.",
-    why: "lo más amplio y lo que más envejece" },
-  { id: "D8", title: "Desktop · modo Code",
-    text: "Conmutador Chat | Code: el comportamiento de la CLI sobre un proyecto real, dentro de la app.",
-    why: "cierra la ruta D0–D8" }
+    why: "lo más amplio y lo que más envejece" }
 ];
 
 const DESK_CARDS = [
   { t: "Modo código", d: "Chat | Código en la barra de título: sesiones del agente de código en una carpeta de proyecto, con perfil, solo lectura, cambios git, deshacer turnos y procesos en segundo plano." },
   { t: "Navegador del agente", d: "Lo que ve el agente cuando abre su navegador para comprobar su trabajo, en vivo y de solo lectura; lo externo lo pide el agente y se confirma." },
   { t: "Memoria por secciones", d: "Los recuerdos del asistente agrupados por perfil, personas, proyectos, temas y áreas, con los cambios que propone el dreaming listos para aplicar o descartar." },
-  { t: "Ajustes editables", d: "Edita el .stratumrc.json global como stratum config: lo inocuo se guarda al momento, lo sensible pide una ventana nativa de confirmación y lo que ejecuta código (plugins, MCP, SSH, la caja) solo se toca desde la CLI." },
+  { t: "Ajustes editables", d: "Edita el .stratumrc.json global como stratum config: lo inocuo se guarda al momento, lo sensible pide una ventana nativa de confirmación, cada cambio se puede restablecer y lo que ejecuta código (plugins, MCP, SSH, la caja) solo se toca desde la CLI." },
+  { t: "Aprobar un rato", d: "Permite una herramienta y un destino durante 10, 30 o 60 minutos en esa sesión. Los permisos vigentes se ven sobre el campo de mensaje y se revocan con un clic." },
+  { t: "Subagentes a la vista", d: "Qué se les pidió, por dónde van, qué herramientas usan, qué ficheros cambian y qué entregan." },
   { t: "Trayectoria", d: "Ctrl+J abre la línea de tiempo de la sesión que miras: llamadas al modelo, herramientas, bloqueos y caché, a partir de la traza del daemon." },
   { t: "Carpetas con retención", d: "Una carpeta sin uso se archiva a los 7 días y se elimina a los 5 meses, configurable; escribir o adjuntar la restaura." },
   { t: "Cliente de stratumd", d: "Sin runtime ni sidecar propios: habla el Stratum Protocol con el daemon de la CLI y, si no hay ninguno, lo arranca. Cerrar la app no para nada." },
@@ -218,14 +247,18 @@ const DESK_CARDS = [
 
 const DOT_CARDS = [
   { t: "Todas las sesiones", d: "Las que aloja stratumd y las de cada terminal con chat o run, en la misma lista: estado, perfil, modelo, anfitrión, duración y pendientes." },
+  { t: "Cinco secciones", d: "Chat, Today, Memory, Sessions y System, siempre a la vista. Today junta recordatorios, rutinas y vigilantes en una agenda." },
   { t: "Chat y Activity", d: "New chat abre una sesión del daemon que sobrevive a Dot. Activity enseña contexto, tokens (sin estimar), jobs y tools de cada sesión." },
   { t: "Conducir el run", d: "Pause (en el siguiente punto seguro), Resume, Cancel y steering mientras trabaja. Sin estado optimista: la interfaz cambia cuando el daemon lo confirma." },
-  { t: "Approval Center", d: "Aprobaciones, preguntas y planes de cualquier sesión, también de una terminal: gana la primera respuesta y la otra se retira." },
+  { t: "Approval Center", d: "Aprobaciones, preguntas y planes de cualquier sesión, desde el centro o desde su chat, también de una terminal: gana la primera respuesta y la otra se retira." },
   { t: "La clave no toca la web", d: "Se teclea en una ventana nativa aparte y aprobar va por otra conexión; cada resolución sensible se confirma en otra ventana nativa." },
   { t: "Continuidad", d: "Un chat que pasas al daemon con /detach sigue en su fila, con su conversación, y desde Dot ya se le puede escribir." },
   { t: "Tu asistente", d: "La vista Asistente aloja al companion: memoria propia, una conversación de larga vida y exec solo dentro de su caja." },
   { t: "La caja y su pantalla", d: "Arranca, para o recrea la caja desde Dot y mira en vivo su escritorio mientras el asistente lo maneja, con Stop a mano." },
-  { t: "Rutinas", d: "Tareas programadas del asistente, cada una en su sesión, con aviso del sistema al terminar. Si él propone una, solo existe cuando la apruebas." }
+  { t: "Rutinas", d: "Tareas programadas del asistente, cada una en su sesión, con aviso del sistema al terminar. Si él propone una, solo existe cuando la apruebas." },
+  { t: "Conectores", d: "Tiempo, transporte, Home Assistant, Google y Grocy, cada uno activado por ti y dentro de una caja aparte que el asistente no puede tocar." },
+  { t: "Notas de voz", d: "Mantén Ctrl+Alt+D, habla y suelta: se transcribe en tu equipo y el texto queda en el campo para que lo revises." },
+  { t: "Auto-update", d: "Avisa de una versión nueva, comprueba su firma y nunca se instala sin que lo pidas." }
 ];
 
 /* ═══ Utilidades ═══════════════════════════════════════════════════════════ */
@@ -377,7 +410,7 @@ const state = {
   commits: [],
   tags: [],
   prs: [],
-  version: "0.15.0",
+  version: "0.18.0",
   live: false,
   liveNew: 0,
   weekCommits: 0,
@@ -605,7 +638,7 @@ function renderMilestones() {
   $("#bar-desktop").innerHTML = bar(deskDone, deskTotal);
   $("#num-desktop").textContent = `${deskDone}/${deskTotal} (D0–D8)`;
   $("#bar-dot").innerHTML = bar(dotDone, dotTotal);
-  $("#num-dot").textContent = "M0–M12 de M18";
+  $("#num-dot").textContent = `${dotDone}/${dotTotal} (M0–M29)`;
 
   const ordered = [...MILESTONES].reverse();
   $("#graph").innerHTML = ordered
@@ -642,9 +675,9 @@ function filterMilestones(f) {
 /* ═══ Novedades, PRs, roadmap, desktop ═════════════════════════════════════ */
 
 function renderNews() {
-  // `desktop-updater` es el canal de actualizaciones, no una versión.
+  // `desktop-updater` y `dot-updater` son canales de actualizaciones, no versiones.
   // Las de Dot son pre-releases mientras sea 0.x: se enseñan, pero el «latest» es el de la CLI.
-  const rels = state.tags.filter((t) => !t.name.includes("beta") && t.name !== "desktop-updater");
+  const rels = state.tags.filter((t) => !t.name.includes("beta") && !t.name.endsWith("-updater"));
   const latest = rels.find((t) => /^v\d/.test(t.name));
   $("#releases").innerHTML = rels
     .map((t) => {
@@ -979,8 +1012,9 @@ const COMMANDS = {
 hito       17 ✓ entornos y read-only · siguiente: 18
 commits    ${fmt(c.length)} <span class="dim">(${state.weekCommits} esta semana)</span>
 líneas     <span class="add">+${fmt(c.reduce((a, x) => a + (x.add || 0), 0))}</span> <span class="del">−${fmt(c.reduce((a, x) => a + (x.del || 0), 0))}</span>
-tests      1587 ✓
-desktop    0.11.0 <span class="dim">(cliente de stratumd)</span>
+tests      5824 ✓
+desktop    0.12.0 <span class="dim">(cliente de stratumd)</span>
+dot        0.5.0 <span class="dim">(pre-release)</span>
 fuente     ${state.live ? `<span class="ok">● api.github.com</span>` : `<span class="dim">● snapshot</span>`}`;
   },
   hitos: (arg) => {
