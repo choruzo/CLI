@@ -57,7 +57,15 @@ function startSite() {
   });
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () =>
-      resolve({ url: `http://127.0.0.1:${server.address().port}/`, close: () => new Promise((r) => server.close(() => r())) }),
+      resolve({
+        url: `http://127.0.0.1:${server.address().port}/`,
+        close: () =>
+          new Promise((r) => {
+            // El navegador puede dejar una conexión abierta sin usar: `close` la esperaría siempre.
+            server.closeAllConnections();
+            server.close(() => r());
+          }),
+      }),
     );
   });
 }

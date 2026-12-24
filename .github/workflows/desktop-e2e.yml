@@ -37,7 +37,7 @@ jobs:
   e2e-linux:
     name: E2E (Linux)
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash

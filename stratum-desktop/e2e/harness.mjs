@@ -121,9 +121,19 @@ export function isolatedEnv(home, extra = {}) {
   return env;
 }
 
-/** La CLI del test, con el HOME aislado. */
+/**
+ * La CLI del test, con el HOME aislado. Con plazo: es síncrona, y una que no
+ * vuelva deja mudo el fichero entero (ni los plazos del test llegan a saltar).
+ */
 export function stratum(home, args) {
-  return spawnSync(process.execPath, [CLI, ...args], { env: isolatedEnv(home), encoding: 'utf-8' });
+  const r = spawnSync(process.execPath, [CLI, ...args], { env: isolatedEnv(home), encoding: 'utf-8', timeout: 60_000 });
+  if (r.error?.code === 'ETIMEDOUT') throw new Error(`stratum ${args.join(' ')}: no terminó en 60 s\n${r.stdout}${r.stderr}`);
+  return r;
+}
+
+/** En la CI, por qué paso va el arranque: si algo se cuelga, el log dice dónde. */
+function step(what) {
+  if (process.env.STRATUM_E2E_ARTIFACTS) console.log(`[e2e] ${new Date().toISOString()} ${what}`);
 }
 
 export const daemonRunning = (home) => stratum(home, ['daemon', 'status']).status === 0;
@@ -162,7 +172,10 @@ export async function launch({ home = makeHome(), config, env = {}, mock, daemon
   const llm = mock ?? (await startMockLlm());
   const value = typeof config === 'function' ? config(llm.baseUrl) : (config ?? e2eConfig(llm.baseUrl));
   writeConfig(home, value);
-  if (daemon) startDaemon(home);
+  if (daemon) {
+    step('arranca el daemon');
+    startDaemon(home);
+  }
   const port = await freePort();
   const nativePort = await freePort();
   const args = ['--port', String(port), '--native-port', String(nativePort)];
@@ -177,6 +190,7 @@ export async function launch({ home = makeHome(), config, env = {}, mock, daemon
   driver.stdout.on('data', (d) => (driverLog += d));
   driver.stderr.on('data', (d) => (driverLog += d));
 
+  step('abre la app');
   let session;
   try {
     session = await Session.create(`http://127.0.0.1:${port}`, APP);
@@ -189,6 +203,7 @@ export async function launch({ home = makeHome(), config, env = {}, mock, daemon
     throw new Error(`No arrancó la app: ${err.message}\n--- tauri-driver ---\n${driverLog}`);
   }
 
+  step('app abierta');
   return {
     session,
     home,
@@ -199,11 +214,15 @@ export async function launch({ home = makeHome(), config, env = {}, mock, daemon
      * mismo HOME (y entonces el daemon sigue, como sigue al cerrar Desktop).
      */
     async close({ keepHome = false, keepMock = false } = {}) {
+      step('cierra la app');
       await saveArtifacts(session, home, driverLog);
       await session.close();
       driver.kill();
       await new Promise((r) => setTimeout(r, 800));
-      if (!keepHome) stopDaemon(home, { force: true });
+      if (!keepHome) {
+        step('para el daemon');
+        stopDaemon(home, { force: true });
+      }
       if (!keepMock && !mock) await llm.close();
       if (!keepHome) rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
     },
