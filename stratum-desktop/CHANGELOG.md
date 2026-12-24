@@ -21,6 +21,9 @@ Quitar un provider y restablecer un ajuste necesitan una **Stratum CLI** con `st
 ### Cambiado
 - La ventana de confirmación es más alta: el botón de confirmar se ve sin desplazarse.
 
+### Corregido
+- Un fichero pequeño adjuntado (o una imagen pegada) podía quedarse en «Copiando…» para siempre y no dejar enviar el mensaje, si la copia terminaba antes de que se pintara su ficha.
+
 ## [0.11.0] — 2026-11-11
 
 Acompaña a **Stratum CLI 0.15.0**, que es la que conviene tener instalada: el modo código, el navegador y los cambios sugeridos de la memoria usan métodos del daemon que una CLI anterior no tiene.

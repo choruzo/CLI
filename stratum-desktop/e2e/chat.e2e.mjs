@@ -103,7 +103,10 @@ describe('adjuntos en la carpeta de la sesión (E2E, D2 + M12)', () => {
     await waitForIdle(s);
     await s.clickButton('Adjuntar ficheros');
     await s.waitFor(
-      () => s.execute(`return document.querySelector('.input-area')?.innerText.includes('nota.txt') ?? false`),
+      () =>
+        s.execute(
+          `const t = document.querySelector('.input-area')?.innerText ?? ''; return t.includes('nota.txt') && !t.includes('Copiando');`,
+        ),
       { message: 'el adjunto listo' },
     );
     await send(s, 'lee el adjunto');

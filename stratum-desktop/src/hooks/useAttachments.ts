@@ -72,20 +72,31 @@ export function useAttachments(cwd: string | null, enabled: boolean): Attachment
   const [error, setError] = useState<string | null>(null);
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
+  // La lista al momento, no la del último render: una copia pequeña termina antes
+  // de que React pinte su ficha. Todo cambio pasa por `update`.
   const itemsRef = useRef(items);
-  itemsRef.current = items;
-
-  const patch = (id: string, fields: Partial<DraftAttachment>) =>
-    setItems((prev) => prev.map((d) => (d.id === id ? { ...d, ...fields } : d)));
+  const update = useCallback((change: (prev: DraftAttachment[]) => DraftAttachment[]) => {
+    itemsRef.current = change(itemsRef.current);
+    setItems(itemsRef.current);
+  }, []);
+  const patch = useCallback(
+    (id: string, fields: Partial<DraftAttachment>) =>
+      update((prev) => prev.map((d) => (d.id === id ? { ...d, ...fields } : d))),
+    [update],
+  );
 
   const accept = useCallback(
     (candidates: Candidate[]) => {
       if (candidates.length === 0) return;
       setError(null);
       const drafts = candidatesToDrafts(candidates);
-      setItems((prev) => [...prev, ...drafts]);
+      update((prev) => [...prev, ...drafts]);
       const ids = drafts.filter((d) => d.status === 'copying').map((d) => d.id);
-      if (ids.length === 0 || !conversationId) return;
+      if (ids.length === 0) return;
+      if (!conversationId) {
+        for (const id of ids) patch(id, { status: 'rejected', error: 'esta sesión no admite adjuntos' });
+        return;
+      }
       addAttachments(conversationId, ids)
         .then((results) => {
           for (const r of results) {
@@ -106,7 +117,7 @@ export function useAttachments(cwd: string | null, enabled: boolean): Attachment
           for (const id of ids) patch(id, { status: 'rejected', error: errorMessage(err) });
         });
     },
-    [conversationId],
+    [conversationId, patch, update],
   );
 
   useEffect(() => {
@@ -143,7 +154,7 @@ export function useAttachments(cwd: string | null, enabled: boolean): Attachment
     setError(null);
     const id = `pasted-${Date.now()}-${pasteCount.current}`;
     const name = `imagen pegada ${(pasteCount.current += 1)}`;
-    setItems((prev) => [...prev, { id, name, size: file.size, status: 'copying', pasted: true }]);
+    update((prev) => [...prev, { id, name, size: file.size, status: 'copying', pasted: true }]);
     file
       .arrayBuffer()
       .then((buffer) => tauriBridge.savePastedImage(Array.from(new Uint8Array(buffer))))
@@ -151,7 +162,7 @@ export function useAttachments(cwd: string | null, enabled: boolean): Attachment
         if (itemsRef.current.some((d) => d.id === id)) patch(id, { status: 'ready', path });
       })
       .catch((err) => patch(id, { status: 'rejected', error: errorMessage(err) }));
-  }, []);
+  }, [patch, update]);
 
   const remove = useCallback(
     (id: string) => {
@@ -161,12 +172,12 @@ export function useAttachments(cwd: string | null, enabled: boolean): Attachment
           /* ya enviado o ya borrado: no queda nada que hacer */
         });
       }
-      setItems((prev) => prev.filter((d) => d.id !== id));
+      update((prev) => prev.filter((d) => d.id !== id));
     },
-    [conversationId],
+    [conversationId, update],
   );
 
-  const clear = useCallback(() => setItems([]), []);
+  const clear = useCallback(() => update(() => []), [update]);
 
   const readyPaths = items.flatMap((d) => (d.status === 'ready' && d.path ? [d.path] : []));
   const busy = items.some((d) => d.status === 'copying');
