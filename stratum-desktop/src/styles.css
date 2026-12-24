@@ -4493,6 +4493,88 @@ kbd {
   display: flex;
   gap: 8px;
 }
+/* Listas y mapas: un elemento por línea, con su acción, y debajo cómo añadir. */
+.settings-collection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+.settings-list:empty {
+  display: none;
+}
+.settings-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.settings-list li > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-list--chips {
+  flex-flow: row wrap;
+}
+.settings-list--pairs li {
+  align-items: center;
+}
+.settings-list--pairs .settings-input {
+  width: 150px;
+}
+.settings-list__model {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.settings-list__model code {
+  align-self: flex-start;
+}
+.settings-list__detail {
+  color: var(--color-textFaint);
+  font-size: 12px;
+}
+.settings-list__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.settings .settings-list__add > .button {
+  align-self: center;
+}
+.settings-list__add > .settings-input {
+  flex: 1 1 150px;
+  width: auto;
+  min-width: 0;
+}
+.settings-list__vision {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--color-textResponse);
+  white-space: nowrap;
+}
+.settings-advanced {
+  border-top: 1px solid var(--glass-divider);
+}
+.settings-advanced > summary {
+  padding: 10px 0;
+  font-size: 13px;
+  color: var(--color-textMuted);
+  cursor: pointer;
+}
 .settings .settings-input {
   max-width: none;
   border-color: var(--glass-border);

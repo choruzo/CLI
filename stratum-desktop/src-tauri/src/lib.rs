@@ -32,6 +32,7 @@ mod retention;
 mod settings;
 mod settings_cli;
 mod settings_gate;
+mod settings_lists;
 mod unlock;
 mod updates;
 mod window_state;

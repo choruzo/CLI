@@ -22,7 +22,13 @@ export type SettingsKind =
   | 'autoInt'
   | 'alias'
   | 'color'
-  | 'path';
+  | 'path'
+  /** Sí, no o sin definir. */
+  | 'optBool'
+  | CollectionKind;
+
+/** Una lista o un mapa: se cambia con una `SettingsOp`, de elemento en elemento. */
+export type CollectionKind = 'list' | 'addList' | 'guards' | 'redaction' | 'models';
 
 /** Un secreto: si está y de dónde sale. Nunca su valor. */
 export interface SecretView {
@@ -32,6 +38,38 @@ export interface SecretView {
 }
 
 export type SettingsValue = string | number | boolean | null;
+
+/** Un comando vigilado y a qué se puede endurecer. */
+export interface GuardRule {
+  key: string;
+  label: string;
+  action: string;
+  stricter: string[];
+}
+
+/** Los ajustes de un modelo concreto. */
+export interface ModelRow {
+  id: string;
+  contextWindow: number | null;
+  /** Coordenadas con las que señala en una imagen; `null`: no ve imágenes. */
+  vision: string | null;
+  priced: boolean;
+}
+
+/** Lo que hay en una lista o un mapa. De la redacción, solo los motivos. */
+export type SettingsCollection =
+  | { type: 'list'; items: string[] }
+  | { type: 'guards'; rules: GuardRule[] }
+  | { type: 'redaction'; reasons: string[] }
+  | { type: 'models'; models: ModelRow[] };
+
+/** Un cambio en una lista o un mapa. Cuál se admite lo decide el lado nativo. */
+export type SettingsOp =
+  | { add: string }
+  | { remove: string }
+  | { guard: string; action: string }
+  | { value: string; reason: string }
+  | { set: { id: string; contextWindow: number | null; vision: string | null } };
 
 export interface SettingsField {
   path: string;
@@ -48,6 +86,8 @@ export interface SettingsField {
   isDefault: boolean;
   restart: SettingsRestart;
   secret: SecretView | null;
+  /** Una lista o un mapa: lo que hay (`value` va a `null`). */
+  collection: SettingsCollection | null;
   /** Por qué no se puede editar aquí, si es el caso. */
   locked: string | null;
   /** El fichero la fija y se puede quitar, para volver al valor por defecto. */
@@ -68,11 +108,17 @@ export interface SettingsProvider {
   model: string;
   contextWindow: number | null;
   apiKey: SecretView;
+  /** Los campos con más de un tramo (`timeouts.idleMs`); sin definir, no están. */
+  advanced: Record<string, SettingsValue>;
+  models: SettingsCollection | null;
+  /** Por qué los ajustes por modelo no se editan aquí. */
+  modelsLocked: string | null;
 }
 
 /** Cómo se pinta y de qué nivel es cada campo de un provider. */
 export interface ProviderFieldMeta {
-  name: 'baseUrl' | 'model' | 'contextWindow' | 'apiKey';
+  /** La clave desde el provider: `baseUrl`, `timeouts.idleMs`, `models`… */
+  name: string;
   label: string;
   hint: string;
   kind: SettingsKind;

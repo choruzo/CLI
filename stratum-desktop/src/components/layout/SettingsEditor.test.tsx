@@ -29,6 +29,7 @@ const field = (overrides: Partial<SettingsField>): SettingsField => ({
   isDefault: true,
   restart: 'daemon',
   secret: null,
+  collection: null,
   locked: null,
   resettable: false,
   ...overrides,
@@ -39,6 +40,9 @@ const providerFields: ProviderFieldMeta[] = [
   { name: 'model', label: 'Modelo por defecto', hint: '', kind: 'text', min: null, max: null, level: 'A', resettable: true },
   { name: 'contextWindow', label: 'Ventana de contexto', hint: '', kind: 'int', min: 1, max: 100000000, level: 'A', resettable: true },
   { name: 'apiKey', label: 'Clave de API', hint: '', kind: 'secret', min: null, max: null, level: 'B', resettable: true },
+  { name: 'timeouts.idleMs', label: 'Plazo sin recibir nada (ms)', hint: '', kind: 'int', min: 0, max: 86400000, level: 'B', resettable: true },
+  { name: 'cache.cacheKey', label: 'Caché: enviar prompt_cache_key', hint: '', kind: 'optBool', min: null, max: null, level: 'B', resettable: true },
+  { name: 'models', label: 'Ajustes por modelo', hint: '', kind: 'models', min: null, max: null, level: 'B', resettable: false },
 ];
 
 const nube: SettingsProvider = {
@@ -48,6 +52,9 @@ const nube: SettingsProvider = {
   model: 'gran-modelo',
   contextWindow: 32768,
   apiKey: { set: true, envVar: null },
+  advanced: { 'timeouts.idleMs': 5000 },
+  models: { type: 'models', models: [{ id: 'org/qwen3.6', contextWindow: 8192, vision: null, priced: true }] },
+  modelsLocked: null,
 };
 
 const local: SettingsProvider = {
@@ -57,6 +64,9 @@ const local: SettingsProvider = {
   model: '',
   contextWindow: null,
   apiKey: { set: true, envVar: 'OLLAMA_KEY' },
+  advanced: {},
+  models: { type: 'models', models: [] },
+  modelsLocked: null,
 };
 
 function sampleView(overrides: Partial<SettingsView> = {}): SettingsView {
@@ -375,6 +385,169 @@ describe('SettingsEditor: la configuración global de Stratum', () => {
     await waitFor(() => expect(native.settingsRemoveProvider).toHaveBeenCalledWith('local'));
     await waitFor(() => expect(screen.getByText('No se ha confirmado.')).toBeTruthy());
     expect(screen.getByLabelText('Provider local')).toBeTruthy();
+  });
+
+  describe('listas y mapas', () => {
+    const lists = (overrides: Partial<SettingsField> = {}): SettingsView =>
+      sampleView({
+        sections: [
+          {
+            id: 'logging',
+            title: 'Registro y trazas',
+            intro: '',
+            fields: [
+              field({
+                path: 'tools.webFetch.allowHosts',
+                label: 'Hosts',
+                kind: 'list',
+                level: 'B',
+                value: null,
+                default: null,
+                isDefault: false,
+                resettable: true,
+                collection: { type: 'list', items: ['a.example', 'b.example'] },
+                ...overrides,
+              }),
+              field({
+                path: 'tools.destructivePatterns',
+                label: 'Palabras',
+                kind: 'addList',
+                level: 'B',
+                value: null,
+                default: null,
+                collection: { type: 'list', items: ['rm'] },
+              }),
+              field({
+                path: 'tools.guardedCommands',
+                label: 'Comandos vigilados',
+                kind: 'guards',
+                level: 'B',
+                value: null,
+                default: null,
+                collection: {
+                  type: 'guards',
+                  rules: [
+                    { key: 'gitPush', label: 'git push', action: 'confirm', stricter: ['confirm-always', 'block'] },
+                    { key: 'npmPublish', label: 'npm publish', action: 'block', stricter: [] },
+                  ],
+                },
+              }),
+              field({
+                path: 'tools.redaction.extraPatterns',
+                label: 'Textos ocultos',
+                kind: 'redaction',
+                level: 'B',
+                value: null,
+                default: null,
+                collection: { type: 'redaction', reasons: ['cliente'] },
+              }),
+            ],
+          },
+        ],
+      });
+    const setup = async (view = lists()) => {
+      const native = bridge({
+        settingsGet: vi.fn(async () => view),
+        settingsSet: vi.fn(async () => change(view)),
+      });
+      await mount(native);
+      return native;
+    };
+
+    it('cada cambio es una operación sobre un elemento, no la lista entera', async () => {
+      const native = await setup();
+      const hosts = row('tools.webFetch.allowHosts');
+      fireEvent.click(within(hosts).getByRole('button', { name: 'Quitar b.example' }));
+      await waitFor(() =>
+        expect(native.settingsSet).toHaveBeenCalledWith('tools.webFetch.allowHosts', { remove: 'b.example' }),
+      );
+      await waitFor(() => expect(within(hosts).getByText('Guardado')).toBeTruthy());
+      const input = within(hosts).getByRole('textbox') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'localhost:3000' } });
+      fireEvent.click(within(hosts).getByRole('button', { name: /^Añadir/ }));
+      await waitFor(() =>
+        expect(native.settingsSet).toHaveBeenLastCalledWith('tools.webFetch.allowHosts', { add: 'localhost:3000' }),
+      );
+      await waitFor(() => expect(input.value).toBe(''));
+    });
+
+    it('lo que solo se refuerza no ofrece quitar ni aflojar', async () => {
+      const native = await setup();
+      expect(within(row('tools.destructivePatterns')).queryByRole('button', { name: /Quitar/ })).toBeNull();
+      const push = within(row('tools.guardedCommands')).getByRole('combobox', { name: 'git push' });
+      expect(within(push).queryByText('Permitir')).toBeNull();
+      const publish = within(row('tools.guardedCommands')).getByRole('combobox', { name: 'npm publish' });
+      expect((publish as HTMLSelectElement).disabled).toBe(true);
+      fireEvent.change(push, { target: { value: 'block' } });
+      await waitFor(() =>
+        expect(native.settingsSet).toHaveBeenCalledWith('tools.guardedCommands', { guard: 'gitPush', action: 'block' }),
+      );
+    });
+
+    it('el texto que se oculta viaja una vez y no se queda en la pantalla', async () => {
+      const native = await setup();
+      const redaction = row('tools.redaction.extraPatterns');
+      expect(within(redaction).getByText('[redacted: cliente]')).toBeTruthy();
+      const [value, reason] = within(redaction).getAllByRole('textbox') as [HTMLInputElement, HTMLInputElement];
+      expect(value.className).toContain('settings-input--secret');
+      fireEvent.change(value, { target: { value: 'MUY-SECRETO' } });
+      fireEvent.change(reason, { target: { value: 'proyecto' } });
+      fireEvent.click(within(redaction).getByRole('button', { name: /^Añadir/ }));
+      await waitFor(() =>
+        expect(native.settingsSet).toHaveBeenCalledWith('tools.redaction.extraPatterns', {
+          value: 'MUY-SECRETO',
+          reason: 'proyecto',
+        }),
+      );
+      await waitFor(() => expect(value.value).toBe(''));
+    });
+
+    it('si no se confirma, lo escrito sigue ahí para reintentar', async () => {
+      const native = bridge({
+        settingsGet: vi.fn(async () => lists()),
+        settingsSet: vi.fn(async () =>
+          Promise.reject({ kind: 'not-confirmed', code: null, reason: 'cancelled', message: 'Sin confirmar.' }),
+        ),
+      });
+      await mount(native);
+      const patterns = row('tools.destructivePatterns');
+      const input = within(patterns).getByRole('textbox') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'kubectl delete' } });
+      fireEvent.click(within(patterns).getByRole('button', { name: /^Añadir/ }));
+      await waitFor(() => expect(within(patterns).getByText('Sin confirmar.')).toBeTruthy());
+      expect(input.value).toBe('kubectl delete');
+    });
+
+    it('una lista bloqueada dice por qué y no se edita', async () => {
+      await setup(lists({ collection: null, locked: 'Tiene un valor que este editor no entiende.' }));
+      const hosts = row('tools.webFetch.allowHosts');
+      expect(within(hosts).getByText(/no entiende/)).toBeTruthy();
+      expect((within(hosts).getByRole('textbox') as HTMLInputElement).disabled).toBe(true);
+    });
+
+    it('los ajustes de un modelo se editan sobre su fila, con su id entero', async () => {
+      const native = await setup();
+      const models = row('provider.providers.nube.models');
+      expect(within(models).getByText(/8192 tokens · con precio/)).toBeTruthy();
+      fireEvent.click(within(models).getByRole('button', { name: 'Editar org/qwen3.6' }));
+      fireEvent.change(within(models).getByRole('combobox'), { target: { value: 'pixels' } });
+      fireEvent.click(within(models).getByRole('button', { name: /^Guardar/ }));
+      await waitFor(() =>
+        expect(native.settingsSet).toHaveBeenCalledWith('provider.providers.nube.models', {
+          set: { id: 'org/qwen3.6', contextWindow: 8192, vision: 'pixels' },
+        }),
+      );
+    });
+
+    it('la caché de un provider distingue «no» de «sin definir»', async () => {
+      const native = await setup();
+      const cache = within(row('provider.providers.nube.cache.cacheKey')).getByRole('combobox') as HTMLSelectElement;
+      expect(cache.selectedOptions[0]!.textContent).toBe('Lo decide Stratum');
+      fireEvent.change(cache, { target: { value: 'false' } });
+      await waitFor(() =>
+        expect(native.settingsSet).toHaveBeenCalledWith('provider.providers.nube.cache.cacheKey', false),
+      );
+    });
   });
 
   it('si no se pueden leer los ajustes lo dice', async () => {

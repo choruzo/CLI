@@ -6,7 +6,9 @@ import {
   type SecretView,
   type SettingsChange,
   type SettingsField,
+  type SettingsCollection,
   type SettingsLevel,
+  type SettingsOp,
   type SettingsProvider,
   type SettingsRestart,
   type SettingsValue,
@@ -203,6 +205,245 @@ function SecretControl({
   );
 }
 
+const ACTION_LABELS: Record<string, string> = {
+  allow: 'Permitir',
+  confirm: 'Confirmar',
+  'confirm-always': 'Confirmar siempre',
+  block: 'Bloquear',
+};
+
+const VISION_LABELS: Record<string, string> = {
+  pixels: 'Sí, en píxeles',
+  norm1000: 'Sí, de 0 a 1000',
+};
+
+const PLAIN_INPUT_PROPS = { type: 'text', autoComplete: 'off', spellCheck: false } as const;
+
+const PLACEHOLDERS: Record<string, string> = {
+  'tools.webFetch.allowHosts': 'localhost:3000',
+  'tools.destructivePatterns': 'kubectl delete',
+};
+
+/**
+ * Una lista o un mapa. Cada botón pide **un** cambio sobre un elemento, y el lado
+ * nativo lo confirma en su ventana: aquí no se guarda la lista entera. Lo que solo
+ * se refuerza no tiene botón de quitar, pero quien lo impide es Rust.
+ */
+function CollectionControl({
+  field,
+  collection,
+  disabled,
+  onSave,
+}: {
+  field: SettingsField;
+  collection: SettingsCollection;
+  disabled: boolean;
+  onSave: (path: string, value: SettingsOp) => Promise<SettingsChange>;
+}) {
+  const [draft, setDraft] = useState('');
+  const [extra, setExtra] = useState('');
+  const [vision, setVision] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const op = useRef<SettingsOp>({ add: '' });
+  const { status, run } = useSave(
+    'B',
+    useCallback(() => onSave(field.path, op.current), [onSave, field.path]),
+  );
+  const busy = disabled || status.kind === 'confirming';
+  const send = (next: SettingsOp) => {
+    op.current = next;
+    setProblem(null);
+    return run();
+  };
+  const clear = () => {
+    setDraft('');
+    setExtra('');
+    setVision('');
+  };
+  const add = (next: SettingsOp) => (e: FormEvent) => {
+    e.preventDefault();
+    void send(next).then((ok) => ok && clear());
+  };
+  const removeButton = (what: string) => (
+    <button
+      type="button"
+      className="link-button"
+      disabled={busy}
+      aria-label={`Quitar ${what}`}
+      onClick={() => void send({ remove: what })}
+    >
+      Quitar
+    </button>
+  );
+  const input = (label: string, value: string, set: (v: string) => void, placeholder: string, className = 'settings-input') => (
+    <input
+      {...PLAIN_INPUT_PROPS}
+      className={className}
+      aria-label={label}
+      placeholder={placeholder}
+      value={value}
+      disabled={busy}
+      onChange={(e) => set(e.target.value)}
+    />
+  );
+  const addButton = (ready: boolean, text = 'Añadir') => (
+    <button type="submit" className="button button--small" disabled={busy || !ready} aria-label={`${text} en ${field.label}`}>
+      {text}
+    </button>
+  );
+
+  let body: ReactNode;
+  if (collection.type === 'list') {
+    body = (
+      <>
+        <ul className={field.kind === 'list' ? 'settings-list' : 'settings-list settings-list--chips'}>
+          {collection.items.map((item) => (
+            <li key={item}>
+              <span>
+                <code>{item}</code>
+              </span>
+              {field.kind === 'list' && !disabled && removeButton(item)}
+            </li>
+          ))}
+        </ul>
+        {!disabled && (
+          <form className="settings-list__add" onSubmit={add({ add: draft })}>
+            {input(`${field.label}: añadir`, draft, setDraft, PLACEHOLDERS[field.path] ?? 'ssh:servidor')}
+            {addButton(draft.trim() !== '')}
+          </form>
+        )}
+      </>
+    );
+  } else if (collection.type === 'guards') {
+    body = (
+      <ul className="settings-list settings-list--pairs">
+        {collection.rules.map((rule) => (
+          <li key={rule.key} data-guard={rule.key}>
+            <span>{rule.label}</span>
+            <select
+              className="settings-input"
+              aria-label={rule.label}
+              value={rule.action}
+              disabled={busy || rule.stricter.length === 0}
+              onChange={(e) => void send({ guard: rule.key, action: e.target.value })}
+            >
+              {[rule.action, ...rule.stricter].map((a) => (
+                <option key={a} value={a}>
+                  {ACTION_LABELS[a] ?? a}
+                </option>
+              ))}
+            </select>
+          </li>
+        ))}
+      </ul>
+    );
+  } else if (collection.type === 'redaction') {
+    body = (
+      <>
+        <ul className="settings-list settings-list--chips">
+          {collection.reasons.map((reason, i) => (
+            <li key={i}>
+              <code>[redacted: {reason}]</code>
+            </li>
+          ))}
+        </ul>
+        {!disabled && (
+          <form className="settings-list__add" onSubmit={add({ value: draft, reason: extra })}>
+            <input
+              {...SECRET_INPUT_PROPS}
+              aria-label={`${field.label}: texto que se oculta`}
+              placeholder="Texto que se oculta"
+              value={draft}
+              disabled={busy}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            {input(`${field.label}: motivo`, extra, setExtra, 'Motivo (se enseña)')}
+            {addButton(draft !== '' && extra.trim() !== '')}
+          </form>
+        )}
+      </>
+    );
+  } else {
+    const saveModel = (e: FormEvent) => {
+      const contextWindow = extra.trim() === '' ? null : Number(extra);
+      if (contextWindow !== null && !Number.isInteger(contextWindow)) {
+        e.preventDefault();
+        setProblem('La ventana tiene que ser un número entero.');
+        return;
+      }
+      add({ set: { id: draft.trim(), contextWindow, vision: vision || null } })(e);
+    };
+    const known = collection.models.some((m) => m.id === draft.trim());
+    body = (
+      <>
+        <ul className="settings-list">
+          {collection.models.map((m) => (
+            <li key={m.id}>
+              <span className="settings-list__model">
+                <code>{m.id}</code>
+                <span className="settings-list__detail">
+                  {[
+                    m.contextWindow !== null && `${m.contextWindow} tokens`,
+                    m.vision && 've imágenes',
+                    m.priced && 'con precio',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'sin ajustes'}
+                </span>
+              </span>
+              {!disabled && (
+                <button
+                  type="button"
+                  className="link-button"
+                  disabled={busy}
+                  aria-label={`Editar ${m.id}`}
+                  onClick={() => {
+                    setDraft(m.id);
+                    setExtra(draftOf(m.contextWindow));
+                    setVision(m.vision ?? '');
+                  }}
+                >
+                  Editar
+                </button>
+              )}
+              {!disabled && removeButton(m.id)}
+            </li>
+          ))}
+        </ul>
+        {!disabled && (
+          <form className="settings-list__add settings-list__add--model" onSubmit={saveModel}>
+            {input(`${field.label}: modelo`, draft, setDraft, 'Modelo')}
+            {input(`${field.label}: ventana de contexto`, extra, setExtra, 'Ventana (tokens)')}
+            <label className="settings-list__vision">
+              Ve imágenes
+              <select className="settings-input" value={vision} disabled={busy} onChange={(e) => setVision(e.target.value)}>
+                <option value="">No</option>
+                {Object.entries(VISION_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {addButton(draft.trim() !== '', known ? 'Guardar' : 'Añadir')}
+          </form>
+        )}
+      </>
+    );
+  }
+  return (
+    <div className="settings-collection">
+      {body}
+      {problem && (
+        <p className="settings-status" data-tone="bad">
+          {problem}
+        </p>
+      )}
+      <StatusLine status={status} />
+    </div>
+  );
+}
+
 /** Parsea lo escrito en un campo numérico o de «auto o número». */
 function parseDraft(field: SettingsField, draft: string): SettingsValue | { error: string } {
   const text = draft.trim();
@@ -235,7 +476,7 @@ function FieldRow({
   field: SettingsField;
   readOnly: boolean;
   aliases: string[];
-  onSave: (path: string, value: SettingsValue) => Promise<SettingsChange>;
+  onSave: (path: string, value: SettingsValue | SettingsOp) => Promise<SettingsChange>;
   onReset: (path: string) => Promise<SettingsChange>;
 }) {
   const masked = typeof field.value === 'string' && field.value.includes(MASKED);
@@ -278,6 +519,7 @@ function FieldRow({
   const dirty = draft !== draftOf(field.value);
   const busy = status.kind === 'saving' || status.kind === 'confirming';
   const id = `setting-${field.path}`;
+  const resetLabel = field.collection ? 'Quitar todos' : field.default === null ? 'Quitar' : 'Restablecer';
 
   let control: ReactNode;
   if (field.kind === 'secret' && field.secret) {
@@ -289,6 +531,22 @@ function FieldRow({
         disabled={disabled}
         onSave={(value) => onSave(field.path, value)}
       />
+    );
+  } else if (field.collection) {
+    control = <CollectionControl field={field} collection={field.collection} disabled={disabled} onSave={onSave} />;
+  } else if (field.kind === 'optBool') {
+    control = (
+      <select
+        id={id}
+        className="settings-input"
+        value={typeof field.value === 'boolean' ? String(field.value) : ''}
+        disabled={disabled || busy}
+        onChange={(e) => (e.target.value === '' ? reset() : commit(e.target.value === 'true'))}
+      >
+        <option value="">Lo decide Stratum</option>
+        <option value="true">Sí</option>
+        <option value="false">No</option>
+      </select>
     );
   } else if (field.kind === 'bool') {
     control = (
@@ -352,9 +610,13 @@ function FieldRow({
   return (
     <div className="settings-field" data-invalid={problem ? '' : undefined} data-path={field.path}>
       <div className="settings-field__head">
-        <label className="settings-field__label" htmlFor={id}>
-          {field.label}
-        </label>
+        {field.collection ? (
+          <span className="settings-field__label">{field.label}</span>
+        ) : (
+          <label className="settings-field__label" htmlFor={id}>
+            {field.label}
+          </label>
+        )}
         <LevelBadge level={field.level} />
         {field.isDefault && field.kind !== 'secret' && <span className="settings-tag">por defecto</span>}
       </div>
@@ -363,21 +625,22 @@ function FieldRow({
       {!field.isDefault && field.kind !== 'secret' && field.default !== null && (
         <p className="settings-field__hint">Por defecto: {show(field.default)}</p>
       )}
-      {field.resettable && !disabled && (
+      {/* En estos, «sin definir» ya es una de las opciones. */}
+      {field.resettable && !disabled && field.kind !== 'optBool' && (
         <button
           type="button"
           className="link-button settings-reset"
           disabled={busy}
           onClick={reset}
-          aria-label={`${field.default === null ? 'Quitar' : 'Restablecer'} ${field.label}`}
+          aria-label={`${resetLabel} ${field.label}`}
         >
-          {field.default === null ? 'Quitar' : 'Restablecer'}
+          {resetLabel}
         </button>
       )}
       {lockedReason && <p className="settings-field__hint">{lockedReason}</p>}
       {problem && <p className="settings-status" data-tone="bad">{problem}</p>}
       {/* El de una clave lo lleva su control; aquí, solo el de quitarla. */}
-      {(field.kind !== 'secret' || status.kind !== 'idle') && <StatusLine status={status} />}
+      {((field.kind !== 'secret' && !field.collection) || status.kind !== 'idle') && <StatusLine status={status} />}
     </div>
   );
 }
@@ -395,7 +658,7 @@ function ProviderCard({
   fields: ProviderFieldMeta[];
   readOnly: boolean;
   aliases: string[];
-  onSave: (path: string, value: SettingsValue) => Promise<SettingsChange>;
+  onSave: (path: string, value: SettingsValue | SettingsOp) => Promise<SettingsChange>;
   onReset: (path: string) => Promise<SettingsChange>;
   onRemove: (alias: string) => Promise<SettingsChange>;
 }) {
@@ -412,8 +675,12 @@ function ProviderCard({
       default: null,
       isDefault: false,
       restart: 'session' as const,
+      collection: null,
       locked: null,
     };
+    if (meta.name === 'models') {
+      return { ...base, value: null, secret: null, collection: provider.models, locked: provider.modelsLocked, resettable: false };
+    }
     if (meta.name === 'apiKey') {
       return { ...base, value: null, secret: provider.apiKey, resettable: meta.resettable && provider.apiKey.set };
     }
@@ -422,9 +689,24 @@ function ProviderCard({
         ? provider.baseUrl
         : meta.name === 'model'
           ? provider.model
-          : provider.contextWindow;
+          : meta.name === 'contextWindow'
+            ? provider.contextWindow
+            : (provider.advanced[meta.name] ?? null);
     return { ...base, value, secret: null, resettable: meta.resettable && value !== null && value !== '' };
   };
+  const row = (meta: ProviderFieldMeta) => (
+    <FieldRow
+      key={meta.name}
+      field={asField(meta)}
+      readOnly={readOnly}
+      aliases={aliases}
+      onSave={onSave}
+      onReset={onReset}
+    />
+  );
+  // Lo que casi nadie toca, plegado: la ficha se lee de un vistazo.
+  const models = fields.filter((meta) => meta.name === 'models');
+  const tuning = fields.filter((meta) => meta.name.includes('.'));
   const make = useSave('A', () => onSave('provider.default', provider.alias));
   const remove = useSave('B', () => onRemove(provider.alias));
   const removing = remove.status.kind === 'confirming';
@@ -466,16 +748,13 @@ function ProviderCard({
       </header>
       {make.status.kind === 'error' && <StatusLine status={make.status} />}
       {remove.status.kind !== 'idle' && <StatusLine status={remove.status} />}
-      {fields.map((meta) => (
-        <FieldRow
-          key={meta.name}
-          field={asField(meta)}
-          readOnly={readOnly}
-          aliases={aliases}
-          onSave={onSave}
-          onReset={onReset}
-        />
-      ))}
+      {fields.filter((meta) => !models.includes(meta) && !tuning.includes(meta)).map(row)}
+      {models.length + tuning.length > 0 && (
+        <details className="settings-advanced">
+          <summary>Modelos, plazos y caché</summary>
+          {[...models, ...tuning].map(row)}
+        </details>
+      )}
     </section>
   );
 }
@@ -628,7 +907,7 @@ export function SettingsEditor({
   }, []);
 
   const save = useCallback(
-    async (path: string, value: SettingsValue): Promise<SettingsChange> => {
+    async (path: string, value: SettingsValue | SettingsOp): Promise<SettingsChange> => {
       const change = await native.settingsSet(path, value);
       apply(change);
       return change;
@@ -748,8 +1027,9 @@ export function SettingsEditor({
           Solo desde la CLI
         </h3>
         <p className="settings-card__hint">
-          Lo que ejecuta código o abre acceso (plugins, servidores MCP, SSH, la caja, canales…) y las listas de reglas
-          no se editan desde Desktop: edítalo con <code>stratum config</code>. Aquí solo se dice si hay algo definido.
+          Lo que ejecuta código o abre acceso (plugins, servidores MCP, SSH, la caja, canales…) no se edita desde
+          Desktop, ni se aflojan aquí las reglas que protegen: usa <code>stratum config</code>. Aquí solo se dice si hay
+          algo definido.
         </p>
         <ul className="settings-cli-only">
           {view.cliOnly.map((item) => (

@@ -296,6 +296,61 @@ mod tests {
         assert!(!std::fs::read_to_string(&config).unwrap().contains("debug"));
         let out = crate::settings::apply_remove_provider(&cli, &Yes, &config, "nube").unwrap();
         assert!(out.view.providers.is_empty() && out.view.state == "ready");
+        // Listas y mapas: lo que escribe Rust lo acepta el esquema de verdad.
+        crate::settings::apply_add_provider(&cli, &Yes, &config, &provider).unwrap();
+        for (key, op) in [
+            (
+                "tools.webFetch.allowHosts",
+                serde_json::json!({ "add": "localhost:3000" }),
+            ),
+            (
+                "tools.destructivePatterns",
+                serde_json::json!({ "add": "kubectl delete" }),
+            ),
+            (
+                "tools.guardedCommands",
+                serde_json::json!({ "guard": "gitPush", "action": "block" }),
+            ),
+            (
+                "tools.redaction.extraPatterns",
+                serde_json::json!({ "value": "TEXTO-SECRETO", "reason": "cliente" }),
+            ),
+            (
+                "provider.providers.nube.models",
+                serde_json::json!({ "set": { "id": "org/qwen3.6:9b", "contextWindow": 8192, "vision": "norm1000" } }),
+            ),
+            (
+                "provider.providers.nube.timeouts.idleMs",
+                serde_json::json!(0),
+            ),
+            (
+                "provider.providers.nube.cache.cacheKey",
+                serde_json::json!(true),
+            ),
+        ] {
+            let out = apply_set(&cli, &Yes, &config, key, &op)
+                .unwrap_or_else(|e| panic!("{key}: {}", e.message));
+            assert!(
+                out.changed
+                    && !serde_json::to_string(&out)
+                        .unwrap()
+                        .contains("TEXTO-SECRETO")
+            );
+        }
+        let written: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+        let patterns = written["tools"]["destructivePatterns"].as_array().unwrap();
+        assert!(patterns.contains(&"rm".into()) && patterns.contains(&"kubectl delete".into()));
+        let models = &written["provider"]["providers"]["nube"]["models"];
+        assert_eq!(models["org/qwen3.6:9b"]["contextWindow"], 8192);
+        for key in ["timeouts.idleMs", "cache.cacheKey"] {
+            let key = format!("provider.providers.nube.{key}");
+            assert!(
+                crate::settings::apply_reset(&cli, &Yes, &config, &key)
+                    .unwrap()
+                    .changed
+            );
+        }
         // Un valor que Rust acepta pero el esquema de la CLI no (el tope por conversación
         // no puede ser menor que el de un fichero): se enseña su error y el fichero no cambia.
         let before = std::fs::read_to_string(&config).unwrap();

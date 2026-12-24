@@ -15,7 +15,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { NewProviderInput, SettingsChange, SettingsValue, SettingsView } from './settings';
+import type { NewProviderInput, SettingsChange, SettingsOp, SettingsValue, SettingsView } from './settings';
 
 /** Estado de la conexión con el daemon (`ConnectionState` en `dot-link/src/state.rs`). */
 export type ConnectionState =
@@ -212,7 +212,7 @@ export interface NativeBridge {
    * Cambia una clave. El nivel lo decide el lado nativo (`settings.rs`); el B abre
    * la ventana de confirmación y solo escribe si la persona confirma allí.
    */
-  settingsSet(path: string, value: SettingsValue): Promise<SettingsChange>;
+  settingsSet(path: string, value: SettingsValue | SettingsOp): Promise<SettingsChange>;
   /** Añade un provider (siempre con confirmación nativa). La clave no vuelve. */
   settingsAddProvider(provider: NewProviderInput): Promise<SettingsChange>;
   /** Quita una clave del fichero: vuelve a valer el valor por defecto. Mismo nivel que cambiarla. */

@@ -10,6 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 ### Añadido
 - **`stratum config unset <clave> --global`**: quita una clave de la config global para que vuelva a valer su valor por defecto. Valida el resultado antes de escribir y guarda una copia del fichero.
+- `stratum config list --global --json` incluye `guards`: la acción por defecto de cada comando vigilado. Lo usa Stratum Desktop para dejar solo endurecerlos.
 - **`sessions.init` y `sessions.reloadMcp`** para clientes del protocolo (revisión 4): `/init` y `/mcp reload` en las sesiones del daemon. Stratum Dot 0.4.1 y Stratum Desktop 0.11.0 siguen funcionando y avisan de que el daemon es más nuevo.
 
 ### Cambiado

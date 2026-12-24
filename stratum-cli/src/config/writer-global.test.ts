@@ -186,6 +186,13 @@ describe('readGlobalConfigSnapshot', () => {
     }
   });
 
+  it('dice qué acción tiene cada comando vigilado si el fichero no la fija', () => {
+    const snap = readGlobalConfigSnapshot(globalPath);
+    expect(snap.guards).toMatchObject({ gitPush: 'confirm', gitPushForce: 'confirm-always' });
+    // El schema deja el mapa vacío: por eso hace falta `guards`.
+    expect((snap.defaults['tools'] as Record<string, unknown>)['guardedCommands']).toEqual({});
+  });
+
   it('marca como no escribible un fichero de un Stratum más nuevo', () => {
     mkdirP(join(dir, 'global'));
     writeFileSync(globalPath, JSON.stringify({ schemaVersion: 99 }));

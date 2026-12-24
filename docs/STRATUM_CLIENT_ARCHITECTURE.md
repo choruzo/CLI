@@ -245,6 +245,14 @@ webview ─ desktop_settings_set(ruta, valor) ─► settings.rs ─ clasifica l
 - **Secretos**: el webview no recibe ninguno (llegan como «hay una» o el nombre de su `${VAR}`); la clave
   nueva sale por stdin, no vuelve, no va a la ventana de confirmación («se cambiará la clave de API de
   X») ni a los logs. Un valor con `${VAR}` se conserva literal.
+- **Listas y mapas** (`settings_lists.rs`), siempre B: el webview no manda la lista nueva sino **una
+  operación sobre un elemento** (`{add}`, `{remove}`, `{guard, action}`, `{value, reason}`, `{set}`), así la
+  ventana enseña entero lo que se confirma; Rust calcula la clave completa, conservando lo que no se toca
+  (el `pricing` de un modelo), y no escribe si cambió entretanto. **Lo que protege solo se refuerza**
+  (patrones destructivos y redacción: solo añadir; comandos vigilados: solo a una acción más estricta que la
+  vigente; ninguno se restablece): aflojar es de `stratum config`. La acción de serie de cada comando la
+  dice la CLI (`guards` en `config list --global --json`); con una que no la diga, esa lista queda bloqueada.
+  Los valores de `tools.redaction.extraPatterns` son secretos: el webview solo recibe los motivos.
 - **Confirmación (B)**: la lee el lado nativo (clave, valor viejo → nuevo), ventana aparte con espera
   mínima, una a la vez, caduca; ventana cerrada o fallo = no se escribe. Antes de escribir se relee y, si
   el valor cambió mientras se confirmaba, se aborta. No reutiliza `ConfirmedAction` porque `ConfirmGate`
@@ -260,11 +268,10 @@ webview ─ desktop_settings_set(ruta, valor) ─► settings.rs ─ clasifica l
 | Nivel | Claves (prefijo de la ruta) | Cómo |
 |---|---|---|
 | **A** (libre) | `provider.default`, `provider.providers.<alias>.model\|contextWindow`; `memory.retrievalTopK\|similarityThreshold\|autoExtract\|embeddingWarmup`, `memory.session.enabled\|compactAt\|targetContext\|timeoutMs`; `context.*`; `tools.bashTimeout\|execMaxBytes`, `tools.webSearch.maxResults`, `tools.jobs.*` (límites), `tools.browser.enabled\|idleMinutes`; `agent.*`; `agents.*`; `logging.level\|stderr`, `logging.file.enabled\|maxBytes\|maxFiles`; `trace.enabled\|retentionDays\|maxFieldChars`; `skills.enabled`; `prompt.guides`; `snapshots.*`; `tui.*`; `session.planRetentionDays`; `daemon.idleExitMinutes\|eventBuffer\|maxSessions\|detachedTtlMinutes`; `desktop.*` salvo `workspaces.root` | Se guarda al momento |
-| **B** (confirmación nativa) | `provider.providers.<alias>.baseUrl\|apiKey` y alta de un provider; `memory.embeddingModel\|embeddingDimension\|extractionModel`, `memory.embeddingEndpoint.*`, `memory.session.allowRemote\|extractor.*\|summarizer.*`; `tools.confirmDestructive\|auditLog`, `tools.webSearch.backend\|apiKey\|tavilyApiKey`, `tools.jobs.enabled\|subagentAccess`; `logging.redact`; `trace.screenshots`; `environments.<nombre>.tier\|policy\|requirePlan\|readOnly\|confirmation`; `session.profile`; `daemon.autoStart\|approvalTimeoutMinutes\|persistSessions`; `desktop.workspaces.root` | Ventana aparte con clave, valor viejo → nuevo |
-| **C** (solo CLI) | `plugins`, `mcp`, `companion`, `ssh`, `box`, `channels`, `imageGeneration`, `lsp`, `schemaVersion` (cualquier cosa que ejecuta código o abre acceso); `tools.testCommand\|guardedCommands\|destructivePatterns\|sensitivePathAllowlist\|webFetch\|redaction`; `tools.browser.executable\|allowHosts` (qué binario se lanza y qué se abre sin preguntar; además solo de la config global); `session.profiles`; rutas (`memory.projectFile\|globalFile\|decisionsFile\|vectorDb`, `logging.file.dir`, `trace.dir`, `prompt.guidesDir`, `skills.registryFile\|builtin`); `provider.providers.<alias>.models\|timeouts\|cache\|pricing\|type`; `environments.<nombre>.match`; **toda clave desconocida o no clasificada** | Solo lectura («edítalo con `stratum config`»); Desktop dice si hay algo definido, nunca qué |
+| **B** (confirmación nativa) | `provider.providers.<alias>.baseUrl\|apiKey\|timeouts.*\|cache.*\|models` (ventana y visión por modelo) y alta de un provider; `memory.embeddingModel\|embeddingDimension\|extractionModel`, `memory.embeddingEndpoint.*`, `memory.session.allowRemote\|extractor.*\|summarizer.*`; `tools.confirmDestructive\|auditLog`, `tools.webSearch.backend\|apiKey\|tavilyApiKey`, `tools.jobs.enabled\|subagentAccess`, `tools.webFetch.allowHosts`, `tools.guardedCommands` (solo endurecer), `tools.destructivePatterns\|redaction.extraPatterns` (solo añadir); `logging.redact`; `trace.screenshots`; `environments.<nombre>.match\|tier\|policy\|requirePlan\|readOnly\|confirmation`; `session.profile`; `daemon.autoStart\|approvalTimeoutMinutes\|persistSessions`; `desktop.workspaces.root` | Ventana aparte con clave, valor viejo → nuevo |
+| **C** (solo CLI) | `plugins`, `mcp`, `companion`, `ssh`, `box`, `channels`, `imageGeneration`, `lsp`, `schemaVersion` (cualquier cosa que ejecuta código o abre acceso); `tools.testCommand\|sensitivePathAllowlist`; `tools.browser.executable\|allowHosts` (qué binario se lanza y qué se abre sin preguntar; además solo de la config global); `session.profiles`; rutas (`memory.projectFile\|globalFile\|decisionsFile\|vectorDb`, `logging.file.dir`, `trace.dir`, `prompt.guidesDir`, `skills.registryFile\|builtin`); `provider.providers.<alias>.pricing\|type`; **toda clave desconocida o no clasificada** | Solo lectura («edítalo con `stratum config`»); Desktop dice si hay algo definido, nunca qué |
 
 Por qué sube de nivel lo dudoso: `desktop.workspaces.root` es B (decide dónde escribe Desktop);
 `memory.extractionModel`, `memory.embeddingModel` y `daemon.persistSessions` son B (mandan texto fuera o
-guardan conversaciones en disco); las listas y los mapas (reglas de guardas, patrones, hosts) son C porque
-`set` por ruta solo escribe valores sueltos, y los ids de modelo llevan puntos (`models.<id>`), que la ruta
-no puede direccionar.
+guardan conversaciones en disco). `tools.sensitivePathAllowlist` sigue en C: solo sirve para levantar una
+protección. Los ids de modelo llevan puntos y una ruta no los puede nombrar: `models` se escribe siempre entero.

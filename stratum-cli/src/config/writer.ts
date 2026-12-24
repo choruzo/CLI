@@ -8,6 +8,7 @@ import {
 } from './loader.js';
 import { assignByDotPath, getByDotPath, setByDotPath, unsetByDotPath } from './dot-path.js';
 import { CONFIG_SCHEMA_VERSION, checkSchemaVersion } from './schema-version.js';
+import { DEFAULT_GUARD_ACTIONS } from '../tools/guards.js';
 import type { ProviderConfigInput } from './schema.js';
 
 /**
@@ -316,6 +317,12 @@ export interface GlobalConfigSnapshot {
   raw: Record<string, unknown>;
   /** La config completa con los valores por defecto (sin leer el fichero). */
   defaults: Record<string, unknown>;
+  /**
+   * La acción de cada comando vigilado cuando `tools.guardedCommands` no la fija.
+   * No sale en `defaults` porque el schema deja ese mapa vacío: el default lo pone
+   * el runtime. Desktop lo necesita para dejar solo endurecerlas.
+   */
+  guards: Record<string, string>;
 }
 
 /**
@@ -337,5 +344,6 @@ export function readGlobalConfigSnapshot(
     writable: check.ok,
     raw,
     defaults: validateConfigLayer(globalPath, {}, globalPath) as unknown as Record<string, unknown>,
+    guards: { ...DEFAULT_GUARD_ACTIONS },
   };
 }
