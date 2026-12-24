@@ -3,16 +3,19 @@
 
 Stratum Dot es el cockpit de escritorio de `stratumd` y, desde la 0.2.0, también tu **asistente**: una ventana pequeña y un icono en la bandeja para ver las sesiones vivas de Stratum —las que aloja el daemon y las que publican `stratum chat` y `stratum run` desde una terminal—, conversar con el agente, contestar lo que te pide y dejarle tareas a su asistente, que trabaja en una caja aislada.
 
-## Novedades de la 0.4.1
+## Novedades de la 0.5.0
 
-- **Notas de voz**: mantén **`Ctrl+Alt+D`** (o el botón de micro junto a *Send*) para hablar y suelta para que el daemon lo transcriba en local. El texto va al campo para que lo revises antes de enviarlo. Hace falta activarlas en la CLI (`"voice": { "enabled": true }` en la config global) y descargar el modelo una vez con `stratum voice download` (~4 GB).
-- El atajo del Dot compacto pasa a **`Ctrl+Alt+D`** (`Ctrl+Alt+Space` lo usa también la app de Claude de escritorio), y el compacto se ha rediseñado.
+- **Rediseño**: cinco secciones siempre a la vista —*Chat*, *Today*, *Memory*, *Sessions* y *System*— y aspecto nuevo, en oscuro y en claro. *Today* junta recordatorios, rutinas y vigilantes en una agenda.
+- **Aprobar, contestar y decidir planes desde el chat**, con la misma confirmación en ventana nativa que el Approval Center.
+- **Reposo y escucha**: con la conversación callada, Dot dice qué te espera y qué viene después; mientras grabas una nota de voz, las capas del logo se mueven con tu voz.
+- Los pasos seguidos y bien acabados se pliegan en una línea; los que fallan se ven siempre.
+- Arreglado: en la ventana por defecto no se podían pulsar *Telegram*, *Connectors* ni *Health*.
 
 Desde la 0.4.0, Dot se actualiza solo: *Install and restart* en el aviso.
 
 ## Requisitos
 
-- **Stratum CLI 0.17.0 o posterior**, instalada aparte y con `stratum` en el `PATH`: `npm install -g stratum-cli` (Node.js 22 o posterior). Dot no la lleva dentro: arranca el daemon con `stratum daemon start` si no hay uno en marcha, y sin la CLI solo puede observar un daemon que arranque otro.
+- **Stratum CLI 0.18.0** (con la 0.17.0 funciona, con un aviso), instalada aparte y con `stratum` en el `PATH`: `npm install -g stratum-cli` (Node.js 22 o posterior). Dot no la lleva dentro: arranca el daemon con `stratum daemon start` si no hay uno en marcha, y sin la CLI solo puede observar un daemon que arranque otro.
 - Un provider configurado en la CLI (`stratum provider add …`): Dot no tiene ajustes propios.
 - Para la caja del asistente: **Podman** o Docker instalado y `"box": { "enabled": true }` en la config global de la CLI. La primera vez, arrancarla construye la imagen (tarda unos minutos). Sin caja, el asistente conversa pero no ejecuta nada.
 - Para que use la pantalla de la caja: un modelo con visión declarada en `provider.providers.<alias>.models.<id>.vision` de la config de la CLI.
@@ -26,6 +29,7 @@ Desde la 0.4.0, Dot se actualiza solo: *Install and restart* en el aviso.
 - **Conversar**: *New chat* abre una sesión alojada en el daemon, que sigue viva aunque cierres Dot y vuelve tras un reinicio del daemon.
 - **Conducir un run**: pausar (en el siguiente punto seguro), reanudar, cancelar y redirigirlo con steering mientras trabaja.
 - **Activity**: contexto, tokens (sin estimar: `n/a` si el backend no los da), jobs, tools y actividad reciente de cada sesión.
+- **Notas de voz**: mantén `Ctrl+Alt+D`, o el micro junto a *Send*, y suelta para que el daemon lo transcriba en local. Hace falta `"voice": { "enabled": true }` en la config global de la CLI y `stratum voice download` una vez (~4 GB).
 - **Approval Center**: aprobar o denegar comandos, contestar preguntas y decidir planes de cualquier sesión, también de una terminal (gana la primera respuesta). Se desbloquea con la clave de aprobador en una ventana nativa aparte —la clave nunca llega a la interfaz web— y cada resolución sensible se confirma en otra ventana nativa.
 - **Continuidad**: una sesión de `chat` que pasas al daemon (`/detach`) sigue en la misma fila, con su conversación, y desde ahí ya se le puede escribir.
 - Bandeja con lo que te espera, una sola instancia y atajos (`Ctrl+N`, `Ctrl+K`, `Esc`).

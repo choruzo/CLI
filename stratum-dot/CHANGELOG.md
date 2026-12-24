@@ -4,7 +4,9 @@ Cambios de cada versión de Stratum Dot, el cockpit de escritorio de `stratumd`,
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [0.5.0] — 2026-12-25
+
+Pre-release, sigue siendo experimental. Va con **Stratum CLI 0.18.0** (revisión 4 del protocolo); con la 0.17.0 funciona y avisa de que el daemon es más viejo. Desde la 0.4.0, llega por el auto-update.
 
 ### Añadido
 - **Cinco secciones siempre a la vista** —*Chat*, *Today*, *Memory*, *Sessions* y *System*—: abajo en la ventana compacta y a la izquierda en una ancha. *Today* junta recordatorios, rutinas y vigilantes en una agenda.
