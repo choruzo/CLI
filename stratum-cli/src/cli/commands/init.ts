@@ -7,7 +7,11 @@ import { resolveStartupModel } from '../../host/startup-model.js';
 import { ToolRegistry } from '../../tools/registry.js';
 import { registerBuiltinTools } from '../../tools/index.js';
 import { StratumAgent } from '../../agent/core.js';
-import { INITIALIZE_PROMPT } from '../../agent/initialize-prompt.js';
+import {
+  StratumWriteWatch,
+  initializePrompt,
+  initializeRetryPrompt,
+} from '../../agent/initialize-prompt.js';
 import { makeCliQuestionAsker } from '../ask-questions.js';
 import { closeExecRuntime } from '../../tools/exec/runtime.js';
 
@@ -70,11 +74,7 @@ export const initCommand = new Command('init')
       // `init` no es trabajo de la sesión: sus snapshots no se deshacen.
       const agent = new StratumAgent(config, router, registry, { snapshots: false });
 
-      // Construir el prompt reemplazando las variables
-      const prompt = INITIALIZE_PROMPT.replaceAll('${path}', cwd).replaceAll(
-        '$ARGUMENTS',
-        focus?.trim() || '(none)',
-      );
+      const prompt = initializePrompt(cwd, focus);
 
       const controller = new AbortController();
       let aborting = false;
@@ -95,8 +95,7 @@ export const initCommand = new Command('init')
       const onAskQuestions = makeCliQuestionAsker();
 
       const toolStartTimes = new Map<string, number>();
-      let wroteStratum = false;
-      const stratumWriteIds = new Set<string>();
+      const writes = new StratumWriteWatch();
 
       const consume = async (input: string): Promise<void> => {
         for await (const event of agent.run(input, {
@@ -105,16 +104,8 @@ export const initCommand = new Command('init')
           compressionMode: 'conservative',
           onAskQuestions,
         })) {
+          writes.observe(event);
           switch (event.type) {
-            case 'tool_call_ready':
-              if (
-                event.name === 'write_file' &&
-                String((event.input as { path?: unknown }).path ?? '').includes('STRATUM.md')
-              ) {
-                stratumWriteIds.add(event.id);
-              }
-              break;
-
             case 'text_delta':
               process.stdout.write(event.delta);
               break;
@@ -127,7 +118,6 @@ export const initCommand = new Command('init')
               break;
 
             case 'tool_result': {
-              if (stratumWriteIds.has(event.id)) wroteStratum = true;
               const duration = (
                 (Date.now() - (toolStartTimes.get(event.id) ?? Date.now())) /
                 1000
@@ -166,13 +156,11 @@ export const initCommand = new Command('init')
 
         // Mitigación para modelos pequeños: si el run terminó sin escribir el
         // fichero, reinyectar una instrucción directa una única vez.
-        if (!wroteStratum && !controller.signal.aborted) {
+        if (writes.shouldRetry && !controller.signal.aborted) {
           process.stderr.write(
             `${errorLabel} El agente no escribió STRATUM.md — reintentando con instrucción directa...\n`,
           );
-          await consume(
-            `You have not written the file yet. Based on your investigation so far, call the write_file tool NOW with the complete contents of STRATUM.md at path ${cwd}/STRATUM.md. Do not reply with text only — make the tool call.`,
-          );
+          await consume(initializeRetryPrompt(cwd));
         }
       } catch (err) {
         await closeExecRuntime();
@@ -188,7 +176,7 @@ export const initCommand = new Command('init')
         process.exit(130);
       }
 
-      if (wroteStratum) {
+      if (writes.written) {
         process.stdout.write(
           '\n  Tip: versiona STRATUM.md en git — se carga automáticamente en cada sesión.\n\n',
         );

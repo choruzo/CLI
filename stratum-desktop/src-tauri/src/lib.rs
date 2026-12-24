@@ -156,6 +156,8 @@ pub fn run() {
             commands::desktop_ask_session,
             commands::desktop_session_turns,
             commands::desktop_background_jobs,
+            commands::desktop_init_session,
+            commands::desktop_reload_mcp,
             commands::desktop_project_memory_decisions,
             commands::desktop_project_memory_forget,
             commands::desktop_project_memory_documents,

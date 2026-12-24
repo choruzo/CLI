@@ -69,6 +69,7 @@ export function SetupPanel({
   activeTarget,
   activeEnvironment,
   onProfile,
+  onReloadMcp,
 }: {
   native: NativeBridge;
   /** `null`: no hay sesión de código que mirar. */
@@ -80,6 +81,8 @@ export function SetupPanel({
   activeTarget: string | null;
   activeEnvironment: string | null;
   onProfile: (profile: string) => void;
+  /** Relanzar los servers MCP (`/mcp reload`), con el mismo `locked` que el perfil. */
+  onReloadMcp: () => void;
 }) {
   const [state, setState] = useState<Loaded<Inspection> | null>(null);
   const [loading, setLoading] = useState(false);
@@ -204,7 +207,18 @@ export function SetupPanel({
 
             {inspection.mcp.length > 0 && (
               <section className="conv-group" aria-label="Servers MCP">
-                <h3 className="conv-group__title">Servers MCP</h3>
+                <div className="side-panel__header">
+                  <h3 className="conv-group__title">Servers MCP</h3>
+                  <button
+                    type="button"
+                    className="button button--small"
+                    title={locked ?? 'Cerrarlos y volver a conectarlos'}
+                    disabled={locked !== null}
+                    onClick={onReloadMcp}
+                  >
+                    Recargar
+                  </button>
+                </div>
                 <ul className="setup-list">
                   {inspection.mcp.map((server) => (
                     <li key={server.name} className="setup-row">

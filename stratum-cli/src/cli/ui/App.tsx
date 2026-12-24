@@ -128,7 +128,11 @@ import { formatJobRows, visibleJobs } from './JobsView.js';
 import { shortJobCommand, type BackgroundJob } from '../../jobs/types.js';
 import { formatJobEndText } from './job-text.js';
 import { TURN_REFUSED_HANDED_OFF, useAgentStream } from './useAgentStream.js';
-import { INITIALIZE_PROMPT } from '../../agent/initialize-prompt.js';
+import {
+  StratumWriteWatch,
+  initializePrompt,
+  initializeRetryPrompt,
+} from '../../agent/initialize-prompt.js';
 import { PLAN_MODE_PROMPT } from '../../agent/plan.js';
 import { PlanStore, generatePlanId } from '../../session/plan-store.js';
 import { SubagentStore } from '../../session/subagent-store.js';
@@ -2039,19 +2043,15 @@ export function App({
       dispatch({ type: 'INIT_START' });
 
       const cwd = process.cwd();
-      const prompt = INITIALIZE_PROMPT.replaceAll('${path}', cwd).replaceAll(
-        '$ARGUMENTS',
-        focus?.trim() || '(none)',
-      );
+      const prompt = initializePrompt(cwd, focus);
 
       void (async () => {
         try {
           let currentTool = '';
           let toolCount = 0;
-          let wroteStratum = false;
           let agentText = '';
-          // ids de write_file apuntando a STRATUM.md, para confirmar la escritura real
-          const stratumWriteIds = new Set<string>();
+          // Confirma la escritura real de STRATUM.md, no la que diga el modelo.
+          const writes = new StratumWriteWatch();
 
           const consume = async (input: string): Promise<void> => {
             agentText = '';
@@ -2065,6 +2065,7 @@ export function App({
                 // de preguntas antes de escribir STRATUM.md.
                 onAskQuestions,
               })) {
+                writes.observe(event);
                 if (event.type === 'questions_asked' || event.type === 'questions_answered') {
                   dispatch({ type: 'AGENT_EVENT', event });
                 } else if (event.type === 'text_delta') {
@@ -2079,15 +2080,7 @@ export function App({
                     type: 'INIT_STEP',
                     step: { id: event.id, label: event.name, status: 'running' },
                   });
-                } else if (event.type === 'tool_call_ready') {
-                  if (
-                    event.name === 'write_file' &&
-                    String((event.input as { path?: unknown }).path ?? '').includes('STRATUM.md')
-                  ) {
-                    stratumWriteIds.add(event.id);
-                  }
                 } else if (event.type === 'tool_result') {
-                  if (stratumWriteIds.has(event.id)) wroteStratum = true;
                   dispatch({
                     type: 'INIT_STEP',
                     step: { id: event.id, label: event.name, status: 'completed' },
@@ -2114,7 +2107,7 @@ export function App({
 
           // Mitigación para modelos pequeños: si el run terminó sin escribir el
           // fichero, reinyectar una instrucción directa una única vez.
-          if (!wroteStratum) {
+          if (writes.shouldRetry) {
             dispatch({
               type: 'INIT_STEP',
               step: {
@@ -2123,20 +2116,18 @@ export function App({
                 status: 'running',
               },
             });
-            await consume(
-              `You have not written the file yet. Based on your investigation so far, call the write_file tool NOW with the complete contents of STRATUM.md at path ${cwd}/STRATUM.md. Do not reply with text only — make the tool call.`,
-            );
+            await consume(initializeRetryPrompt(cwd));
             dispatch({
               type: 'INIT_STEP',
               step: {
                 id: 'retry',
                 label: 'Reintentando con instrucción directa',
-                status: wroteStratum ? 'completed' : 'failed',
+                status: writes.written ? 'completed' : 'failed',
               },
             });
           }
 
-          if (wroteStratum) {
+          if (writes.written) {
             agent.reloadMemory();
             // §5.2: el bloque colapsa a una línea de resumen. Las secciones se
             // cuentan sobre el fichero recién escrito, no sobre lo que dijo el LLM.

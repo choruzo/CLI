@@ -259,6 +259,10 @@ export interface NativeBridge {
   askSession(sessionId: string, question: string): Promise<unknown>;
   /** Modo código: los turnos que se pueden deshacer (`sessions.turns`); solo lectura. */
   sessionTurns(sessionId: string): Promise<unknown>;
+  /** Modo código: `/init` (`sessions.init`): un turno que escribe el `STRATUM.md` del proyecto. */
+  initSession(sessionId: string, focus?: string): Promise<unknown>;
+  /** Modo código: `/mcp reload` (`sessions.reloadMcp`): relanza los servers MCP de la sesión. */
+  reloadMcp(sessionId: string): Promise<unknown>;
   /** Modo código: pasa a job el comando en primer plano (`jobs.background`). */
   backgroundJobs(sessionId: string): Promise<unknown>;
   /** Modo código: las decisiones de la memoria del proyecto de esa sesión. */
@@ -371,6 +375,8 @@ export const tauriBridge: NativeBridge = {
   inspectSession: (sessionId) => invoke<unknown>('desktop_inspect_session', { sessionId }),
   askSession: (sessionId, question) => invoke<unknown>('desktop_ask_session', { sessionId, question }),
   sessionTurns: (sessionId) => invoke<unknown>('desktop_session_turns', { sessionId }),
+  initSession: (sessionId, focus) => invoke<unknown>('desktop_init_session', { sessionId, focus: focus ?? null }),
+  reloadMcp: (sessionId) => invoke<unknown>('desktop_reload_mcp', { sessionId }),
   backgroundJobs: (sessionId) => invoke<unknown>('desktop_background_jobs', { sessionId }),
   projectMemoryDecisions: (sessionId, query) =>
     invoke<unknown>('desktop_project_memory_decisions', { sessionId, query: query ?? null }),

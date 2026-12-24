@@ -44,6 +44,8 @@
     "allow-desktop-set-session-profile",
     "allow-desktop-inspect-session",
     "allow-desktop-ask-session",
+    "allow-desktop-init-session",
+    "allow-desktop-reload-mcp",
     "allow-desktop-session-turns",
     "allow-desktop-background-jobs",
     "allow-desktop-project-memory-decisions",

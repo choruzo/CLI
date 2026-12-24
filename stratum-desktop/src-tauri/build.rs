@@ -24,6 +24,8 @@ const COMMANDS: &[&str] = &[
     "desktop_ask_session",
     "desktop_session_turns",
     "desktop_background_jobs",
+    "desktop_init_session",
+    "desktop_reload_mcp",
     "desktop_project_memory_decisions",
     "desktop_project_memory_forget",
     "desktop_project_memory_documents",

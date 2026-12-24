@@ -198,6 +198,8 @@ host ownership  !=  operator control  !=  approver authority
 | `sessions.inspect` | observe | | Cómo está montada una sesión viva del daemon: perfil, tools, MCP, plugins y entornos (§27) |
 | `sessions.ask` | control | ✓ | Pregunta lateral (`/btw`): `{ sessionId, question }` → `{ answer, truncated }`; no entra en la conversación (§28) |
 | `sessions.turns` | observe | | Los turnos con cambios que se pueden deshacer, el más reciente primero (§28) |
+| `sessions.init` | control | ✓ | `/init`: `{ sessionId, focus? }` → `{ run }`, el run que crea o actualiza el `STRATUM.md` del proyecto (§28) |
+| `sessions.reloadMcp` | control | ✓ | `/mcp reload`: relanza los servers MCP de una sesión parada: `{ connected, total, warnings }` (§28) |
 | `jobs.background` | control | ✓ | Pasa a jobs los `exec` en primer plano de la sesión: `{ moved, errors }` (§28) |
 | `memory.documents` | observe | | Los `STRATUM.md` (proyecto y global) que ve una sesión de código (§28) |
 | `sessions.revert`                                                                      | **approve** | ✓   | Deshace los ficheros de los últimos turnos de una sesión del daemon: `{ sessionId, turns?, dryRun?, force? }` → `{ status, plan }` (§19.8). Exige la clave de aprobador                                                                                                                                                                                                  |
@@ -1341,6 +1343,7 @@ Correcciones hechas a la v1 antes de congelarla:
 | M23 (revisión)  | `ProtocolServerInfo.revision?` en `core.hello` y `core.status` (§4); `STRATUM_PROTOCOL_REVISION` (= 1) y `compareRevision` | Aditivo: un servidor anterior no lo manda y cuenta como revisión 0 |
 | M23             | Evento de estado `health.notice` (`{ notice: ProtocolHealthNotice }`, en `OVERVIEW_EVENT_TYPES`, §34); `HEALTH_LIMITS`. En `doctor.run`, `connector.<id>` refleja la última comprobación de acceso | Aditivo: un servidor anterior no lo emite. Un cliente que valide la unión de eventos tiene que aceptarlo; los del árbol validan con `schemas.ts`, que ya lo incluye |
 | M25 (revisión 2) | `ProtocolDoctorArea` admite `voice` (§33): `voice.enabled`, `voice.runtime`, `voice.model`, `voice.device` y `voice.last`. `STRATUM_PROTOCOL_REVISION` pasa a 2 | **No es aditivo para un cliente que valide**: Dot 0.4.0 rechaza el informe entero de un daemon con voz y su panel *Health* da error; la revisión 2 hace que avise del desfase. Los del árbol validan con `schemas.ts`, que ya lo incluye |
+| Modo código (revisión 4) | Métodos `sessions.init` y `sessions.reloadMcp` (`control`, §28); `INIT_LIMITS`. `STRATUM_PROTOCOL_REVISION` pasa a 4 (la 3 son los `voice.*` de push-to-talk) | Aditivo: métodos nuevos; un servidor anterior contesta `METHOD_NOT_FOUND` |
 
 ## 18. Continuidad: traspasar una sesión de la CLI al daemon (M10)
 
@@ -2259,9 +2262,9 @@ Lo que `chat` da con `/profile`, `/tools`, `/env` y `/plugins`, para un cliente 
 Tests: `stratum-cli/src/daemon/daemon-sessions.test.ts` («perfil de sesión e inspección»),
 `src/protocol/schemas.test.ts`.
 
-## 28. Modo código de Desktop: pregunta lateral, segundo plano, turnos y memoria del proyecto
+## 28. Modo código de Desktop: pregunta lateral, segundo plano, turnos, memoria del proyecto, `/init` y MCP
 
-Lo que `chat` da con `/btw`, Ctrl+B, `/rewind` y `/memory`, para un cliente del protocolo.
+Lo que `chat` da con `/btw`, Ctrl+B, `/rewind`, `/memory`, `/init` y `/mcp reload`, para un cliente del protocolo.
 
 - **`sessions.ask { sessionId, question, operationId }` → `{ answer, truncated }`** (`control`,
   mutante: gasta modelo y un resultado desconocido no se repite). El modelo de la sesión contesta
@@ -2294,6 +2297,22 @@ Lo que `chat` da con `/btw`, Ctrl+B, `/rewind` y `/memory`, para un cliente del 
 - **`memory.documents { sessionId }` → `{ project, global }`** (`observe`). Los `STRATUM.md` que
   ve esa sesión, cada uno `{ content, truncated }` redactado y recortado a
   `MEMORY_DOCUMENT_LIMITS.chars`, o `null` si no existe. Sin rutas.
+- **`sessions.init { sessionId, focus?, operationId }` → `{ run }`** (`control`). El agente explora
+  el proyecto y crea o actualiza su `STRATUM.md`. Es un **run normal**: se sigue por eventos, se
+  cancela y pasa por las mismas guardas y confirmaciones; el prompt lo pone el daemon y el cliente
+  solo da el foco (hasta `INIT_LIMITS.focusChars`). Se publica con `input` `/init` o `/init <foco>`.
+  Si el modelo acaba sin haber intentado escribir el fichero, la sesión lanza **un** segundo run
+  (`/init (reintento)`) que se lo pide, sin quedar libre entre los dos; no lo hace si se canceló,
+  falló, se le redirigió o la escritura se denegó. Escrito, la sesión recarga su memoria.
+  `INVALID_PARAMS` si la sesión no puede escribir ficheros (solo lectura o un perfil sin
+  `write_file`) o es de un agente embebido; `BUSY` con algo en curso; una guardada se monta; par,
+  `UNAVAILABLE` (`peer-hosted`).
+- **`sessions.reloadMcp { sessionId, operationId }` → `{ connected, total, warnings }`**
+  (`control`). Cierra los servers MCP de la sesión y los vuelve a conectar, con la config con la que
+  **se montó**: no relee ficheros ni admite servers del cliente. Solo en reposo, y mientras dura
+  nada arranca en ella (`BUSY`). Un server que no conecta es un aviso (redactado y recortado a
+  `INSPECT_LIMITS.reasonChars`), no un error. Agente embebido, `INVALID_PARAMS`; par,
+  `UNAVAILABLE` (`peer-hosted`). No publica eventos: el resultado se ve con `sessions.inspect`.
 
 Tests: `stratum-cli/src/daemon/daemon-code-mode.test.ts`.
 

@@ -19,6 +19,9 @@ import {
   setAgent,
   askSideQuestion,
   backgroundCommand,
+  initProject,
+  newCodeSession,
+  reloadMcp,
   setReadOnly,
   setSessionProfile,
   startCodeConversation,
@@ -42,6 +45,7 @@ import { PendingRequests } from './components/chat/PendingRequests';
 import { BrowserPanel, loadRightPanel, saveRightPanel, type RightPanel } from './components/browser/BrowserPanel';
 import { ChangesPanel } from './components/code/ChangesPanel';
 import { CodeBar, GENERAL_AGENT } from './components/code/CodeBar';
+import { SubagentsPanel } from './components/code/SubagentsPanel';
 import { JobsPanel } from './components/code/JobsPanel';
 import { SetupPanel } from './components/code/SetupPanel';
 import { SideAnswer, type SideQuestion } from './components/code/SideAnswer';
@@ -434,6 +438,13 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
   const canBackground =
     connected && codeSession !== null && codeSession.host.kind === 'daemon' && stream.activeTurnId !== null;
 
+  // Recargar los servers MCP no cambia el resumen de la sesión: se relee el montaje al acabar.
+  const [mcpRound, setMcpRound] = useState(0);
+  const reloadServers = useCallback(
+    (sessionId: string) => void reloadMcp(native, sessionId).then(() => setMcpRound((n) => n + 1)),
+    [native],
+  );
+
   const onCommand = useCallback(
     (name: CommandName, arg: string) => {
       switch (name) {
@@ -500,6 +511,33 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
           if (stream.activeTurnId) return 'Hay un turno en marcha: pide el plan cuando acabe.';
           if (!selectedId && !project) return 'Elige primero la carpeta del proyecto.';
           void onSend(arg, [], { plan: true });
+          return;
+        case 'init':
+          if (stream.activeTurnId) return 'Hay un turno en marcha: usa /init cuando acabe.';
+          if (!selectedId) {
+            if (!project) return 'Elige primero la carpeta del proyecto.';
+            void newCodeSession(native, {
+              cwd: project,
+              ...(draftAgent ? { agent: draftAgent } : {}),
+              ...(draftModel ?? {}),
+            }).then((id) => (id ? initProject(native, id, arg) : undefined));
+            return;
+          }
+          if (codeLock) return codeLock;
+          if (codeSession?.readOnly) return 'La sesión está en solo lectura: quítalo con /readonly para crear STRATUM.md.';
+          void initProject(native, selectedId, arg);
+          return;
+        case 'mcp':
+          if (!codeSession || !selectedId) return 'Abre primero una sesión de código.';
+          if (arg && arg.toLowerCase() !== 'reload') return 'Escribe /mcp para ver los servers o /mcp reload para recargarlos.';
+          if (arg) {
+            if (codeLock) return codeLock;
+            reloadServers(selectedId);
+          }
+          openPanel('setup');
+          return;
+        case 'subagents':
+          openPanel('subagents');
           return;
         case 'agent': {
           if (!arg) {
@@ -568,6 +606,9 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
       codeLock,
       stream.activeTurnId,
       project,
+      draftAgent,
+      draftModel,
+      reloadServers,
       side,
       connected,
       canBackground,
@@ -617,6 +658,7 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
         codeSession.model,
         codeSession.state,
         stream.activeTurnId ?? 'idle',
+        mcpRound,
       ].join(':')
     : '';
   const knownSessions = useMemo(() => new Set(overview.sessions.map((s) => s.id)), [overview.sessions]);
@@ -692,6 +734,7 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
             activeTarget={codeSession?.activeTarget ?? null}
             activeEnvironment={codeSession?.environment?.name ?? null}
             onProfile={(profile) => selectedId && void setSessionProfile(native, selectedId, profile)}
+            onReloadMcp={() => selectedId && reloadServers(selectedId)}
           />
         );
       case 'jobs':
@@ -705,6 +748,14 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
                 : undefined
             }
             onBackground={canBackground && selectedId ? () => void backgroundCommand(native, selectedId) : undefined}
+          />
+        );
+      case 'subagents':
+        return (
+          <SubagentsPanel
+            subagents={codeSession ? (snapshot?.subagents ?? []) : []}
+            toolCalls={codeSession ? (snapshot?.toolCalls ?? []) : []}
+            hasSession={codeSession !== null}
           />
         );
       case 'files':

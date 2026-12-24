@@ -45,6 +45,12 @@ import type {
   StateEventData,
   SteerStatus,
 } from '../protocol/index.js';
+import {
+  StratumWriteWatch,
+  initializePrompt,
+  initializeRetryPrompt,
+} from '../agent/initialize-prompt.js';
+import type { AgentEvent } from '../agent/events.js';
 import { ASK_LIMITS, INSPECT_LIMITS, REVERT_LIMITS, TURNS_LIMITS } from '../protocol/index.js';
 import { redactText } from '../security/redact-output.js';
 import type { RevertPlan } from '../snapshots/store.js';
@@ -183,6 +189,8 @@ export class HostedSession {
    * a medias).
    */
   private reverting: Promise<unknown> | null = null;
+  /** El `sessions.reloadMcp` en marcha: ni turnos ni ajustes hasta que acabe; `close()` lo espera. */
+  private reloadingMcp: Promise<unknown> | null = null;
   /** Cierre de M14 — compactándose para archivarse: nada arranca mientras. */
   private archiving: { job: Promise<unknown>; abort: AbortController } | null = null;
 
@@ -502,10 +510,7 @@ export class HostedSession {
       via?: ProtocolRun['via'];
     } = {},
   ): ProtocolRun {
-    if (this.closing) throw new ProtocolError('UNAVAILABLE', 'Session is closing.');
-    if (this.pump) throw new ProtocolError('BUSY', 'The session already has a run in progress.');
-    if (this.reverting) throw new ProtocolError('BUSY', 'The session is reverting files.');
-    if (this.archiving) throw new ProtocolError('BUSY', 'The conversation is being archived.');
+    this.assertIdle('The session already has a run in progress.');
     const images = [...this.loadImages(options.images), ...(options.imageData ?? [])];
 
     this.publisher.expectRun({ mode, input, ...(options.via ? { via: options.via } : {}) });
@@ -517,13 +522,71 @@ export class HostedSession {
         ...(images.length > 0 ? { images } : {}),
       },
     );
+    return this.drive(turn);
+  }
+
+  /**
+   * `sessions.init` (`/init`): el agente explora el proyecto y escribe su
+   * `STRATUM.md`, con las guardas y confirmaciones de cualquier turno. Si acaba
+   * sin intentar escribirlo (modelos pequeños), un segundo run se lo pide, una
+   * sola vez. Escrito, la sesión recarga su memoria.
+   *
+   * @throws ProtocolError `BUSY`, `UNAVAILABLE` (cerrándose), `INVALID_PARAMS`
+   *   (agente embebido, o una sesión que no puede escribir ficheros).
+   */
+  initProject(focus?: string): ProtocolRun {
+    this.assertIdle('The session already has a run in progress.');
+    this.assertCodingAgent('has no project to initialize');
+    const agent = this.host.agent;
+    if (!agent.offeredToolNames().includes('write_file')) {
+      throw new ProtocolError(
+        'INVALID_PARAMS',
+        'This session cannot write files (read-only, or its profile has no write_file).',
+        { issues: [{ path: 'sessionId', message: 'session cannot write files' }] },
+      );
+    }
+    const cwd = this.host.env.cwd;
+    const writes = new StratumWriteWatch();
+    const start = (prompt: string, input: string): AsyncGenerator<AgentEvent> => {
+      this.publisher.expectRun({ mode: 'normal', input });
+      return this.host.run(prompt, { compressionMode: 'conservative' });
+    };
+    const shown = focus?.trim();
+    return this.drive(start(initializePrompt(cwd, shown), shown ? `/init ${shown}` : '/init'), {
+      onEvent: (event) => writes.observe(event),
+      followUp: () =>
+        writes.shouldRetry && !this.closing
+          ? start(initializeRetryPrompt(cwd), '/init (reintento)')
+          : null,
+      onEnd: () => {
+        if (writes.written) agent.reloadMemory();
+      },
+    });
+  }
+
+  /** Consume un turno (y el que `followUp` dé después) y devuelve el run del primero. */
+  private drive(
+    turn: AsyncGenerator<AgentEvent>,
+    hooks: {
+      onEvent?: (event: AgentEvent) => void;
+      /** Otro turno dentro del mismo trabajo: la sesión no queda libre entre los dos. */
+      followUp?: () => AsyncGenerator<AgentEvent> | null;
+      onEnd?: () => void;
+    } = {},
+  ): ProtocolRun {
     // El arranque del turno es síncrono hasta su primera espera: al volver de
     // `next()`, el publicador ya ha visto `turn_started` y el run existe.
     const first = turn.next();
     const pump = (async () => {
       try {
         let step = await first;
-        while (!step.done) step = await turn.next();
+        while (!step.done) {
+          hooks.onEvent?.(step.value);
+          step = await turn.next();
+        }
+        const second = hooks.followUp?.();
+        if (second) for await (const event of second) hooks.onEvent?.(event);
+        hooks.onEnd?.();
       } catch (err) {
         log.error('run failed', { sessionId: this.sessionId, err });
       } finally {
@@ -604,10 +667,13 @@ export class HostedSession {
   /** La pregunta lateral en curso (`sessions.ask`), si la hay. */
   private asking: AbortController | null = null;
 
-  private assertIdle(): void {
+  private assertIdle(running = 'Not while a run is in progress.'): void {
     if (this.closing) throw new ProtocolError('UNAVAILABLE', 'Session is closing.');
-    if (this.pump) throw new ProtocolError('BUSY', 'Not while a run is in progress.');
+    if (this.pump) throw new ProtocolError('BUSY', running);
     if (this.reverting) throw new ProtocolError('BUSY', 'The session is reverting files.');
+    if (this.reloadingMcp) {
+      throw new ProtocolError('BUSY', 'The session is reloading its MCP servers.');
+    }
     if (this.archiving) throw new ProtocolError('BUSY', 'The conversation is being archived.');
   }
 
@@ -799,6 +865,43 @@ export class HostedSession {
         };
       }
     }
+  }
+
+  /**
+   * `sessions.reloadMcp` (`/mcp reload`): cierra los servers MCP y los vuelve a
+   * conectar, con la config con la que se montó la sesión. Solo en reposo —una
+   * tool no puede desaparecer a mitad de un turno— y nada arranca mientras dura.
+   *
+   * @throws ProtocolError `BUSY`, `UNAVAILABLE` (cerrándose), `INVALID_PARAMS`
+   *   (agente embebido: sus conectores no se gestionan así).
+   */
+  async reloadMcp(): Promise<{ connected: number; total: number; warnings: string[] }> {
+    this.assertIdle();
+    this.assertCodingAgent('has no MCP servers to reload');
+    const { mcp, registry, config } = this.host;
+    const job = mcp.reload(registry);
+    this.reloadingMcp = job;
+    try {
+      const warnings = await job;
+      const { connected, total } = mcp.getStatusSummary();
+      return {
+        connected,
+        total,
+        warnings: warnings
+          .slice(0, INSPECT_LIMITS.mcpServers)
+          .map((w) => redactText(w.message, config).slice(0, INSPECT_LIMITS.reasonChars)),
+      };
+    } finally {
+      this.reloadingMcp = null;
+    }
+  }
+
+  /** Lo que solo tiene sentido en una sesión de código, no en un agente embebido. */
+  private assertCodingAgent(why: string): void {
+    if (!embeddedAgentName(this.host.agent.promptPreset)) return;
+    throw new ProtocolError('INVALID_PARAMS', `An embedded agent (assistant, companion) ${why}.`, {
+      issues: [{ path: 'sessionId', message: 'embedded agent' }],
+    });
   }
 
   /** Un aviso de la sesión (`warning`) que el daemon quiere que vean los clientes. */
@@ -1006,6 +1109,8 @@ export class HostedSession {
       this.asking?.abort();
       // Un revert no se corta a medias: termina antes de desmontar.
       if (this.reverting) await this.reverting.catch(() => undefined);
+      // Ni una recarga de MCP: dejaría servers lanzados después de desmontar.
+      if (this.reloadingMcp) await this.reloadingMcp.catch(() => undefined);
       // Compactar para archivar sí se corta (no guarda nada a medias), pero se
       // espera: nada escribe en los ficheros de la sesión tras cerrarlos.
       if (this.archiving) {

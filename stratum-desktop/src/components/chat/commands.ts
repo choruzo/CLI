@@ -27,7 +27,10 @@ export type CommandName =
   | 'bg'
   | 'rewind'
   | 'memory'
-  | 'browser';
+  | 'browser'
+  | 'init'
+  | 'mcp'
+  | 'subagents';
 
 export interface SlashCommand {
   name: CommandName;
@@ -59,6 +62,12 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: 'Planificar antes de tocar nada: el agente propone un plan y espera tu aprobación',
     mode: 'code',
   },
+  {
+    name: 'init',
+    args: '[foco]',
+    description: 'Explorar el proyecto y crear o actualizar su STRATUM.md',
+    mode: 'code',
+  },
   { name: 'agent', args: '[perfil]', description: 'Ver o cambiar el perfil de agente de esta sesión', mode: 'code' },
   { name: 'readonly', description: 'Poner o quitar el modo de solo lectura de esta sesión', mode: 'code' },
   {
@@ -68,6 +77,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     mode: 'code',
   },
   { name: 'tools', description: 'Ver las tools de esta sesión (integradas y MCP)', mode: 'code' },
+  { name: 'mcp', args: '[reload]', description: 'Ver los servers MCP de esta sesión o recargarlos', mode: 'code' },
   { name: 'env', description: 'Ver los entornos definidos, sus reglas y el contexto activo', mode: 'code' },
   { name: 'plugins', description: 'Ver los plugins de esta sesión y los omitidos', mode: 'code' },
   { name: 'changes', description: 'Ver los cambios del árbol de trabajo (git)', mode: 'code' },
@@ -83,6 +93,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   { name: 'memory', description: 'Ver la memoria del proyecto: decisiones y STRATUM.md', mode: 'code' },
   { name: 'jobs', description: 'Ver los procesos en segundo plano de esta sesión', mode: 'code' },
+  { name: 'subagents', description: 'Ver los subagentes del último turno', mode: 'code' },
   { name: 'undo', description: 'Deshacer los ficheros del último turno', mode: 'code' },
   {
     name: 'btw',

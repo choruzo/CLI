@@ -3,15 +3,18 @@
  *  - `sessions.ask` (`/btw`): contesta sin tools y no entra en la conversación;
  *  - `jobs.background` (Ctrl+B): el `exec` en primer plano pasa a job;
  *  - `sessions.turns` (`/rewind`): los turnos que se pueden deshacer;
+ *  - `sessions.init` (`/init`) y `sessions.reloadMcp` (`/mcp reload`);
  *  - `memory.*` con `sessionId` y `memory.documents`: la memoria del proyecto
  *    de la sesión, sin que el cliente nombre un directorio.
  * Daemon real sobre un pipe, cliente real; solo el modelo es de guion.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { execa } from 'execa';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { fileURLToPath } from 'url';
+import type { StratumClient } from '../client/client.js';
 import { ProtocolError } from '../ipc/codec.js';
 import { loadConfig } from '../config/loader.js';
 import { _resetDecisionMemoryCache, getDecisionMemory } from '../memory/decision-memory.js';
@@ -317,3 +320,145 @@ describe('memory.* con sessionId — la memoria del proyecto de la sesión', () 
     }
   });
 });
+
+describe('sessions.init — crear STRATUM.md (/init)', () => {
+  it('lo escribe, se ve como «/init foco» y la sesión recarga su memoria', async () => {
+    const t = await daemon();
+    const cwd = t.project('p', [
+      makeToolCallRound('c1', 'write_file', { path: 'STRATUM.md', content: '# P\n\nMARCA-INIT\n' }),
+      makeTextRound('escrito'),
+      makeTextRound('sigo'),
+    ]);
+    const operator = await t.connect(['operator']);
+    const observer = await t.connect(['observer']);
+    const { session } = await operator.request('sessions.open', { cwd });
+    const live = watch(operator, session.id);
+    await live.untilSnapshot();
+    expect(
+      (await failure(observer.request('sessions.init', { sessionId: session.id })))?.code,
+    ).toBe('FORBIDDEN');
+
+    const { run } = await operator.request('sessions.init', {
+      sessionId: session.id,
+      focus: 'los tests',
+    });
+    expect(run.input).toBe('/init los tests');
+    await live.until((e) => e.type === 'run.completed' && e.data.run.id === run.id, 20_000);
+    expect(readFileSync(join(cwd, 'STRATUM.md'), 'utf-8')).toContain('MARCA-INIT');
+
+    const provider = t.provider(cwd);
+    expect(provider.userInputs[0]?.join()).toContain('Create or update');
+    expect(provider.userInputs[0]?.join()).toContain('los tests');
+    const next = await startWhenIdle(operator, session.id);
+    await live.until((e) => e.type === 'run.completed' && e.data.run.id === next, 20_000);
+    // El system prompt del turno siguiente ya lleva lo recién escrito.
+    expect(provider.systemPrompts[0]).not.toContain('MARCA-INIT');
+    expect(provider.systemPrompts.at(-1)).toContain('MARCA-INIT');
+    expect(provider.calls).toBe(3);
+  }, 30_000);
+
+  it('si el modelo contesta sin escribirlo, lo pide otra vez, una sola', async () => {
+    const t = await daemon();
+    const cwd = t.project('p', [
+      makeTextRound('aquí tienes un resumen'),
+      makeTextRound('y otro'),
+      makeTextRound('no debe llegar'),
+    ]);
+    const operator = await t.connect(['operator']);
+    const { session } = await operator.request('sessions.open', { cwd });
+    const live = watch(operator, session.id);
+    await live.untilSnapshot();
+    const { run } = await operator.request('sessions.init', { sessionId: session.id });
+    expect(run.input).toBe('/init');
+    const again = await live.until(
+      (e) => e.type === 'run.completed' && e.data.run.id !== run.id,
+      20_000,
+    );
+    expect(again.type === 'run.completed' && again.data.run.input).toBe('/init (reintento)');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(t.provider(cwd).calls).toBe(2);
+  }, 30_000);
+
+  it('rechaza la solo lectura y un agente embebido, y BUSY con un turno', async () => {
+    const t = await daemon();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const cwd = t.project('p', [{ wait: gate, then: makeTextRound('ya') }]);
+    const operator = await t.connect(['operator']);
+    const { session } = await operator.request('sessions.open', { cwd });
+    await operator.request('sessions.setReadOnly', { sessionId: session.id, readOnly: true });
+    expect(
+      (await failure(operator.request('sessions.init', { sessionId: session.id })))?.code,
+    ).toBe('INVALID_PARAMS');
+    await operator.request('sessions.setReadOnly', { sessionId: session.id, readOnly: false });
+    await operator.request('runs.start', { sessionId: session.id, input: 'x' });
+    for (const method of ['sessions.init', 'sessions.reloadMcp'] as const) {
+      expect((await failure(operator.request(method, { sessionId: session.id })))?.code).toBe(
+        'BUSY',
+      );
+    }
+    release();
+
+    const { session: assistant } = await operator.request('sessions.open', {
+      agent: 'assistant',
+      cwd: t.project('asistente', []),
+    });
+    for (const method of ['sessions.init', 'sessions.reloadMcp'] as const) {
+      expect((await failure(operator.request(method, { sessionId: assistant.id })))?.code).toBe(
+        'INVALID_PARAMS',
+      );
+    }
+  }, 30_000);
+});
+
+describe('sessions.reloadMcp — recargar los servers MCP (/mcp reload)', () => {
+  it('los relanza, cuenta los conectados y avisa de los que no; nada arranca mientras', async () => {
+    const t = await daemon();
+    const fixture = fileURLToPath(
+      new URL('../tools/mcp/fixtures/test-mcp-server.mjs', import.meta.url),
+    );
+    const spawnLog = join(bases[0]!, 'spawns.log');
+    const server = (name: string, env: Record<string, string>) => ({
+      name,
+      transport: 'stdio',
+      command: process.execPath,
+      args: [fixture],
+      env,
+    });
+    const cwd = t.project('p', [makeTextRound('hola')], {
+      mcp: {
+        servers: [
+          server('bueno', { MCP_TEST_SPAWN_LOG: spawnLog }),
+          server('roto', { MCP_TEST_EXIT_ON_START: '1' }),
+        ],
+      },
+    });
+    const operator = await t.connect(['operator']);
+    const { session } = await operator.request('sessions.open', { cwd });
+    const spawns = () => readFileSync(spawnLog, 'utf-8').trim().split('\n').length;
+    expect(spawns()).toBe(1);
+
+    const reload = operator.request('sessions.reloadMcp', { sessionId: session.id });
+    const start = failure(operator.request('runs.start', { sessionId: session.id, input: 'x' }));
+    const result = await reload;
+    expect((await start)?.code).toBe('BUSY');
+    expect(result).toMatchObject({ connected: 1, total: 2 });
+    expect(result.warnings.join(' ')).toContain('roto');
+    expect(spawns()).toBe(2);
+
+    const { inspection } = await operator.request('sessions.inspect', { sessionId: session.id });
+    expect(inspection.tools.some((x) => x.name === 'mcp__bueno__echo')).toBe(true);
+  }, 60_000);
+});
+
+/** `run.completed` sale antes de que la sesión quede libre: se insiste mientras dé BUSY. */
+async function startWhenIdle(client: StratumClient, sessionId: string): Promise<string> {
+  for (;;) {
+    try {
+      return (await client.request('runs.start', { sessionId, input: 'sigue' })).run.id;
+    } catch (e) {
+      if (!(e instanceof ProtocolError) || e.code !== 'BUSY') throw e;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  }
+}

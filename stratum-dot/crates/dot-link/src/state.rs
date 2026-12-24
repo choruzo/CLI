@@ -391,6 +391,14 @@ pub enum CallAction {
     },
     /// Desktop (modo código) — `sessions.turns`: los turnos deshacibles. Solo lectura.
     SessionTurns { session_id: String },
+    /// Desktop (modo código) — `sessions.init`: crear o actualizar `STRATUM.md`.
+    /// El prompt lo pone el daemon; de aquí solo sale el foco.
+    InitSession {
+        session_id: String,
+        focus: Option<String>,
+    },
+    /// Desktop (modo código) — `sessions.reloadMcp`: relanzar sus servers MCP.
+    ReloadMcp { session_id: String },
     /// Desktop (modo código) — `jobs.background`: el comando en primer plano pasa a job.
     BackgroundJobs { session_id: String },
     /// Desktop (modo código) — `memory.decisions` del **proyecto de esa sesión**:
@@ -511,6 +519,8 @@ impl CallAction {
             CallAction::InspectSession { .. } => "inspect-session",
             CallAction::AskSession { .. } => "ask-session",
             CallAction::SessionTurns { .. } => "session-turns",
+            CallAction::InitSession { .. } => "init-session",
+            CallAction::ReloadMcp { .. } => "reload-mcp",
             CallAction::BackgroundJobs { .. } => "background-jobs",
             CallAction::ProjectMemoryDecisions { .. } => "project-memory-decisions",
             CallAction::ProjectMemoryForget { .. } => "project-memory-forget",
@@ -557,6 +567,8 @@ impl CallAction {
                 | CallAction::BrowserNavigate { .. }
                 | CallAction::SetSessionProfile { .. }
                 | CallAction::AskSession { .. }
+                | CallAction::InitSession { .. }
+                | CallAction::ReloadMcp { .. }
                 | CallAction::BackgroundJobs { .. }
                 | CallAction::ProjectMemoryForget { .. }
                 // M25 fase 4: los cuatro de la voz cambian algo en el daemon (una

@@ -2004,6 +2004,13 @@ export class Stratumd {
       // La pregunta lateral usa el contexto de la sesión: una guardada se monta.
       'sessions.ask': async (params) =>
         (await this.wake(params.sessionId, 'Asking a side question')).ask(params.question),
+      'sessions.init': async (params) => ({
+        run: (await this.wake(params.sessionId, 'Initializing its project')).initProject(
+          params.focus,
+        ),
+      }),
+      'sessions.reloadMcp': async (params) =>
+        (await this.wake(params.sessionId, 'Reloading its MCP servers')).reloadMcp(),
       'sessions.detach': (params) => this.detachSession(params.sessionId),
       // `approve` lo comprueba `authorize` antes de llegar aquí. Una sesión par
       // deshace en su terminal (`/undo`); una guardada se monta para hacerlo.

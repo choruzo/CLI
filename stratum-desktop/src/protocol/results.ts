@@ -161,6 +161,18 @@ export function parseBackgrounded(raw: unknown): { moved: number; errors: string
   return parsed.success ? parsed.data : null;
 }
 
+/** Modo código — `sessions.init`: el run que escribe el `STRATUM.md`. */
+export function parseInitRun(raw: unknown): ProtocolRun | null {
+  const parsed = RESULTS['sessions.init'].safeParse(raw);
+  return parsed.success ? parsed.data.run : null;
+}
+
+/** Modo código — `sessions.reloadMcp`: cuántos servers conectaron y los avisos del resto. */
+export function parseMcpReload(raw: unknown): { connected: number; total: number; warnings: string[] } | null {
+  const parsed = RESULTS['sessions.reloadMcp'].safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
 /** Modo código — `memory.documents`: los `STRATUM.md` del proyecto y global (`null` si no hay). */
 export function parseMemoryDocuments(
   raw: unknown,

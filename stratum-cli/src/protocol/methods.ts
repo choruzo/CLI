@@ -431,6 +431,24 @@ export interface ProtocolMethods {
    */
   'sessions.turns': Spec<{ sessionId: string }, { turns: ProtocolUndoableTurn[] }>;
   /**
+   * Modo código — `/init`: el agente explora el proyecto y crea o actualiza su
+   * `STRATUM.md`. Es un run normal que se sigue por eventos, con las guardas y
+   * confirmaciones de siempre; si el modelo acaba sin intentar escribirlo, la
+   * sesión lanza **un** segundo run que se lo pide. `INVALID_PARAMS` si la
+   * sesión no puede escribir ficheros o es de un agente embebido; `BUSY` con
+   * algo en curso; par, `UNAVAILABLE` (`peer-hosted`).
+   */
+  'sessions.init': Spec<Mutation & { sessionId: string; focus?: string }, { run: ProtocolRun }>;
+  /**
+   * Modo código — `/mcp reload`: cierra los servers MCP de la sesión y los
+   * vuelve a conectar, con la config con la que se montó. Solo en reposo, y nada
+   * arranca mientras dura. Un server que no conecta es un aviso, no un error.
+   */
+  'sessions.reloadMcp': Spec<
+    Mutation & { sessionId: string },
+    { connected: number; total: number; warnings: string[] }
+  >;
+  /**
    * Pasa una sesión de su anfitrión par al daemon, sin cambiar de id ni perder
    * contexto (M10). Lo hace el par: el servidor se lo pide y comprueba el
    * resultado. `BUSY`/`NOT_TRANSFERABLE` con el motivo si no se puede.
@@ -956,6 +974,8 @@ export const METHODS: Readonly<Record<MethodName, MethodInfo>> = {
   'sessions.inspect': read('observe'),
   'sessions.ask': write('control'),
   'sessions.turns': read('observe'),
+  'sessions.init': write('control'),
+  'sessions.reloadMcp': write('control'),
   'sessions.detach': write('control'),
   // Pisa ficheros sin pasar por las aprobaciones: la autoridad es la de aprobar.
   'sessions.revert': write('approve'),

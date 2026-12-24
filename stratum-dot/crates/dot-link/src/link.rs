@@ -281,6 +281,9 @@ const DESKTOP_METHODS: &[MainMethod] = &[
     MainMethod::SessionsTurns,
     MainMethod::JobsBackground,
     MainMethod::MemoryDocuments,
+    // Modo código: `/init` y `/mcp reload`.
+    MainMethod::SessionsInit,
+    MainMethod::SessionsReloadMcp,
 ];
 
 impl ClientProfile {
@@ -1494,6 +1497,29 @@ fn call_request_as(
             Ok((
                 MainMethod::SessionsTurns,
                 json!({ "sessionId": session_id }),
+            ))
+        }
+        CallAction::InitSession { session_id, focus } => {
+            if !valid_id(session_id) {
+                return Err(invalid("Invalid session id."));
+            }
+            let mut params = json!({ "sessionId": session_id, "operationId": operation_id });
+            let focus = focus.as_deref().map(str::trim).unwrap_or_default();
+            if focus.chars().count() > MAX_ASK_CHARS {
+                return Err(invalid("The focus is too long."));
+            }
+            if !focus.is_empty() {
+                params["focus"] = json!(focus);
+            }
+            Ok((MainMethod::SessionsInit, params))
+        }
+        CallAction::ReloadMcp { session_id } => {
+            if !valid_id(session_id) {
+                return Err(invalid("Invalid session id."));
+            }
+            Ok((
+                MainMethod::SessionsReloadMcp,
+                json!({ "sessionId": session_id, "operationId": operation_id }),
             ))
         }
         CallAction::BackgroundJobs { session_id } => {
@@ -2912,7 +2938,10 @@ impl Actor {
                             self.cfg.logger.info(&format!("call: {}", action.name()));
                         }
                         let timeout = match action {
-                            CallAction::OpenSession { .. } => self.cfg.timings.open_timeout,
+                            // Las tres pueden montar la sesión o arrancar sus servers MCP.
+                            CallAction::OpenSession { .. }
+                            | CallAction::InitSession { .. }
+                            | CallAction::ReloadMcp { .. } => self.cfg.timings.open_timeout,
                             CallAction::BoxStart | CallAction::BoxStop => {
                                 self.cfg.timings.box_timeout
                             }
@@ -3234,6 +3263,36 @@ mod tests {
                 json!({ "sessionId": "ses_1", "operationId": "op-7" })
             )
         );
+        // `/init`: el foco es opcional y va recortado; el prompt no sale de aquí.
+        let init = |focus: Option<&str>| CallAction::InitSession {
+            session_id: "ses_1".into(),
+            focus: focus.map(str::to_string),
+        };
+        for empty in [None, Some("  ")] {
+            assert_eq!(
+                desktop(&init(empty), "op-9"),
+                (
+                    MainMethod::SessionsInit,
+                    json!({ "sessionId": "ses_1", "operationId": "op-9" })
+                )
+            );
+        }
+        assert_eq!(
+            desktop(&init(Some(" los tests ")), "op-9").1,
+            json!({ "sessionId": "ses_1", "focus": "los tests", "operationId": "op-9" })
+        );
+        assert!(call_request(&init(Some(&"x".repeat(MAX_ASK_CHARS + 1))), "op").is_err());
+        let reload = CallAction::ReloadMcp {
+            session_id: "ses_1".into(),
+        };
+        assert_eq!(
+            desktop(&reload, "op-10"),
+            (
+                MainMethod::SessionsReloadMcp,
+                json!({ "sessionId": "ses_1", "operationId": "op-10" })
+            )
+        );
+        assert!(init(None).mutating() && reload.mutating());
         // La memoria del proyecto va por la sesión: nunca con `agent` ni con una ruta.
         let decisions = |query: Option<&str>| CallAction::ProjectMemoryDecisions {
             session_id: "ses_1".into(),
@@ -3283,6 +3342,13 @@ mod tests {
             CallAction::BackgroundJobs {
                 session_id: String::new(),
             },
+            CallAction::InitSession {
+                session_id: String::new(),
+                focus: None,
+            },
+            CallAction::ReloadMcp {
+                session_id: String::new(),
+            },
         ] {
             assert!(call_request(&bad, "op").is_err());
         }
@@ -3293,6 +3359,8 @@ mod tests {
             MainMethod::SessionsTurns,
             MainMethod::JobsBackground,
             MainMethod::MemoryDocuments,
+            MainMethod::SessionsInit,
+            MainMethod::SessionsReloadMcp,
         ] {
             assert!(DESKTOP_METHODS.contains(&m), "{m:?}");
             assert!(!DOT_METHODS.contains(&m), "{m:?}");

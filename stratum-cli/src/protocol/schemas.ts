@@ -113,6 +113,7 @@ import {
   INSPECT_LIMITS,
   ASK_LIMITS,
   TURNS_LIMITS,
+  INIT_LIMITS,
   MEMORY_DOCUMENT_LIMITS,
   GRANT_MINUTES,
   HISTORY_LIMITS,
@@ -1439,6 +1440,14 @@ export const PARAMS: { [M in MethodName]: z.ZodType<MethodParams<M>, z.ZodTypeDe
     })
     .strict(),
   'sessions.turns': sessionRef,
+  'sessions.init': z
+    .object({
+      sessionId: id,
+      focus: z.string().trim().max(INIT_LIMITS.focusChars).optional(),
+      operationId,
+    })
+    .strict(),
+  'sessions.reloadMcp': sessionMutation,
   'sessions.detach': sessionMutation,
   'sessions.revert': z
     .object({
@@ -1799,6 +1808,12 @@ export const RESULTS: { [M in MethodName]: z.ZodType<MethodResult<M>, z.ZodTypeD
     truncated: z.boolean(),
   }),
   'sessions.turns': z.object({ turns: z.array(undoableTurnSchema).max(TURNS_LIMITS.turns) }),
+  'sessions.init': runResult,
+  'sessions.reloadMcp': z.object({
+    connected: count,
+    total: count,
+    warnings: z.array(z.string().max(INSPECT_LIMITS.reasonChars)).max(INSPECT_LIMITS.mcpServers),
+  }),
   'sessions.detach': z.object({
     status: z.enum(['detached', 'already-daemon']),
     session: sessionSchema,

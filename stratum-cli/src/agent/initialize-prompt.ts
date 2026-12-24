@@ -1,5 +1,8 @@
+import type { AgentEvent } from './events.js';
+
 /**
- * Prompt para el comando `stratum init`.
+ * Prompt de `stratum init`, `/init` y `sessions.init`, y lo que comparten sus tres
+ * sitios: componerlo, el segundo intento y saber si se escribió el fichero.
  *
  * Variables que el código reemplaza antes de enviarlo al agente:
  *   ${path}       — ruta absoluta del directorio raíz del proyecto
@@ -61,3 +64,60 @@ If something important cannot be settled by reading the repository — which of 
 ## Output
 
 Write the complete \`STRATUM.md\` using the \`write_file\` tool at path \`\${path}/STRATUM.md\`. Start with a top-level \`#\` heading and use \`##\` sections for each topic. No preamble or explanation — just write the file.`;
+
+/** El prompt con el directorio del proyecto y el foco del usuario puestos. */
+export function initializePrompt(cwd: string, focus?: string): string {
+  // Con función: un `$&` en la ruta o en el foco no es un patrón de reemplazo.
+  return INITIALIZE_PROMPT.replaceAll('${path}', () => cwd).replaceAll(
+    '$ARGUMENTS',
+    () => focus?.trim() || '(none)',
+  );
+}
+
+/** Para modelos pequeños que investigan y contestan con texto sin escribir el fichero. */
+export function initializeRetryPrompt(cwd: string): string {
+  return `You have not written the file yet. Based on your investigation so far, call the write_file tool NOW with the complete contents of STRATUM.md at path ${cwd}/STRATUM.md. Do not reply with text only — make the tool call.`;
+}
+
+const WRITE_TOOLS: ReadonlySet<string> = new Set(['write_file', 'edit_file']);
+
+/**
+ * Mira los eventos de los turnos de `/init` para saber si `STRATUM.md` se
+ * escribió **de verdad** (el resultado de la tool, no lo que diga el modelo).
+ */
+export class StratumWriteWatch {
+  private readonly attempts = new Set<string>();
+  private wrote = false;
+  private steered = false;
+  private stop: string | null = null;
+
+  observe(event: AgentEvent): void {
+    if (event.type === 'tool_call_ready') {
+      const path = (event.input as { path?: unknown }).path;
+      if (WRITE_TOOLS.has(event.name) && String(path ?? '').includes('STRATUM.md')) {
+        this.attempts.add(event.id);
+      }
+    } else if (event.type === 'tool_result') {
+      if (this.attempts.has(event.id)) this.wrote = true;
+    } else if (event.type === 'runtime_updates') {
+      if (event.userMessages.length > 0) this.steered = true;
+    } else if (event.type === 'done') {
+      this.stop = event.stopReason;
+    }
+  }
+
+  /** `STRATUM.md` se escribió o se editó. */
+  get written(): boolean {
+    return this.wrote;
+  }
+
+  /**
+   * El modelo acabó (o agotó sus iteraciones) sin llegar a intentarlo: vale la pena
+   * pedírselo otra vez. No si se canceló o falló, si alguien le escribió por el
+   * medio, ni si la escritura se intentó y se denegó.
+   */
+  get shouldRetry(): boolean {
+    if (this.attempts.size > 0 || this.steered) return false;
+    return this.stop === 'stop' || this.stop === 'max_iterations';
+  }
+}

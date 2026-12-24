@@ -319,6 +319,30 @@ pub async fn desktop_session_turns(
         .await
 }
 
+/// Modo código: `/init`. El agente escribe el `STRATUM.md` del proyecto en un
+/// turno normal, con sus confirmaciones; el prompt lo pone el daemon.
+#[tauri::command]
+pub async fn desktop_init_session(
+    state: State<'_, DesktopState>,
+    session_id: String,
+    focus: Option<String>,
+) -> Result<Value, CommandError> {
+    state
+        .link
+        .call(CallAction::InitSession { session_id, focus })
+        .await
+}
+
+/// Modo código: `/mcp reload`. Relanza los servers MCP de la sesión, los de la
+/// config con la que se montó: el webview no elige ninguno.
+#[tauri::command]
+pub async fn desktop_reload_mcp(
+    state: State<'_, DesktopState>,
+    session_id: String,
+) -> Result<Value, CommandError> {
+    state.link.call(CallAction::ReloadMcp { session_id }).await
+}
+
 /// Modo código: pasa a job el comando que el agente tiene en primer plano. No
 /// lanza nada ni relaja ninguna guarda: esa llamada ya pasó por todas.
 #[tauri::command]

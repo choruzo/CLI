@@ -468,10 +468,13 @@ describe('el lado nativo', () => {
       'sessions.context',
       'sessions.get',
       'sessions.history',
+      // Modo código de Desktop: `/init` y, más abajo, `/mcp reload`; Dot no los tiene.
+      'sessions.init',
       // Modo código de Desktop: cómo está montada la sesión (solo lectura); Dot no lo tiene.
       'sessions.inspect',
       'sessions.memory',
       'sessions.open',
+      'sessions.reloadMcp',
       'sessions.setAgent',
       'sessions.setModel',
       // Modo código de Desktop: el perfil de sesión; Dot no lo tiene en su perfil.

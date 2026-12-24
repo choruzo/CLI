@@ -147,6 +147,8 @@ function rig() {
         truncated: false,
       },
     })),
+    initSession: vi.fn(async () => ({})),
+    reloadMcp: vi.fn(async () => ({ connected: 0, total: 0, warnings: [] })),
     askSession: vi.fn(async () => ({ answer: 'respuesta lateral', truncated: false })),
     sessionTurns: vi.fn(async () => ({ turns: [] })),
     backgroundJobs: vi.fn(async () => ({ moved: 0, errors: [] })),
@@ -580,6 +582,40 @@ describe('modo Chat | Código', () => {
     await waitFor(() => expect(native.newCodeSession).toHaveBeenCalledWith({ cwd: '/src/tienda' }));
     await waitFor(() => expect(native.startRun).toHaveBeenCalledWith(CODE, 'arregla el carrito', []));
     expect(native.newChat).not.toHaveBeenCalled();
+  });
+
+  it('/init abre antes la sesión en la carpeta elegida; en solo lectura no se pide', async () => {
+    uiStore.set({ selectedId: null, pending: [], notices: [] });
+    const { native, emit } = rig();
+    native.pickProjectFolder = vi.fn(async () => '/src/tienda');
+    render(<App native={native} />);
+    await emit({ type: 'connection', state: connected() });
+    await emit(overview([]));
+    fireEvent.click(radio('Código'));
+    const type = (value: string) => {
+      // Cada vez: al elegirse la sesión, el campo es otro.
+      const box = screen.getByLabelText('Mensaje para el asistente');
+      fireEvent.change(box, { target: { value } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+    };
+    type('/init ');
+    expect(await screen.findByText(/Elige primero la carpeta del proyecto/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Elegir carpeta…' }));
+    expect(await screen.findByText('/src/tienda')).toBeTruthy();
+    type('/init los tests');
+    await waitFor(() => expect(native.initSession).toHaveBeenCalledWith(CODE, 'los tests'));
+    expect(native.startRun).not.toHaveBeenCalled();
+
+    const readOnly = { ...codeSession(), readOnly: true };
+    await emit(overview([readOnly]));
+    await emit({ type: 'snapshot', sessionId: CODE, snapshot: sampleSnapshot({ session: readOnly, run: null, messages: [] }) });
+    type('/init ');
+    expect(await screen.findByText(/La sesión está en solo lectura/)).toBeTruthy();
+    type('/mcp otra');
+    expect(await screen.findByText(/\/mcp reload para recargarlos/)).toBeTruthy();
+    type('/mcp reload');
+    await waitFor(() => expect(native.reloadMcp).toHaveBeenCalledWith(CODE));
+    expect(native.initSession).toHaveBeenCalledTimes(1);
   });
 
   it('/plan arranca el turno en modo plan; en Chat ese comando no existe', async () => {

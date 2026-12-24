@@ -150,6 +150,12 @@ pub enum MainMethod {
     SessionsAsk,
     /// Desktop (modo código) — los turnos que se pueden deshacer (`observe`).
     SessionsTurns,
+    /// Desktop (modo código) — `/init`: el agente escribe el `STRATUM.md` del
+    /// proyecto en un run normal, con sus confirmaciones (`control`).
+    SessionsInit,
+    /// Desktop (modo código) — `/mcp reload`: relanza los servers MCP de la
+    /// sesión, con la config con la que se montó (`control`).
+    SessionsReloadMcp,
     /// Desktop (modo código) — pasar a job el comando en primer plano (`control`).
     JobsBackground,
     /// Desktop (modo código) — los `STRATUM.md` que ve la sesión (`observe`).
@@ -165,7 +171,7 @@ pub enum MainMethod {
 }
 
 impl MainMethod {
-    pub const ALL: [MainMethod; 70] = [
+    pub const ALL: [MainMethod; 72] = [
         MainMethod::CoreHello,
         MainMethod::EventsSubscribe,
         MainMethod::EventsUnsubscribe,
@@ -230,6 +236,8 @@ impl MainMethod {
         MainMethod::SessionsInspect,
         MainMethod::SessionsAsk,
         MainMethod::SessionsTurns,
+        MainMethod::SessionsInit,
+        MainMethod::SessionsReloadMcp,
         MainMethod::JobsBackground,
         MainMethod::MemoryDocuments,
         MainMethod::VoiceBegin,
@@ -306,6 +314,8 @@ impl WireMethod for MainMethod {
             MainMethod::SessionsInspect => "sessions.inspect",
             MainMethod::SessionsAsk => "sessions.ask",
             MainMethod::SessionsTurns => "sessions.turns",
+            MainMethod::SessionsInit => "sessions.init",
+            MainMethod::SessionsReloadMcp => "sessions.reloadMcp",
             MainMethod::JobsBackground => "jobs.background",
             MainMethod::MemoryDocuments => "memory.documents",
             MainMethod::VoiceBegin => "voice.begin",
@@ -556,6 +566,8 @@ mod tests {
                 "sessions.inspect",
                 "sessions.ask",
                 "sessions.turns",
+                "sessions.init",
+                "sessions.reloadMcp",
                 "jobs.background",
                 "memory.documents",
                 "voice.begin",

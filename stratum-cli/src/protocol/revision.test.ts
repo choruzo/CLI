@@ -16,6 +16,8 @@ const FINGERPRINTS: Record<number, string> = {
   2: 'bcaa26ff727e01bd',
   // M25 fase 4 — `voice.begin|append|end|cancel` (push-to-talk).
   3: '563e71f4079c19fd',
+  // Modo código de Desktop — `sessions.init` y `sessions.reloadMcp`.
+  4: 'd34c8391f0dc3102',
 };
 
 function fingerprint(): string {

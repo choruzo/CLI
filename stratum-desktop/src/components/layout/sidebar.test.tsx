@@ -141,7 +141,7 @@ describe('slash-commands', () => {
     // Lo que era del runtime propio de Desktop ya no existe (M12).
     expect(parseCommand('/clear')).toMatchObject({ ok: false });
     expect(parseCommand('/compact')).toMatchObject({ ok: false });
-    expect(parseCommand('/init')).toMatchObject({ ok: false, error: expect.stringContaining('desconocido') });
+    expect(parseCommand('/noexiste')).toMatchObject({ ok: false, error: expect.stringContaining('desconocido') });
     // Una ruta no es un comando: se envía como mensaje.
     expect(parseCommand('/etc/hosts no resuelve')).toBeNull();
     expect(parseCommand('hola')).toBeNull();

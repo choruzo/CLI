@@ -53,6 +53,7 @@ function panel(
   over: Partial<Parameters<typeof SetupPanel>[0]> = {},
 ) {
   const onProfile = vi.fn();
+  const onReloadMcp = vi.fn();
   const view = render(
     <SetupPanel
       native={{ inspectSession } as unknown as NativeBridge}
@@ -63,10 +64,11 @@ function panel(
       activeTarget="ssh:prod-1"
       activeEnvironment="prod"
       onProfile={onProfile}
+      onReloadMcp={onReloadMcp}
       {...over}
     />,
   );
-  return { onProfile, ...view };
+  return { onProfile, onReloadMcp, ...view };
 }
 
 describe('textos puros del montaje', () => {
@@ -97,6 +99,18 @@ describe('textos puros del montaje', () => {
 });
 
 describe('SetupPanel', () => {
+  it('recarga los servers MCP, salvo que la sesión no esté para tocarla', async () => {
+    const { onReloadMcp, unmount } = panel(vi.fn(async () => ({ inspection: inspection() })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Recargar' }));
+    expect(onReloadMcp).toHaveBeenCalledTimes(1);
+    unmount();
+    panel(
+      vi.fn(async () => ({ inspection: inspection() })),
+      { locked: 'Se podrá cambiar cuando acabe el turno en marcha.' },
+    );
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Recargar' })).disabled).toBe(true);
+  });
+
   it('enseña perfil, tools, MCP, entornos y plugins de la sesión', async () => {
     const inspect = vi.fn(async () => ({ inspection: inspection() }));
     panel(inspect);
@@ -144,6 +158,7 @@ describe('SetupPanel', () => {
       activeTarget: null,
       activeEnvironment: null,
       onProfile: vi.fn(),
+      onReloadMcp: vi.fn(),
     };
     rerender(<SetupPanel {...props} sessionId="ses_1" refreshKey="b" />);
     await waitFor(() => expect(inspect).toHaveBeenCalledTimes(2));

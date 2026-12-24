@@ -15,11 +15,14 @@ import {
   parseBackgrounded,
   parseChanges,
   parseDiff,
+  parseInitRun,
   parseInspection,
+  parseMcpReload,
   parseOpenedSession,
   parseRevert,
   parseTurns,
 } from '../protocol/results';
+import { settlePending } from './bridge';
 import { describeFailure, selectSession, sendMessage, type SendOutcome } from './actions';
 import { uiActions, type PendingRequest } from './ui-store';
 
@@ -196,6 +199,54 @@ export async function askSideQuestion(
     }
     return failed('No se pudo contestar la pregunta', err);
   }
+}
+
+/**
+ * `/init`: el agente explora el proyecto y crea o actualiza su `STRATUM.md`.
+ * Es un turno como los demás —se ve, se cancela y pide las mismas
+ * confirmaciones—, así que cuenta como un envío en curso.
+ */
+export async function initProject(native: NativeBridge, sessionId: string, focus: string): Promise<void> {
+  const request: PendingRequest = { kind: 'send', sessionId, runId: null };
+  if (!uiActions.begin(request)) return;
+  try {
+    const run = parseInitRun(await native.initSession(sessionId, focus || undefined));
+    if (run) {
+      uiActions.update(request, { kind: 'send', sessionId, runId: run.id });
+      settlePending();
+    } else {
+      uiActions.end(request);
+    }
+  } catch (err) {
+    uiActions.end(request);
+    const error = toCommandError(err);
+    uiActions.notify(
+      sessionId,
+      error.kind === 'unknown' ? 'warning' : 'error',
+      error.kind === 'rejected' && error.code === 'INVALID_PARAMS'
+        ? 'Esta sesión no puede escribir ficheros: quítale el modo de solo lectura o cambia de perfil.'
+        : describeFailure('No se pudo empezar /init', error),
+    );
+  }
+}
+
+/**
+ * `/mcp reload`: relanza los servers MCP de la sesión con la config con la que
+ * se montó. Con la sesión en reposo; mientras dura no se puede tocar nada más.
+ */
+export function reloadMcp(native: NativeBridge, sessionId: string): Promise<void> {
+  return configure(sessionId, 'No se pudieron recargar los servers MCP', async () => {
+    const result = parseMcpReload(await native.reloadMcp(sessionId));
+    if (!result) {
+      uiActions.notify(sessionId, 'warning', 'La respuesta al recargar los servers MCP no se entiende.');
+      return;
+    }
+    const { connected, total, warnings } = result;
+    const count = `${connected} de ${total} servers MCP conectados.`;
+    if (warnings.length > 0) uiActions.notify(sessionId, 'warning', `${count} ${warnings.join(' · ')}`);
+    else if (total === 0) uiActions.notify(sessionId, 'info', 'Esta sesión no tiene servers MCP configurados.');
+    else uiActions.notify(sessionId, connected === total ? 'info' : 'warning', count);
+  });
 }
 
 /** Los turnos con cambios que se pueden deshacer, el más reciente primero (`sessions.turns`). */

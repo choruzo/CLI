@@ -2,11 +2,11 @@
 /**
  * Paridad del modo código con `chat`: pregunta lateral (`/btw`), pasar a
  * segundo plano (Ctrl+B), elegir desde qué turno deshacer (`/rewind`) y la
- * memoria del proyecto (`/memory`).
+ * memoria del proyecto (`/memory`), `/init`, `/mcp reload` y los subagentes.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { askSideQuestion, backgroundCommand, type UndoableTurn } from '../../client/code-actions';
+import { askSideQuestion, backgroundCommand, initProject, reloadMcp, type UndoableTurn } from '../../client/code-actions';
 import { uiActions, uiStore } from '../../client/ui-store';
 import type { NativeBridge } from '../../ipc/native';
 import { matchCommands, parseCommand } from '../chat/commands';
@@ -14,6 +14,7 @@ import { rewindOptions } from './ChangesPanel';
 import { JobsPanel } from './JobsPanel';
 import { ProjectMemory } from './ProjectMemory';
 import { SideAnswer } from './SideAnswer';
+import { SubagentsPanel } from './SubagentsPanel';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), Channel: class {} }));
 
@@ -86,6 +87,110 @@ describe('pregunta lateral', () => {
     expect(screen.getByRole('alert').textContent).toBe('No se pudo contestar');
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar la pregunta lateral' }));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('/init y /mcp reload', () => {
+  it('son del modo código; el foco y «reload» son opcionales', () => {
+    expect(parseCommand('/init los tests', 'code')).toEqual({ ok: true, name: 'init', arg: 'los tests' });
+    expect(parseCommand('/init', 'code')).toEqual({ ok: true, name: 'init', arg: '' });
+    expect(parseCommand('/mcp reload', 'code')).toEqual({ ok: true, name: 'mcp', arg: 'reload' });
+    expect(parseCommand('/subagents', 'code')).toEqual({ ok: true, name: 'subagents', arg: '' });
+    for (const name of ['init', 'mcp', 'subagents']) {
+      expect(parseCommand(`/${name}`, 'chat')).toMatchObject({ ok: false });
+    }
+  });
+
+  it('/init pasa el foco, cuenta como un envío y explica por qué no se puede', async () => {
+    const pending: unknown[] = [];
+    const initSession = vi.fn(async () => {
+      pending.push(...uiStore.get().pending);
+      return {};
+    });
+    await initProject(bridge({ initSession }), 'ses_1', 'los tests');
+    expect(initSession).toHaveBeenCalledWith('ses_1', 'los tests');
+    expect(pending).toEqual([{ kind: 'send', sessionId: 'ses_1', runId: null }]);
+    expect(uiStore.get().pending).toEqual([]);
+
+    const fails = (error: unknown) =>
+      initProject(bridge({ initSession: vi.fn(() => Promise.reject(error)) }), 'ses_1', '');
+    await fails(rejected('INVALID_PARAMS'));
+    await fails({ kind: 'unknown', message: 'timeout' });
+    expect(notices()[0]).toMatch(/^error: Esta sesión no puede escribir ficheros/);
+    expect(notices()[1]).toMatch(/^warning: /);
+    expect(uiStore.get().pending).toEqual([]);
+  });
+
+  it('/mcp reload cuenta los que conectaron y enseña los avisos', async () => {
+    const run = (value: unknown) => reloadMcp(bridge({ reloadMcp: vi.fn(async () => value) }), 'ses_1');
+    await run({ connected: 2, total: 2, warnings: [] });
+    await run({ connected: 1, total: 2, warnings: ['roto: no arranca'] });
+    await run({ connected: 0, total: 0, warnings: [] });
+    await run({ nada: true });
+    expect(notices()).toEqual([
+      'info: 2 de 2 servers MCP conectados.',
+      'warning: 1 de 2 servers MCP conectados. roto: no arranca',
+      'info: Esta sesión no tiene servers MCP configurados.',
+      'warning: La respuesta al recargar los servers MCP no se entiende.',
+    ]);
+  });
+});
+
+describe('panel de subagentes', () => {
+  const call = (id: string, over: object) => ({
+    id,
+    runId: 'run_1',
+    name: 'read_file',
+    state: 'completed' as const,
+    description: `read_file ${id}`,
+    startedAt: 1,
+    ...over,
+  });
+
+  it('enseña por dónde va cada uno y qué entregó, sin mezclar herramientas', () => {
+    render(
+      <SubagentsPanel
+        hasSession
+        subagents={[
+          { id: 's1', runId: 'run_1', profile: 'explore', task: 'busca los tests', status: 'running' },
+          {
+            id: 's2',
+            runId: 'run_1',
+            profile: 'review',
+            task: 'revisa el diff',
+            status: 'completed',
+            summary: 'todo bien',
+            iterations: 1,
+            durationMs: 65_000,
+            filesChanged: [{ path: 'a.ts', action: 'modified' }],
+          },
+        ]}
+        toolCalls={[
+          call('b', { subagentId: 's1', state: 'running', startedAt: 5 }),
+          call('a', { subagentId: 's1' }),
+          call('main', {}),
+        ]}
+      />,
+    );
+    const [first, second] = screen.getAllByRole('listitem').filter((li) => li.className === 'subagent-row');
+    expect(first!.textContent).toContain('trabajando');
+    expect(first!.textContent).toContain('Ahora: read_file b');
+    expect(within(first!).getByText('2 herramientas')).toBeTruthy();
+    expect([...first!.querySelectorAll('.subagent-calls code')].map((c) => c.textContent)).toEqual([
+      'read_file a',
+      'read_file b',
+    ]);
+    expect(second!.textContent).toMatch(/terminado1 min 05 s1 iteración/);
+    expect(within(second!).getByText('todo bien')).toBeTruthy();
+    expect(within(second!).getByText('modificado')).toBeTruthy();
+    expect(screen.queryByText('read_file main')).toBeNull();
+  });
+
+  it('sin subagentes o sin sesión lo dice', () => {
+    const { rerender } = render(<SubagentsPanel hasSession subagents={[]} toolCalls={[]} />);
+    expect(screen.getByText(/no ha trabajado ningún subagente/)).toBeTruthy();
+    rerender(<SubagentsPanel hasSession={false} subagents={[]} toolCalls={[]} />);
+    expect(screen.getByText(/Abre una sesión de código/)).toBeTruthy();
   });
 });
 

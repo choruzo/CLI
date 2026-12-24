@@ -52,6 +52,7 @@ export type {
   ProtocolSkill,
   ProtocolStateEvent,
   ProtocolTodo,
+  ProtocolSubagent,
   ProtocolToolCall,
   ProtocolWorkingTreeChange,
   RevertStatus,

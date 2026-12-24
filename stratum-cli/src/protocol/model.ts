@@ -1377,6 +1377,9 @@ export interface ProtocolSessionInspection {
 /** Topes de `sessions.ask` (la pregunta lateral, `/btw`). */
 export const ASK_LIMITS = { questionChars: 4_000, answerChars: 64_000 } as const;
 
+/** Topes de `sessions.init` (`/init [foco]`). */
+export const INIT_LIMITS = { focusChars: 4_000 } as const;
+
 /** Topes de `sessions.turns`: los turnos que `sessions.revert` admite y sus rutas. */
 export const TURNS_LIMITS = { turns: 20, paths: 50 } as const;
 
