@@ -134,13 +134,13 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
     // El foco empieza en Cancelar, nunca en confirmar.
     assert.equal(await s().execute('return document.activeElement?.id'), 'cancel');
     if (cancel) {
-      await s().click(await s().find('#cancel'));
+      await s().clickClosing(await s().find('#cancel'));
     } else {
       await s().waitFor(async () => !(await s().execute(`return document.getElementById('ok').disabled`)), {
         timeout: 10_000,
         message: 'deja confirmar',
       });
-      await s().click(await s().find('#ok'));
+      await s().clickClosing(await s().find('#ok'));
     }
     await gone(confirm);
     await windowTo(main);
@@ -161,7 +161,7 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
     await s().execute(`document.getElementById('key').value = ''`);
     await s().type(await s().find('#key'), key);
     assert.equal(await s().execute(`return document.getElementById('key').value`), key);
-    await s().click(await s().find('#submit'));
+    await s().clickClosing(await s().find('#submit'));
     return finishUnlock(handle, { expectOk });
   }
 
@@ -227,7 +227,7 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
       message: 'deja volver a probar',
     });
     await s().type(await s().find('#key'), KEY);
-    await s().click(await s().find('#submit'));
+    await s().clickClosing(await s().find('#submit'));
     await finishUnlock(window, { expectOk: true });
   });
 

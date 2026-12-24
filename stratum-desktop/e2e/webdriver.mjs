@@ -80,6 +80,17 @@ export class Session {
     return this.#call('POST', `/element/${el}/click`, {});
   }
 
+  /**
+   * Clic que cierra su propia ventana (confirmar, desbloquear). WebKit puede
+   * contestar «no such window» si se cierra antes de responder: el clic ha llegado,
+   * y que la ventana se cierre lo comprueba quien llama.
+   */
+  async clickClosing(el) {
+    await this.click(el).catch((err) => {
+      if (!/no such window/.test(String(err?.message))) throw err;
+    });
+  }
+
   /** Teclea de verdad (eventos de teclado): React ve cada cambio. */
   type(el, text) {
     return this.#call('POST', `/element/${el}/value`, { text });

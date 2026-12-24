@@ -152,7 +152,12 @@ describe('modo código, paneles y navegador (E2E)', () => {
     await s().waitForElement('.resize-handle[data-edge="right"]');
     const width = () => s().execute(`return Math.round(document.querySelector('.resize-handle[data-edge="right"]').previousElementSibling.getBoundingClientRect().width)`);
     const before = await width();
-    const id = await s().find('.resize-handle[data-edge="right"]');
+    // Por coordenadas: el tirador mide 0 de ancho (se agarra por su `::before`) y WebKit
+    // no acepta como origen un elemento sin área («move target out of bounds»).
+    const grip = await s().execute(`
+      const r = document.querySelector('.resize-handle[data-edge="right"]').getBoundingClientRect();
+      return { x: Math.round(r.left), y: Math.round(r.top + r.height / 2) };
+    `);
     await wd('POST', '/actions', {
       actions: [
         {
@@ -160,7 +165,7 @@ describe('modo código, paneles y navegador (E2E)', () => {
           id: 'mouse',
           parameters: { pointerType: 'mouse' },
           actions: [
-            { type: 'pointerMove', origin: { 'element-6066-11e4-a52e-4f735466cecf': id }, x: 0, y: 0, duration: 0 },
+            { type: 'pointerMove', origin: 'viewport', x: grip.x, y: grip.y, duration: 0 },
             { type: 'pointerDown', button: 0 },
             { type: 'pointerMove', origin: 'pointer', x: 60, y: 0, duration: 100 },
             { type: 'pointerMove', origin: 'pointer', x: 60, y: 0, duration: 100 },
@@ -293,7 +298,8 @@ describe('modo código, paneles y navegador (E2E)', () => {
     await s().waitFor(async () => /La página carga|No cargó|not available/.test(await s().bodyText()), { timeout: 90_000, message: 'el resultado del navegador' });
     await waitForIdle(s());
     const body = await s().bodyText();
-    if (!/La página carga/.test(body) && /not available|browser_navigate/.test(body) && !/No cargó/.test(body)) {
+    // Sin un Edge o Chrome instalado el agente no tiene la tool.
+    if (/Tool "browser_navigate" not found/.test(body)) {
       t.skip('sin navegador instalado');
       return;
     }
@@ -326,7 +332,7 @@ describe('modo código, paneles y navegador (E2E)', () => {
     await windowTo(unlock);
     await s().waitForElement('#key', { timeout: 20_000 });
     await s().type(await s().find('#key'), KEY);
-    await s().click(await s().find('#submit'));
+    await s().clickClosing(await s().find('#submit'));
     await gone(unlock);
     await windowTo(main);
     await s().waitFor(() => s().button('Ver qué se desharía'), { timeout: 20_000, message: 'desbloqueado' });
@@ -345,7 +351,7 @@ describe('modo código, paneles y navegador (E2E)', () => {
     assert.match(await s().execute('return document.body.innerText'), /app\.txt/);
     assert.equal(await s().execute('return document.activeElement?.id'), 'cancel');
     await s().waitFor(async () => !(await s().execute(`return document.getElementById('ok').disabled`)), { timeout: 10_000, message: 'deja confirmar' });
-    await s().click(await s().find('#ok'));
+    await s().clickClosing(await s().find('#ok'));
     await gone(confirm);
     await windowTo(main);
     await s().waitForText('Hecho: los ficheros han vuelto', { timeout: 30_000 });
