@@ -385,6 +385,7 @@ export function fakeNative(): FakeNative {
         transcript: { text: 'hola', durationSec: 1, capped: false, device: 'cpu' },
       }),
     ),
+    voiceLevel: vi.fn(async (): Promise<number | null> => null),
     voiceCancel: vi.fn(async () => undefined),
     checkForUpdate: vi.fn(async (): Promise<UpdateInfo | null> => null),
     installUpdate: vi.fn(async (_onProgress: (p: UpdateProgress) => void) => undefined),

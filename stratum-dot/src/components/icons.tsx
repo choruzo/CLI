@@ -38,10 +38,18 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 /** Un rombo de la marca, con la punta de arriba en `y`. */
 const layer = (y: number) => `M128 ${y}l76 32q6 4 0 8l-76 32-76-32q-6-4 0-8z`;
 
-/** Las tres capas de Stratum. Con `open` se separan: Dot está escuchando. */
+/** Lo que se aparta cada capa de fuera con la voz al máximo (también en `styles.css`). */
+const OPEN_TRAVEL = 40;
+
+/**
+ * Las tres capas de Stratum. Con `open` queda sitio para que se separen lo que
+ * diga `--spread` (0 juntas, 1 del todo): Dot está escuchando.
+ */
 export function Layers({ width, open = false }: { width: number; open?: boolean }) {
-  const gap = open ? 72 : 38;
-  const height = 80 + gap * 2;
+  const gap = 38;
+  const travel = open ? OPEN_TRAVEL : 0;
+  const height = 80 + (gap + travel) * 2;
+  const top = 4 + travel;
   return (
     <svg
       className="layers"
@@ -51,9 +59,9 @@ export function Layers({ width, open = false }: { width: number; open?: boolean 
       height={Math.round((width * height) / 168)}
       viewBox={`44 0 168 ${height}`}
     >
-      <path d={layer(4 + gap * 2)} fill="#92400e" />
-      <path d={layer(4 + gap)} fill="#f59e0b" />
-      <path d={layer(4)} fill="#fbbf24" />
+      <path d={layer(top + gap * 2)} className="layer-bottom" fill="#92400e" />
+      <path d={layer(top + gap)} fill="#f59e0b" />
+      <path d={layer(top)} className="layer-top" fill="#fbbf24" />
     </svg>
   );
 }

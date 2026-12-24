@@ -32,7 +32,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Runtime, State, WebviewWindow};
 
-use crate::{notify, DotState};
+use crate::{notify, voice, DotState};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1041,6 +1041,17 @@ pub async fn dot_voice_cancel<R: Runtime>(
 ) -> Result<(), CommandError> {
     main_window(&window)?;
     state.voice.cancel().await
+}
+
+/// El nivel del micro mientras se graba desde esta ventana, en dBFS: lo que
+/// mueve la marca. Del audio solo sale este número, y de una nota del atajo, ni eso.
+#[tauri::command]
+pub fn dot_voice_level<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, DotState>,
+) -> Result<Option<f32>, CommandError> {
+    main_window(&window)?;
+    Ok(state.voice.level_from(voice::Origin::Main))
 }
 
 /// `Esc`: quita la ventana de en medio. Con bandeja se oculta; sin ella se

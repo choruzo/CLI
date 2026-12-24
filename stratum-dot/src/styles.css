@@ -510,9 +510,18 @@ p {
   max-width: 24rem;
   margin: 0;
 }
-.listening .layers {
+.listening-layers {
+  display: flex;
   flex: 0 1 auto;
   min-height: 0;
+}
+/* `--spread` (0..1) lo pone `ListeningLayers` con el nivel del micro; 40 px son
+   unidades del SVG (`OPEN_TRAVEL`). */
+.listening-layers .layer-top {
+  transform: translateY(calc(var(--spread, 0) * -40px));
+}
+.listening-layers .layer-bottom {
+  transform: translateY(calc(var(--spread, 0) * 40px));
 }
 .listening .listening-time {
   font-size: 40px;

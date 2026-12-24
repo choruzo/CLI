@@ -181,6 +181,7 @@ pub fn run() {
             commands::dot_voice_start,
             commands::dot_voice_stop,
             commands::dot_voice_cancel,
+            commands::dot_voice_level,
             updates::dot_update_check,
             updates::dot_update_install,
         ])

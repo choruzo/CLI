@@ -1362,8 +1362,10 @@ gobierna el daemon.
   chat enseña si algo espera (de **todas** las sesiones: «Nothing needs you» no se dice si otra
   espera, ni sin conexión), lo siguiente de la agenda y lo último que se dijo, con *Show the
   conversation*. Se puede escribir sin abrirla.
-- **Escucha**: mientras se graba una nota, las tres capas de la marca se separan sobre la
-  conversación, con el tiempo. No hay nivel de audio: ese dato no llega al webview.
+- **Escucha**: mientras se graba una nota, las tres capas de la marca ocupan la conversación,
+  con el tiempo: juntas en silencio, se separan con la voz (`ListeningLayers`). El nivel lo da
+  `dot_voice_level` (dBFS, solo de una nota empezada en esta ventana); con «reducir movimiento»,
+  quietas.
 - **Conversación nueva**: botón *New conversation* (**+**) en la barra del chat, con confirmación en la
   página y solo en reposo. El nativo envía `sessions.open { agent: 'companion', fresh: true }`
   (`dot_new_companion_conversation`, `CallAction::NewCompanionConversation`; agente y `fresh` fijos,
@@ -1406,8 +1408,8 @@ gobierna el daemon.
 - **Cómo está hecho**: graba **el lado nativo** (`src-tauri/src/voice.rs`, `cpal` sobre WASAPI, el
   micro por defecto del SO), lo pasa a PCM16 mono a 16 kHz y lo va subiendo al daemon con
   `voice.begin|append|end|cancel` mientras se graba. El audio nunca va a disco, al log ni a un
-  webview. El webview principal solo puede **pedir** una nota (`dot_voice_start|stop|cancel`), y
-  solo con la ventana visible y con el foco; al perderlo, el nativo la tira. Recibe el `result` de
+  webview. El webview principal solo puede **pedir** una nota (`dot_voice_start|stop|cancel`) y leer
+  su nivel (`dot_voice_level`), y solo con la ventana visible y con el foco; al perderlo, el nativo la tira. Recibe el `result` de
   `voice.end` sin interpretar y lo valida con el schema del contrato. El compacto sigue sin IPC: su
   página pregunta el estado a `dot-ask` (`GET /voice`, cada 150 ms) y solo ve segundos, nivel y el
   texto final. Mientras graba, la bandeja dice «listening…».

@@ -14,7 +14,8 @@ import { toCommandError } from '../bridge/native';
 import { parseVoiceTranscript } from '../protocol/results';
 import type { ComposerMode } from '../protocol/view';
 import { useUi } from '../stores/uiStore';
-import { Icon, Layers } from './icons';
+import { Icon } from './icons';
+import { ListeningLayers } from './ListeningLayers';
 import { insertNote, mmss, withMarker, type VoiceNote } from './voiceNote';
 
 interface Props {
@@ -328,7 +329,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, Props>(function Composer
         // soltarlo es lo que termina la nota. El lector de pantalla ya lo tiene en
         // la línea de estado de abajo.
         <div className="listening" aria-hidden="true" data-e2e="listening">
-          <Layers width={168} open />
+          <ListeningLayers width={168} />
           <p className="listening-time">{mmss(seconds)}</p>
           <p className="muted">
             Release to turn it into text. Slide off the microphone to discard it. The audio stays on this computer.

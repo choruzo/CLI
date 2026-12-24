@@ -207,6 +207,7 @@ const COMMANDS = [
   'dot_update_check',
   'dot_update_install',
   'dot_voice_cancel',
+  'dot_voice_level',
   'dot_voice_start',
   'dot_voice_stop',
   'dot_watches_list',

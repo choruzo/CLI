@@ -358,6 +358,11 @@ export interface NativeBridge {
    * `result` sin validar (`protocol/results.ts`).
    */
   voiceStop(): Promise<unknown>;
+  /**
+   * El nivel del micro mientras se graba **desde esta ventana**, en dBFS
+   * (−100..0); `null` sin nota o sin muestras aún. Del audio, solo este número.
+   */
+  voiceLevel(): Promise<number | null>;
   /** M25 fase 4 — tirar la nota: ni transcripción ni audio. */
   voiceCancel(): Promise<void>;
   /** Estado de la autoridad de aprobar. Los cambios llegan por `onEvent` (`approver`). */
@@ -467,6 +472,7 @@ export const tauriBridge: NativeBridge = {
   notifyHealth: (title, body) => invoke('dot_notify_health', { title, body }),
   voiceStart: (sessionId) => invoke('dot_voice_start', { sessionId }),
   voiceStop: () => invoke<unknown>('dot_voice_stop'),
+  voiceLevel: () => invoke<number | null>('dot_voice_level'),
   voiceCancel: () => invoke('dot_voice_cancel'),
   checkForUpdate: () => invoke<UpdateInfo | null>('dot_update_check'),
   installUpdate: (onProgress) => {

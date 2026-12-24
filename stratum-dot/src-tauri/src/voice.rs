@@ -820,6 +820,13 @@ impl<U: VoiceUploads> VoiceRecorder<U> {
         Some(active.shared.progress())
     }
 
+    /// El nivel de la nota en curso, solo si la empezó `origin`.
+    pub fn level_from(&self, origin: Origin) -> Option<f32> {
+        let slot = lock(&self.active);
+        let active = slot.as_ref().filter(|active| active.origin == origin)?;
+        active.shared.progress().level
+    }
+
     /// Empieza una nota de esa sesión, para el botón del chat: **abre el
     /// micrófono ya** y pide `voice.begin` a la vez. Lo grabado antes de tener el
     /// `uploadId` no se pierde: espera en memoria y se sube primero.
@@ -1926,6 +1933,12 @@ mod tests {
         assert_eq!(loud.seconds, 1);
         let dbfs = loud.level.expect("hay nivel");
         assert!((dbfs + 6.02).abs() < 0.1, "{dbfs}");
+        assert_eq!(recorder.level_from(Origin::Main), Some(dbfs));
+        assert_eq!(
+            recorder.level_from(Origin::Shortcut),
+            None,
+            "el nivel es de quien empezó la nota"
+        );
 
         // Silencio: la barra se va al fondo de la escala, nunca a −inf.
         source.feed(&[0.0f32; 8_000]);

@@ -10,7 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 - **Cinco secciones siempre a la vista** —*Chat*, *Today*, *Memory*, *Sessions* y *System*—: abajo en la ventana compacta y a la izquierda en una ancha. *Today* junta recordatorios, rutinas y vigilantes en una agenda.
 - **Aprobar, contestar y decidir planes desde el chat**, con la misma tarjeta y la misma confirmación nativa que el centro de aprobaciones, y con *Unlock approvals* a mano si están bloqueadas.
 - **Reposo**: si la conversación lleva un rato callada, Dot dice si algo te espera, qué viene después y lo último que se dijo.
-- **Pantalla de escucha** mientras se graba una nota de voz.
+- **Pantalla de escucha** mientras se graba una nota de voz: las capas del logo se separan con tu voz y se juntan en silencio.
 
 ### Cambiado
 - Aspecto nuevo, en oscuro y en claro: los colores del icono e IBM Plex. *Running* y *Waiting* ya no se confunden.

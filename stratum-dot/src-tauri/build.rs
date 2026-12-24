@@ -70,6 +70,7 @@ const COMMANDS: &[&str] = &[
     "dot_voice_start",
     "dot_voice_stop",
     "dot_voice_cancel",
+    "dot_voice_level",
 ];
 
 fn main() {
