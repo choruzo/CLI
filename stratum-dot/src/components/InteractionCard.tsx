@@ -28,6 +28,12 @@ interface Props {
   connected: boolean;
   /** El broker está desbloqueado. */
   ready: boolean;
+  /**
+   * Dentro de la conversación de su sesión: de qué sesión es ya se sabe, así que
+   * el contexto y las concesiones se pliegan en *Details*. Qué se va a ejecutar,
+   * dónde y por qué se pregunta se ven **siempre**.
+   */
+  inChat?: { position: string | null };
 }
 
 const TITLE: Record<HumanInputItem['kind'], string> = {
@@ -47,10 +53,10 @@ function noSubmit(event: KeyboardEvent<HTMLInputElement>): void {
 
 /**
  * **La** tarjeta de una solicitud: aprobación, preguntas o plan. Es la única
- * que resuelve; el chat solo lleva hasta ella.
+ * que resuelve, en el centro de aprobaciones y dentro del chat (`inChat`).
  *
  * - El foco inicial nunca está en un botón de aprobar (lo pone el centro en la
- *   tarjeta, y Enter en un campo no envía).
+ *   tarjeta; en el chat no se mueve; y Enter en un campo no envía).
  * - Denegar / rechazar va primero; aprobar, al final y separado.
  * - Sin optimismo: tras aprobar se ve «Sent…» hasta que la foto la retira.
  * - Aprobar, «para la sesión», enviar respuestas y aprobar el plan abren la
@@ -58,7 +64,7 @@ function noSubmit(event: KeyboardEvent<HTMLInputElement>): void {
  *   confirmación con nombre se teclea allí.
  */
 export const InteractionCard = forwardRef<HTMLElement, Props>(function InteractionCard(
-  { item, snapshot, now, connected, ready },
+  { item, snapshot, now, connected, ready, inChat },
   ref,
 ) {
   const actions = useResolve(item);
@@ -74,10 +80,12 @@ export const InteractionCard = forwardRef<HTMLElement, Props>(function Interacti
   const expiry = expiryLabel(item, now);
   const session = snapshot?.session;
   const titleId = `hi-${item.id}`;
+  const [open, setOpen] = useState(false);
+  const full = !inChat || open;
 
   let body: ReactNode;
   if (item.kind === 'approval') {
-    body = <ApprovalBody approval={item.approval} off={off} actions={actions} />;
+    body = <ApprovalBody approval={item.approval} off={off} actions={actions} full={full} />;
   } else if (item.kind === 'question') {
     body = <QuestionBody request={item.request} off={off} actions={actions} />;
   } else {
@@ -102,39 +110,51 @@ export const InteractionCard = forwardRef<HTMLElement, Props>(function Interacti
         {item.kind === 'approval' && item.approval.confirmPhrase !== undefined ? (
           <span className="tag warn">Needs its confirmation phrase</span>
         ) : null}
+        {inChat ? (
+          <span className="card-tools">
+            {inChat.position ? <span className="muted small">{inChat.position}</span> : null}
+            <button type="button" className="btn ghost small" aria-expanded={open} onClick={() => setOpen(!open)}>
+              Details
+            </button>
+          </span>
+        ) : null}
       </header>
 
-      <dl className="facts">
-        <dt>Session</dt>
-        <dd>
+      {full ? (
+        <dl className="facts">
+          <dt>Session</dt>
+          <dd>
+            {session ? (
+              <>
+                {preview(session.title || session.agent, 60)}
+                <span className="muted">
+                  {' '}
+                  · {session.agent} · {session.model} · {hostLabel(snapshot!)}
+                </span>
+              </>
+            ) : (
+              <span className="mono">{item.sessionId}</span>
+            )}
+          </dd>
           {session ? (
             <>
-              {preview(session.title || session.agent, 60)}
-              <span className="muted">
-                {' '}
-                · {session.agent} · {session.model} · {hostLabel(snapshot!)}
-              </span>
+              <dt>Directory</dt>
+              <dd className="mono" title={session.cwd}>
+                {session.cwd}
+              </dd>
             </>
-          ) : (
-            <span className="mono">{item.sessionId}</span>
-          )}
-        </dd>
-        {session ? (
-          <>
-            <dt>Directory</dt>
-            <dd className="mono" title={session.cwd}>
-              {session.cwd}
-            </dd>
-          </>
-        ) : null}
-        <dt>Run</dt>
-        <dd className="mono">{item.kind === 'approval' ? item.approval.runId : item.request.runId}</dd>
-        <dt>Requested</dt>
-        <dd>
-          {clock(item.requestedAt)}
-          {expiry ? <span className="muted"> · {expiry}</span> : null}
-        </dd>
-      </dl>
+          ) : null}
+          <dt>Run</dt>
+          <dd className="mono">{item.kind === 'approval' ? item.approval.runId : item.request.runId}</dd>
+          <dt>Requested</dt>
+          <dd>
+            {clock(item.requestedAt)}
+            {expiry ? <span className="muted"> · {expiry}</span> : null}
+          </dd>
+        </dl>
+      ) : expiry ? (
+        <p className="muted small">{expiry}</p>
+      ) : null}
 
       {body}
 
@@ -167,10 +187,13 @@ function ApprovalBody({
   approval,
   off,
   actions,
+  full,
 }: {
   approval: ProtocolApproval;
   off: boolean;
   actions: ReturnType<typeof useResolve>;
+  /** Con las concesiones («para la sesión», «durante un rato») y su letra pequeña. */
+  full: boolean;
 }) {
   const choices = approvalChoices(approval);
   const approve = (forSession: boolean) => void actions.approve({ forSession });
@@ -218,7 +241,7 @@ function ApprovalBody({
           Deny
         </button>
         <span className="spacer" />
-        {choices.allowSession ? (
+        {full && choices.allowSession ? (
           <button
             type="button"
             className="btn"
@@ -233,7 +256,7 @@ function ApprovalBody({
           Approve
         </button>
       </div>
-      {choices.grant ? (
+      {full && choices.grant ? (
         <div className="decision grant-choice" role="group" aria-label="Allow for a while" aria-describedby={`grant-${approval.id}`}>
           <span className="muted small">Allow for…</span>
           {GRANT_MINUTES.map((minutes) => (
@@ -244,7 +267,7 @@ function ApprovalBody({
         </div>
       ) : null}
       <p className="muted small">Approving opens a confirmation window. Deny is sent right away.</p>
-      {choices.grant ? (
+      {full && choices.grant ? (
         <p id={`grant-${approval.id}`} className="muted small">
           “Allow for…” approves this and later calls of {approval.tool}
           {approval.target ? ` on ${approval.target}` : ''} in this session, without asking, for that long. The
@@ -252,7 +275,7 @@ function ApprovalBody({
           keep asking.
         </p>
       ) : null}
-      {choices.allowSession ? (
+      {full && choices.allowSession ? (
         <p id={`allow-${approval.id}`} className="muted small">
           “Allow for this session” approves this and later requests of this session only. It does not change any
           configuration, and requests required by policy keep asking.

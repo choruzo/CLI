@@ -1,6 +1,6 @@
 /**
  * Resolver lo que una sesión espera de una persona. **Una** implementación,
- * la que usa cada tarjeta del centro de aprobaciones (y a la que lleva el chat).
+ * la que usa cada tarjeta, en el centro de aprobaciones y en el chat.
  *
  * Reglas (`docs/dot.md` §13):
  *

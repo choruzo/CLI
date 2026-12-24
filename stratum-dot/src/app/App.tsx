@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNative } from '../bridge/context';
+import { AboutDot } from '../components/AboutDot';
 import { ConnectionBanner, connectionLabel, connectionTone } from '../components/ConnectionBanner';
+import { SectionNav } from '../components/SectionNav';
 import { Dot } from '../components/StatusBadge';
-import { UpdateBanner, updateCheckLabel } from '../components/UpdateBanner';
+import { Layers } from '../components/icons';
+import { UpdateBanner } from '../components/UpdateBanner';
 import { collectPending } from '../protocol/interactions';
-import { countByKind, countsLabel } from '../protocol/view';
+import { countByKind, countsLabel, pendingCount } from '../protocol/view';
 import { Assistant } from '../screens/Assistant';
 import { HumanInput } from '../screens/HumanInput';
 import { Incompatible } from '../screens/Incompatible';
@@ -13,23 +16,21 @@ import { Overview } from '../screens/Overview';
 import { SessionDetail } from '../screens/SessionDetail';
 import { canControl, useConnection } from '../stores/connectionStore';
 import { useSessions } from '../stores/sessionStore';
-import { HOME_VIEW, OPENING_TTL_MS, useUi } from '../stores/uiStore';
+import { OPENING_TTL_MS, useUi } from '../stores/uiStore';
 import { ErrorBoundary } from './ErrorBoundary';
+import { FIRST_TAB, sectionOf, type Section } from './sections';
 import { useNow } from './useNow';
 import { useUpdates } from './useUpdates';
 
 /**
- * Cabecera (daemon, sesiones, lo que espera a una persona), lista y detalle (una
- * sesión o un chat nuevo) —o el asistente (M14), o el centro de aprobaciones— y
- * pie con las versiones.
+ * La navegación (cinco secciones, siempre a la vista), la cabecera (daemon,
+ * sesiones, lo que espera a una persona) y la sección que se mira: el asistente
+ * (M14) y sus paneles, las sesiones, o el centro de aprobaciones.
  */
 export function App() {
   const native = useNative();
   const connection = useConnection((s) => s.state);
-  const info = useConnection((s) => s.info);
   const updates = useUpdates();
-  const updateCheck = updateCheckLabel(updates.phase);
-  const lastServerVersion = useConnection((s) => s.lastServerVersion);
   const count = useSessions((s) => s.order.length);
   const listed = useSessions((s) => s.listed);
   const selectedId = useUi((s) => s.selectedId);
@@ -41,7 +42,14 @@ export function App() {
   const setComposingNew = useUi((s) => s.setComposingNew);
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
+  const assistantTab = useUi((s) => s.assistantTab);
+  const setAssistantTab = useUi((s) => s.setAssistantTab);
+  const goHome = useUi((s) => s.goHome);
+  const centerFrom = useUi((s) => s.centerFrom);
   const openHumanInput = useUi((s) => s.openHumanInput);
+  const companionId = useUi((s) => s.companionId);
+  const companion = useSessions((s) => (companionId ? s.sessions[companionId]?.snapshot : null));
+  const section = sectionOf(view, assistantTab);
   const order = useSessions((s) => s.order);
   const sessions = useSessions((s) => s.sessions);
   const now = useNow();
@@ -82,7 +90,9 @@ export function App() {
       const command = event.ctrlKey || event.metaKey;
       if (command && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        composerRef.current?.focus();
+        // Donde no hay campo, el del asistente: se enfoca en cuanto está pintado.
+        if (!composerRef.current) goHome();
+        requestAnimationFrame(() => composerRef.current?.focus());
         return;
       }
       if (command && event.shiftKey && event.key.toLowerCase() === 'a') {
@@ -105,15 +115,24 @@ export function App() {
         return;
       }
       // Fuera del inicio, Esc vuelve a él; en el inicio, oculta la ventana.
-      if (useUi.getState().view !== HOME_VIEW) {
-        setView(HOME_VIEW);
+      const ui = useUi.getState();
+      if (sectionOf(ui.view, ui.assistantTab) !== 'chat') {
+        goHome();
         return;
       }
       void native.hideWindow().catch(() => undefined);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [native, control, newChat, openHumanInput, setView]);
+  }, [native, control, newChat, openHumanInput, goHome]);
+
+  // Entrar en una sección; pulsar la que ya se mira no mueve de su pestaña.
+  const goTo = (target: Section) => {
+    if (target === section) return;
+    if (target === 'sessions') setView('sessions');
+    else setAssistantTab(FIRST_TAB[target]);
+  };
+  const leaveCenter = () => setView(centerFrom);
 
   const back = (
     <button type="button" className="btn ghost back" onClick={() => choose(null)} aria-label="Back to sessions">
@@ -187,108 +206,77 @@ export function App() {
 
   return (
     <div className="shell" data-detail={composingNew || selectedId || view === 'assistant' ? 'open' : 'closed'}>
-      <header className="top">
-        <h1>Stratum Dot</h1>
-        <span className="top-status" role="status" aria-live="polite" data-connection={connection.kind}>
-          <Dot tone={connectionTone(connection)} />
-          {connectionLabel(connection)}
-          {connected ? <span className="muted"> · daemon {connection.serverVersion}</span> : null}
-        </span>
-        <span className="top-count" aria-label={`${count} live sessions`}>
-          {count} {count === 1 ? 'session' : 'sessions'}
-        </span>
-        <button
-          type="button"
-          className="btn small"
-          aria-pressed={view === 'assistant'}
-          title="Talk to your assistant and manage its box"
-          onClick={() => setView('assistant')}
-        >
-          Assistant
-        </button>
-        <button
-          type="button"
-          className="btn small"
-          aria-pressed={view === 'sessions'}
-          title="Every live session of the daemon"
-          onClick={() => setView('sessions')}
-        >
-          Sessions
-        </button>
-        <button
-          type="button"
-          className={`btn small waiting-badge ${waiting > 0 ? 'has' : ''}`}
-          aria-pressed={view === 'human-input'}
-          aria-label={`Approval Center: ${countsLabel(counts)}`}
-          title="Approval Center (Ctrl+Shift+A)"
-          data-waiting={waiting}
-          onClick={() => (view === 'human-input' ? setView('sessions') : openHumanInput())}
-        >
-          Approvals <span className="count">{waiting}</span>
-        </button>
-      </header>
+      <SectionNav current={section} waiting={companion ? pendingCount(companion) : 0} onSelect={goTo} />
+      <div className="stage">
+        <header className="top">
+          <span className="top-mark">
+            <Layers width={24} />
+          </span>
+          <h1>Stratum Dot</h1>
+          <span className="top-status" role="status" aria-live="polite" data-connection={connection.kind}>
+            <Dot tone={connectionTone(connection)} />
+            {connectionLabel(connection)}
+            {connected ? <span className="muted"> · daemon {connection.serverVersion}</span> : null}
+          </span>
+          <span className="top-count" aria-label={`${count} live sessions`}>
+            {count} {count === 1 ? 'session' : 'sessions'}
+          </span>
+          <button
+            type="button"
+            className={`btn small waiting-badge ${waiting > 0 ? 'has' : ''}`}
+            aria-pressed={view === 'human-input'}
+            aria-label={`Approval Center: ${countsLabel(counts)}`}
+            title="Approval Center (Ctrl+Shift+A)"
+            data-waiting={waiting}
+            onClick={() => (view === 'human-input' ? leaveCenter() : openHumanInput())}
+          >
+            Approvals <span className="count">{waiting}</span>
+          </button>
+        </header>
 
-      <ConnectionBanner state={connection} hasStaleSessions={count > 0} onRetry={retry} />
-      <UpdateBanner updates={updates} />
+        <ConnectionBanner state={connection} hasStaleSessions={count > 0} onRetry={retry} />
+        <UpdateBanner updates={updates} />
 
-      {connection.kind === 'incompatible' ? (
-        <main className="body">
-          <Incompatible state={connection} onRetry={retry} />
-        </main>
-      ) : view === 'human-input' ? (
-        <main className="body">
-          <HumanInput now={now} connected={connected} onBack={() => setView('sessions')} />
-        </main>
-      ) : view === 'assistant' ? (
-        <Assistant
-          now={now}
-          canControl={control}
-          connected={connected}
-          composerRef={composerRef}
-          onBack={() => setView('sessions')}
-          onOpenSession={(id) => choose(id)}
-        />
-      ) : (
-        <main className="body split">
-          <Overview
-            selectedId={composingNew ? null : selectedId}
+        {connection.kind === 'incompatible' ? (
+          <main className="body">
+            <Incompatible state={connection} onRetry={retry} />
+            <AboutDot updates={updates} />
+          </main>
+        ) : view === 'human-input' ? (
+          <main className="body">
+            <HumanInput
+              now={now}
+              connected={connected}
+              backTo={centerFrom === 'sessions' ? 'sessions' : 'chat'}
+              onBack={leaveCenter}
+            />
+          </main>
+        ) : view === 'assistant' ? (
+          <Assistant
             now={now}
-            stale={!connected}
+            canControl={control}
             connected={connected}
-            canOpen={control}
-            onSelect={choose}
-            onNewChat={newChat}
+            composerRef={composerRef}
+            onBack={() => setView('sessions')}
+            onOpenSession={(id) => choose(id)}
+            waiting={waiting}
+            updates={updates}
           />
-          {detail}
-        </main>
-      )}
-
-      <footer className="bottom">
-        <span className="muted small">
-          Dot {info?.dotVersion ?? '…'} · daemon {connected ? connection.serverVersion : (lastServerVersion ?? '—')} ·
-          protocol {info?.protocol ?? '…'}
-        </span>
-        <button
-          type="button"
-          className="btn ghost small"
-          onClick={updates.check}
-          disabled={updates.phase.kind === 'checking' || updates.phase.kind === 'downloading' || updates.phase.kind === 'installing'}
-          title={updateCheck.title}
-          data-update-check={updates.phase.kind}
-          style={{ marginLeft: 'auto' }}
-        >
-          {updateCheck.label}
-        </button>
-        <button
-          type="button"
-          className="btn ghost small"
-          onClick={() => void native.quit().catch(() => undefined)}
-          aria-label="Quit Stratum Dot (the daemon keeps running)"
-          title="Quits Dot. The daemon and its sessions keep running."
-        >
-          Quit Dot
-        </button>
-      </footer>
+        ) : (
+          <main className="body split">
+            <Overview
+              selectedId={composingNew ? null : selectedId}
+              now={now}
+              stale={!connected}
+              connected={connected}
+              canOpen={control}
+              onSelect={choose}
+              onNewChat={newChat}
+            />
+            {detail}
+          </main>
+        )}
+      </div>
     </div>
   );
 }

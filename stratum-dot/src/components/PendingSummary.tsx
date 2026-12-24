@@ -5,9 +5,10 @@ import { useApprover } from '../stores/approverStore';
 import { useUi } from '../stores/uiStore';
 
 /**
- * Lo que la sesión espera de una persona, dentro de su conversación. Aquí solo
- * se **enseña** y se lleva al centro de aprobaciones, que es el único sitio
- * donde se resuelve (una sola implementación: `InteractionCard`).
+ * Lo que la sesión espera de una persona, resumido: en *Activity* y en el chat
+ * de un daemon sin clave de aprobador. Aquí solo se **enseña** y se lleva al
+ * centro; en el chat se resuelve con `PendingCards`. Las dos vías usan la misma
+ * tarjeta (`InteractionCard`).
  */
 export function PendingSummary({ snapshot }: { snapshot: ProtocolSessionSnapshot }) {
   const open = useUi((s) => s.openHumanInput);

@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { useRunActions } from '../app/actions';
 import { ActivityPanel } from '../components/ActivityPanel';
 import { GrantsPanel } from '../components/GrantsPanel';
@@ -20,6 +20,12 @@ interface Props {
   composerRef: RefObject<HTMLTextAreaElement>;
   /** Deja de mirar la sesión. **No la cierra**: sigue viva en su anfitrión. */
   onBack(): void;
+  /**
+   * La conversación del asistente: sin título, modelo ni directorio (siempre es
+   * la misma), con su acción propia en la barra y, en reposo, `rest` en lugar de
+   * la conversación.
+   */
+  assistant?: { action: ReactNode; rest: ReactNode | null };
 }
 
 const TABS: ReadonlyArray<{ id: SessionTab; label: string }> = [
@@ -32,7 +38,7 @@ const TABS: ReadonlyArray<{ id: SessionTab; label: string }> = [
  * controles de su run y el campo para escribirle. Sirve igual para una sesión
  * del daemon que para una de una terminal; lo que cambia es qué se le puede pedir.
  */
-export function SessionDetail({ sessionId, entry, now, canControl, connected, composerRef, onBack }: Props) {
+export function SessionDetail({ sessionId, entry, now, canControl, connected, composerRef, onBack, assistant }: Props) {
   const actions = useRunActions(sessionId);
   const pendingControl = useUi((s) => s.pending[sessionId]);
   const pendingSend = useUi((s) => s.sends[sessionId]);
@@ -78,22 +84,58 @@ export function SessionDetail({ sessionId, entry, now, canControl, connected, co
   const mode = composerMode(snapshot, { connected, canControl });
   const hosted = session.host.kind === 'daemon';
 
+  const controls = run ? (
+    <RunControls run={run} enabled={enabled} disabledReason={disabledReason} pending={pending} actions={actions} />
+  ) : null;
+  const tabs = (
+    <div className="tabs" role="tablist" aria-label="Session views">
+      {TABS.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          className="tab"
+          aria-selected={tab === t.id}
+          onClick={() => setTab(t.id)}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+  const resting = assistant?.rest && tab === 'chat' && !run && !sending ? assistant.rest : null;
+
   return (
-    <section className="detail session" aria-label="Session detail" data-host={session.host.kind}>
+    <section
+      className={`detail session ${assistant ? 'is-assistant' : ''}`}
+      aria-label="Session detail"
+      data-host={session.host.kind}
+    >
       <div className="session-head">
-        {back}
-        <header className="detail-head">
-          <h2>{preview(session.title || (hosted ? 'New chat' : session.agent), 120)}</h2>
-          <StatusBadge status={status} />
-        </header>
-        <p className="session-meta muted small" aria-label="Session">
-          <span>{session.agent}</span>
-          <span>{session.model}</span>
-          <span data-host={session.host.kind}>{hostLabel(snapshot)}</span>
-          <span className="mono" title={session.cwd}>
-            {session.cwd}
-          </span>
-        </p>
+        {assistant ? (
+          <div className="assistant-bar">
+            {tabs}
+            <StatusBadge status={status} />
+            {controls}
+            {assistant.action}
+          </div>
+        ) : (
+          <>
+            {back}
+            <header className="detail-head">
+              <h2>{preview(session.title || (hosted ? 'New chat' : session.agent), 120)}</h2>
+              <StatusBadge status={status} />
+            </header>
+            <p className="session-meta muted small" aria-label="Session">
+              <span>{session.agent}</span>
+              <span>{session.model}</span>
+              <span data-host={session.host.kind}>{hostLabel(snapshot)}</span>
+              <span className="mono" title={session.cwd}>
+                {session.cwd}
+              </span>
+            </p>
+          </>
+        )}
 
         {detached ? (
           <p className="note" role="status">
@@ -103,15 +145,7 @@ export function SessionDetail({ sessionId, entry, now, canControl, connected, co
           </p>
         ) : null}
 
-        {run ? (
-          <RunControls
-            run={run}
-            enabled={enabled}
-            disabledReason={disabledReason}
-            pending={pending}
-            actions={actions}
-          />
-        ) : null}
+        {assistant ? null : controls}
 
         {notice ? (
           <p className={`note ${notice.tone === 'error' ? 'bad' : ''}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
@@ -121,27 +155,18 @@ export function SessionDetail({ sessionId, entry, now, canControl, connected, co
 
         <GrantsPanel snapshot={snapshot} canControl={enabled} />
 
-        <div className="tabs" role="tablist" aria-label="Session views">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              className="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {assistant ? null : tabs}
       </div>
 
-      {tab === 'chat' ? (
+      {resting ? (
+        resting
+      ) : tab === 'chat' ? (
         <Transcript
           key={`chat:${sessionId}`}
           snapshot={snapshot}
           sending={sending}
+          now={now}
+          connected={connected}
           empty={
             hosted
               ? 'No messages yet. Ask Stratum something below.'

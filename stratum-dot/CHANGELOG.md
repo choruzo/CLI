@@ -4,6 +4,22 @@ Cambios de cada versión de Stratum Dot, el cockpit de escritorio de `stratumd`,
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Añadido
+- **Cinco secciones siempre a la vista** —*Chat*, *Today*, *Memory*, *Sessions* y *System*—: abajo en la ventana compacta y a la izquierda en una ancha. *Today* junta recordatorios, rutinas y vigilantes en una agenda.
+- **Aprobar, contestar y decidir planes desde el chat**, con la misma tarjeta y la misma confirmación nativa que el centro de aprobaciones, y con *Unlock approvals* a mano si están bloqueadas.
+- **Reposo**: si la conversación lleva un rato callada, Dot dice si algo te espera, qué viene después y lo último que se dijo.
+- **Pantalla de escucha** mientras se graba una nota de voz.
+
+### Cambiado
+- Aspecto nuevo, en oscuro y en claro: los colores del icono e IBM Plex. *Running* y *Waiting* ya no se confunden.
+- Tres o más pasos seguidos y bien acabados se pliegan en una línea; los que fallan se ven siempre.
+- Las versiones, *Check for updates* y *Quit Dot* pasan del pie a *System*.
+
+### Corregido
+- En la ventana por defecto, las pestañas *Telegram*, *Connectors* y *Health* quedaban fuera de la vista y no se podían pulsar.
+
 ## [0.4.1] — 2026-11-28
 
 Pre-release, sigue siendo experimental. Necesita **Stratum CLI 0.17.0** o posterior (revisión 3 del protocolo). Con la 0.4.0 instalada, llega por el auto-update.

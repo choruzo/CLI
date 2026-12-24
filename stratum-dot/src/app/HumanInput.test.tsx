@@ -502,3 +502,80 @@ describe('confirmación nativa (M9)', () => {
     expect(card('call_2')!.textContent).not.toContain('confirmation window…');
   });
 });
+
+describe('aprobar desde el chat', () => {
+  /** La conversación de la sesión, con lo que espera. */
+  function chat(snapshot: ProtocolSessionSnapshot, ready = true): FakeNative {
+    const native = center({ snapshots: [snapshot], ready });
+    act(() => useUi.getState().setView('sessions'));
+    fireEvent.click(screen.getByRole('button', { name: /^Session / }));
+    return native;
+  }
+  const pending = () => screen.getByRole('region', { name: 'Waiting for you' });
+
+  it('es la misma tarjeta: una petición al broker, sin optimismo, y se va cuando la sesión lo publica', async () => {
+    const native = chat(session(A, { approvals: [sampleApproval()] }));
+    const c = card('call_2')!;
+    expect(pending().contains(c)).toBe(true);
+    await act(async () => fireEvent.click(button(c, 'Approve')));
+    expect(native.calls.approve).toHaveBeenCalledTimes(1);
+    expect(native.calls.approve).toHaveBeenCalledWith(A, 'call_2', { forSession: false });
+    expect(card('call_2')!.textContent).toMatch(/sent\. Waiting for the session to confirm/);
+    act(() => native.push({ type: 'snapshot', sessionId: A, snapshot: session(A, { seq: 9 }) }));
+    expect(screen.queryByRole('region', { name: 'Waiting for you' })).toBeNull();
+  });
+
+  it('no roba el foco, Deny va antes y qué se ejecuta y dónde se ve sin desplegar nada', async () => {
+    const native = chat(
+      session(A, { approvals: [sampleApproval({ confirmPhrase: 'prod-db', target: 'ssh:prod-db', reason: 'Producción' })] }),
+    );
+    const c = card('call_2')!;
+    expect(c.contains(document.activeElement)).toBe(false);
+    for (const text of ['git push origin main', 'ssh:prod-db', 'Producción', 'Needs its confirmation phrase']) {
+      expect(c.textContent).toContain(text);
+    }
+    const names = within(c).getAllByRole('button').map((b) => b.textContent);
+    expect(names.indexOf('Deny')).toBeLessThan(names.indexOf('Approve'));
+    fireEvent.keyDown(c, { key: 'Enter' });
+    expect(native.calls.approve).not.toHaveBeenCalled();
+    // La frase se teclea en la ventana nativa.
+    expect(within(c).queryByRole('textbox')).toBeNull();
+    await act(async () => fireEvent.click(button(c, 'Deny')));
+    expect(native.calls.deny).toHaveBeenCalledTimes(1);
+  });
+
+  it('el contexto y «para la sesión» se pliegan en Details', () => {
+    chat(session(A, { approvals: [sampleApproval()] }));
+    const c = card('call_2')!;
+    expect(within(c).queryByRole('button', { name: 'Allow for this session' })).toBeNull();
+    fireEvent.click(button(c, 'Details'));
+    expect(button(c, 'Details').getAttribute('aria-expanded')).toBe('true');
+    expect(button(c, 'Allow for this session').disabled).toBe(false);
+    expect(within(c).getByText('Directory')).toBeTruthy();
+  });
+
+  it('bloqueado: se ve, no se puede resolver, y se desbloquea desde ahí con la ventana nativa', () => {
+    const native = chat(session(A, { approvals: [sampleApproval()] }), false);
+    expect(button(card('call_2')!, 'Approve').disabled).toBe(true);
+    expect(button(card('call_2')!, 'Deny').disabled).toBe(true);
+    fireEvent.click(within(pending()).getByRole('button', { name: 'Unlock approvals' }));
+    expect(native.calls.unlockApprovals).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+  });
+
+  it('sin clave de aprobador en el daemon solo se enseña', () => {
+    const native = chat(session(A, { approvals: [sampleApproval()] }), false);
+    act(() => native.push({ type: 'approver', status: { kind: 'unavailable', reason: 'no-approver-key' } }));
+    expect(pending().textContent).toContain('remote approvals are off');
+    expect(within(pending()).queryAllByRole('button')).toEqual([]);
+  });
+
+  it('preguntas y plan también se contestan ahí, y varias se cuentan', async () => {
+    const native = chat(session(B, { questions: [question()], plans: [plan({ sessionId: B })] }));
+    expect(card('q_1')!.textContent).toContain('1 of 2');
+    await act(async () => fireEvent.click(button(card('q_1')!, 'Skip questions')));
+    expect(native.calls.answerQuestions).toHaveBeenCalledWith(B, 'q_1', null);
+    await act(async () => fireEvent.click(button(card('plan_1')!, 'Approve plan')));
+    expect(native.calls.decidePlan).toHaveBeenCalledWith(B, 'plan_1', 'approve');
+  });
+});

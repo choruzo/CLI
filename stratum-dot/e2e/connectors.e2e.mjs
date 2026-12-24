@@ -201,6 +201,12 @@ async function openDot() {
   await until('conectado', async () => (await session.execute(`return document.querySelector('[data-connection]')?.getAttribute('data-connection')`)) === 'connected', 40_000);
 }
 
+/** Entra en una sección de la navegación (y en su pestaña, si se pide). */
+async function goTo(section, tab) {
+  await session.click(await session.find(`.section[data-section="${section}"]`));
+  if (tab) await session.clickButton(tab);
+}
+
 const approverState = () => session.execute(`return document.querySelector('.authority')?.getAttribute('data-approver') ?? null`);
 const approvalCards = () => session.execute(`return [...document.querySelectorAll('[data-item][data-kind="approval"]')].map((c) => c.getAttribute('data-item'))`);
 const waiting = () => session.execute(`return Number(document.querySelector('.waiting-badge')?.getAttribute('data-waiting') ?? 0)`);
@@ -268,13 +274,13 @@ async function unlock() {
 async function openAssistant() {
   const inside = () =>
     session.execute(
-      `return !!document.querySelector('.assistant .messages') && !document.querySelector('section[aria-label="Approval Center"]')`,
+      `return !!document.querySelector('.assistant .detail.session') && !document.querySelector('section[aria-label="Approval Center"]')`,
     );
   await until(
     'la vista Asistente',
     async () => {
       if (await inside()) return true;
-      await session.clickButton('Assistant');
+      await goTo('chat');
       await sleep(1500);
       return inside();
     },

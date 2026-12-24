@@ -211,13 +211,19 @@ async function clickIn(selector, label) {
 }
 const row = (id) => `section[aria-label="Memory"] [data-decision="${id}"]`;
 
+/** Entra en una sección de la navegación (y en su pestaña, si se pide). */
+async function goTo(section, tab) {
+  await session.click(await session.find(`.section[data-section="${section}"]`));
+  if (tab) await session.clickButton(tab);
+}
+
 async function openAssistant() {
-  const inside = () => session.execute(`return !!document.querySelector('.assistant .messages')`);
+  const inside = () => session.execute(`return !!document.querySelector('.assistant .detail.session')`);
   await until(
     'la vista Asistente',
     async () => {
       if (await inside()) return true;
-      await session.clickButton('Assistant');
+      await goTo('chat');
       await sleep(1500);
       return inside();
     },
@@ -225,10 +231,10 @@ async function openAssistant() {
   );
 }
 
-/** A 440 px la vista Asistente va en pestañas: enseña la que se pide (sin pestañas, ya se ve todo). */
+/** Cada panel del asistente está en su sección: abre la que toca. */
+const SECTION_OF = { Conversation: ['chat'], Box: ['system', 'Box'], Memory: ['memory'] };
 async function showTab(label) {
-  const tabbed = await session.execute(`return !!document.querySelector('.assistant-tabs')`);
-  if (tabbed) await session.clickButton(label);
+  await goTo(...SECTION_OF[label]);
 }
 
 async function say(textToSend) {

@@ -147,6 +147,12 @@ async function openDot() {
   await until('conectado', async () => (await connection()) === 'connected', 40_000);
 }
 
+/** Entra en una sección de la navegación (y en su pestaña, si se pide). */
+async function goTo(section, tab) {
+  await session.click(await session.find(`.section[data-section="${section}"]`));
+  if (tab) await session.clickButton(tab);
+}
+
 const connection = () => session.execute(`return document.querySelector('[data-connection]')?.getAttribute('data-connection')`);
 const statuses = () => session.execute(`return [...document.querySelectorAll('.detail [data-status]')].map((e) => e.getAttribute('data-status'))`);
 /** La conversación que se ve: `[tipo, texto]` de cada entrada. */
@@ -232,7 +238,7 @@ try {
     await session.waitForElement('.fields');
     assert.ok((await session.bodyText()).includes('Run completed'));
     await shot('activity');
-    await session.clickButton('Chat');
+    await session.click(await session.find('.detail [role="tab"]'));
     await session.waitForElement('.messages');
   });
 
@@ -242,6 +248,7 @@ try {
     await until('escribiendo', async () => (await transcript()).some(([kind]) => kind === 'partial'), 20_000);
     const before = mock.requests.length;
     const pid = endpoint().pid;
+    await goTo('system').catch(() => undefined);
     await session.clickButton('Quit Dot', { contains: true }).catch(() => undefined);
     await sleep(1500);
     await session.close().catch(() => undefined);

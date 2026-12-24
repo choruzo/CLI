@@ -369,8 +369,7 @@ enfocado, oculta la ventana.
 
 ## 6. Ventana, bandeja e instancia única
 
-- **Cerrar la ventana** la oculta en la bandeja. **Quit Dot** (en la bandeja y en el pie de la
-  ventana) termina Dot. Ninguna de las dos cosas toca el daemon.
+- **Cerrar la ventana** la oculta en la bandeja. **Quit Dot** (en la bandeja y en *System*) termina Dot. Ninguna de las dos cosas toca el daemon.
 - **Bandeja**: *Open Stratum Dot* · *Sessions: N* (informativo) · *Waiting for you: …*
   (informativo, M8) · *Open Approval Center* · *Quit Dot*. Clic izquierdo abre la ventana.
   Ninguna función depende de ella, y desde ella no se aprueba nada (§13.7).
@@ -497,7 +496,7 @@ cambiada por líneas JSON: permite probar contra un daemon real sin automatizar 
   mismo job (una release creada con `GITHUB_TOKEN` no dispara `release: published`). El
   webview no tiene permisos del plugin: pregunta con `dot_update_check` e instala con
   `dot_update_install` (`src-tauri/src/updates.rs`). Comprueba solo a los 5 s de arrancar y
-  cada 12 h, en silencio; a mano, desde el pie (*Check for updates*). Nunca instala sin que la
+  cada 12 h, en silencio; a mano, desde *System* (*Check for updates*). Nunca instala sin que la
   persona lo pida (*Install and restart*); *Later* aparca esa versión (la única preferencia
   nueva: `stratum-dot.dismissedUpdate`). Antes de instalar se guarda la geometría de la
   ventana. El daemon y sus sesiones siguen mientras Dot se reinicia. La firma Authenticode es
@@ -704,14 +703,15 @@ smokes `smoke:real` y `smoke:chat` comprueban ahora la garantía nueva.)
 
 ### 12.7 Aprobaciones, preguntas y planes en el chat
 
-La conversación **enseña** lo pendiente («Waiting for you», con qué es) y lleva al centro de
-aprobaciones con *Open*, que es el único sitio donde se resuelve (§13.4). Lo que eso supone para
+Lo pendiente de una sesión sale en su conversación («Waiting for you») **y se resuelve ahí**, con
+las mismas tarjetas del centro de aprobaciones (§13.4); *All requests* lleva al centro. Con los
+aprobadores bloqueados, ahí mismo está *Unlock approvals*. Lo que eso supone para
 un chat abierto desde Dot es la política de M4, sin relajar:
 
 - Si el daemon **no** acredita aprobadores (no hay `approver.json`), no hay a quién preguntar:
   lo destructivo se **deniega** sin preguntar, las preguntas del agente se contestan con
   supuestos y un plan no se aprueba, como `stratum run` sin terminal. Dot lo dice y no ofrece
-  *Open*.
+  resolverlo.
 - Si los acredita, la solicitud queda pendiente —el run pasa a `waiting_approval` o
   `waiting_input`, y el campo sigue siendo de steering— hasta que alguien la resuelve (Dot,
   `stratum approvals`) o caduca (`daemon.approvalTimeoutMinutes`).
@@ -876,8 +876,8 @@ Lo único que el webview sabe de la autoridad (`ApproverStatus`, sin datos):
   (`checkApprovalResolution`: ni forzada ni con frase) y dice que es **solo esa sesión** y que
   no cambia ninguna configuración. Con frase, la tarjeta dice cuál; se teclea en la ventana de
   confirmación (M9).
-- **Foco y teclado**: al abrir el centro el foco va al título, y desde el chat (*Open*) a la
-  tarjeta; nunca a un botón de aprobar. Enter en un campo de la tarjeta no envía nada. Esc
+- **Foco y teclado**: al abrir el centro el foco va al título, y desde el chat (*All requests*) a la
+  tarjeta. En el chat, una tarjeta que aparece no mueve el foco; nunca a un botón de aprobar. Enter en un campo de la tarjeta no envía nada. Esc
   suelta el campo y, otra vez, cierra el centro: **Esc nunca deniega**. No hay atajo para
   aprobar.
 - **Preguntas**: una opción por pregunta, texto propio si la pregunta lo admite (`allowCustom`,
@@ -885,8 +885,12 @@ Lo único que el webview sabe de la autoridad (`ApproverStatus`, sin datos):
   se envía se canoniza con `checkQuestionAnswers`, la regla del contrato, no con una propia.
 - **Planes**: resumen y pasos, *Reject plan* / *Approve plan*. Se aprueba **el propuesto**: no
   hay editor (el contrato admite un plan editado; queda para después).
-- **Una sola implementación**: `InteractionCard` (y `app/resolve.ts` detrás). El chat enseña lo
-  pendiente y lleva hasta ella; no tiene su propia tarjeta.
+- **Una sola implementación**: `InteractionCard` (y `app/resolve.ts` detrás), en el centro y, con
+  `inChat`, dentro de la conversación (`PendingCards`). En el chat se pliegan en *Details* la
+  sesión, el directorio, el run y las concesiones («para la sesión», «durante un rato»); la tool,
+  la acción, el target, el entorno, el motivo, las etiquetas de forzada o con frase y la caducidad
+  se ven siempre. Todo lo demás es igual: *Deny* primero, sin optimismo y lo sensible confirmado
+  en la ventana nativa. *Activity* solo enseña lo pendiente y lleva al centro (`PendingSummary`).
 - **Recently resolved**: cómo acabó lo que Dot vio resolverse, de sus eventos `*.resolved`
   (con `resolvedBy`: *from Stratum Dot*, *in its terminal*, *nobody answered in time*…). Es
   memoria de la interfaz: no se guarda y no sobrevive a una recarga.
@@ -1313,7 +1317,7 @@ Dirección en `docs/PRD_STRATUM_DOT.md` §23. Dot es la casa del asistente: el a
 (`docs/protocol.md` §21). Sigue siendo un cliente: el asistente corre en `stratumd`, y la caja la
 gobierna el daemon.
 
-- **Vista *Asistente*** (botón *Assistant* de la cabecera; `src/screens/Assistant.tsx`). Al
+- **Vista *Asistente*** (secciones *Chat*, *Today*, *Memory* y *System*; `src/screens/Assistant.tsx`). Al
   abrirse pide `sessions.open { agent: 'companion' }` **sin directorio**: el daemon devuelve la
   sesión del asistente si ya existe (también tras un reinicio) o crea una en el suyo. El id se
   guarda solo en memoria (`uiStore.companionId`); la conversación se pinta con el mismo detalle de
@@ -1339,15 +1343,28 @@ gobierna el daemon.
 
 **Cierre de M14** (2026-11-04):
 
-- **Vista de inicio.** Dot abre en *Asistente* (`HOME_VIEW`); la cabina es el botón *Sessions* de
-  la cabecera. Fuera del inicio, `Esc` vuelve a él y, en el inicio, oculta la ventana. `Ctrl/Cmd+N`
+- **Vista de inicio.** Dot abre en *Asistente* (`HOME_VIEW`); la cabina es la sección
+  *Sessions*. Fuera del chat del asistente, `Esc` vuelve a él y, en el inicio, oculta la ventana. `Ctrl/Cmd+N`
   (chat nuevo) lleva a la cabina. Al conectar, la vista pide la sesión del asistente, así que
   abrir Dot la abre en el daemon si aún no existía.
-- **Ventana estrecha** (< 720 px; la de 440 px por defecto): la vista va en pestañas
-  *Conversation · Box · Routines · Memory*, una a la vez y con la altura entera. Lo que no se ve no se
-  monta (tampoco la pantalla de la caja). *Conversation* enseña cuántas solicitudes esperan si
-  se está en otra pestaña. En ancho, todo a la vez, como antes.
-- **Conversación nueva**: botón *New conversation* sobre la conversación, con confirmación en la
+- **Las cinco secciones** (dirección «Carril», 2026-12-24; `app/sections.ts`, `SectionNav`). *Chat ·
+  Today · Memory · Sessions · System*, siempre a la vista: una barra abajo por debajo de 720 px y un
+  carril a la izquierda en ancho. Un panel a la vez, a cualquier ancho; lo que no se ve no se monta
+  (tampoco la pantalla de la caja). *Today* tiene *Agenda · Reminders · Routines · Watches* y
+  *System*, *Box · Connectors · Telegram · Health* más las versiones, *Check for updates* y *Quit
+  Dot*: cuatro pestañas como mucho, que caben a 360 px (antes eran nueve en una fila y a 440 px las
+  tres últimas no se podían pulsar). *Chat* enseña cuántas solicitudes esperan si se está en otra
+  sección. Desde 1040 px, al lado del chat van la agenda y la caja, en solo lectura.
+- **Agenda** (`components/Agenda.tsx`, `protocol/agenda.ts`, puro): lo que viene, lo que se vigila y lo
+  que ha pasado hoy, de `reminders.list`, `routines.list` y `watches.list`. Sin sondeo y sin calcular
+  horarios: el próximo vencimiento lo da el daemon. Cada fila lleva a su panel.
+- **Reposo** (`components/Rest.tsx`): tras 10 minutos sin nada nuevo, o con la conversación vacía, el
+  chat enseña si algo espera (de **todas** las sesiones: «Nothing needs you» no se dice si otra
+  espera, ni sin conexión), lo siguiente de la agenda y lo último que se dijo, con *Show the
+  conversation*. Se puede escribir sin abrirla.
+- **Escucha**: mientras se graba una nota, las tres capas de la marca se separan sobre la
+  conversación, con el tiempo. No hay nivel de audio: ese dato no llega al webview.
+- **Conversación nueva**: botón *New conversation* (**+**) en la barra del chat, con confirmación en la
   página y solo en reposo. El nativo envía `sessions.open { agent: 'companion', fresh: true }`
   (`dot_new_companion_conversation`, `CallAction::NewCompanionConversation`; agente y `fresh` fijos,
   `Timings.fresh_timeout` 10 min). El daemon compacta la actual, la archiva y abre otra que hereda
@@ -1395,8 +1412,8 @@ gobierna el daemon.
   página pregunta el estado a `dot-ask` (`GET /voice`, cada 150 ms) y solo ve segundos, nivel y el
   texto final. Mientras graba, la bandeja dice «listening…».
 
-Tests: `src/app/Assistant.test.tsx`, `src/app/AssistantHome.test.tsx` (inicio, pestañas y
-conversación nueva), `la_caja_solo_se_consulta_arranca_o_para_y_solo_desde_dot`
+Tests: `src/app/Assistant.test.tsx`, `src/app/AssistantHome.test.tsx` (inicio, secciones, agenda,
+reposo y conversación nueva), `la_caja_solo_se_consulta_arranca_o_para_y_solo_desde_dot`
 (`crates/dot-link/src/link.rs`), `tests/architecture.test.ts` y, en la ventana real,
 `e2e/assistant.e2e.mjs`: abre al asistente sin directorio del cliente, enseña la caja tal como la
 contesta el daemon (con un nombre propio y sin arrancarla), conversa con el prompt y las tools del
@@ -1547,8 +1564,7 @@ Dirección en `docs/PRD_STRATUM_DOT.md` §23.11; contrato en `docs/protocol.md` 
 el bot (el secreto se teclea en una terminal, `stratum channels telegram setup`): enseña el canal,
 empareja chats y los desempareja.
 
-- **Panel *Telegram*** en la vista *Asistente* (junto a la caja, las rutinas y la memoria; a 440 px,
-  su pestaña). Pinta lo que contesta `channels.status`, que se consulta al abrir el panel, cada 2 s
+- **Panel *Telegram*** en la vista *Asistente* (sección *System*). Pinta lo que contesta `channels.status`, que se consulta al abrir el panel, cada 2 s
   **solo** mientras se está emparejando y tras cada orden: sin estado optimista. Por estado:
   sin configurar, apagado, fichero que no vale, de un Stratum más nuevo o bot rechazado (cada uno
   dice qué hacer); escuchando, con el bot, el último fallo del sondeo y los emparejados.
@@ -1582,7 +1598,7 @@ Dirección en `docs/PRD_STRATUM_DOT.md` §23.11; contrato en `docs/protocol.md` 
 (`connectors.*`). Dot no escribe ni instala conectores: enseña el catálogo del daemon, activa y
 desactiva.
 
-- **Panel *Connectors*** en la vista *Asistente* (tras Telegram; a 440 px, su pestaña). Pinta lo
+- **Panel *Connectors*** en la vista *Asistente* (sección *System*). Pinta lo
   que contesta `connectors.list`, que se pide al abrir el panel y tras cada orden: sin estado
   optimista. Por conector: nombre, versión, descripción, estado (*Enabled* / *Disabled*), cada tool
   con su marca «read-only» o «asks approval», a qué se conecta y lo que necesita. Arriba, el estado
@@ -1617,7 +1633,7 @@ en `confirm.rs`, `approver.rs` y `link.rs`, y el de arquitectura.
 Los avisos que el `companion` deja con su tool (`docs/protocol.md` §30). El daemon los guarda y a su
 hora los **entrega**, sin lanzar ningún run; Dot los enseña y los cancela, y avisa al sistema.
 
-- **Panel *Reminders*** en la vista *Asistente* (tras *Routines*; a 440 px, su pestaña). Pinta lo
+- **Panel *Reminders*** en la vista *Asistente* (sección *Today*). Pinta lo
   que contesta `reminders.list`, que se pide **al abrir la vista, tras cancelar y al llegar un
   `reminder.due`**, nunca por sondeo: sin estado optimista, lo que se ve es la lista o la respuesta
   de la cancelación. Los pendientes van por hora, con su texto y la hora local («today 21:30»,
@@ -1653,7 +1669,7 @@ cuando saltan (`docs/protocol.md` §31). Dot los enseña, los pausa, los reanuda
 al sistema. **No los crea**: `watches.add` exige `approve` y lo usan la propuesta confirmada del
 agente (`propose_watch`) y `stratum watches add`.
 
-- **Panel *Watches*** en la vista *Asistente* (tras *Reminders*; a 440 px, su pestaña). Pinta lo
+- **Panel *Watches*** en la vista *Asistente* (sección *Today*). Pinta lo
   que contesta `watches.list`, que se pide **al abrir la vista, tras cada acción y al llegar un
   `watch.notice`**, nunca por sondeo y sin estado optimista. Cada vigilante lleva su nombre,
   `conector · comprobación`, la condición legible, el intervalo, el estado y las marcas *Firing*,

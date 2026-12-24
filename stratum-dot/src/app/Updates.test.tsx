@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeProvider } from '../bridge/context';
 import type { UpdateInfo, UpdateProgress } from '../bridge/native';
 import { CONNECTED, fakeNative, resetStores, type FakeNative } from '../testing/fixtures';
+import { goTo } from '../testing/navigate';
 import { App } from './App';
 import { AUTO_CHECK_DELAY_MS, AUTO_CHECK_EVERY_MS, updateReducer } from './useUpdates';
 
@@ -25,6 +26,8 @@ function mount(native: FakeNative) {
     </NativeProvider>,
   );
   act(() => native.push({ type: 'connection', state: CONNECTED }));
+  // Buscar a mano está con las versiones, en *System*; el banner se ve en todas partes.
+  goTo('System');
 }
 
 /** Pasa el retraso de la comprobación automática y deja que resuelva la promesa. */

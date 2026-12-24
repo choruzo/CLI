@@ -153,11 +153,18 @@ async function openDot() {
 }
 
 async function closeDot() {
+  await goTo('system').catch(() => undefined);
   await session.clickButton('Quit Dot', { contains: true }).catch(() => undefined);
   await sleep(1500);
   await session.close().catch(() => undefined);
   session = null;
   driver.kill();
+}
+
+/** Entra en una sección de la navegación (y en su pestaña, si se pide). */
+async function goTo(section, tab) {
+  await session.click(await session.find(`.section[data-section="${section}"]`));
+  if (tab) await session.clickButton(tab);
 }
 
 const connection = () => session.execute(`return document.querySelector('[data-connection]')?.getAttribute('data-connection')`);
@@ -171,16 +178,16 @@ const sessionIds = () => {
   return JSON.parse(r.stdout || '{}').sessions ?? [];
 };
 
-/** A 440 px la vista va en pestañas: enseña la que se pide (sin pestañas, ya se ve todo). */
+/** Cada panel del asistente está en su sección: abre la que toca. */
+const SECTION_OF = { Conversation: ['chat'], Box: ['system', 'Box'], Memory: ['memory'] };
 async function showTab(label) {
-  const tabbed = await session.execute(`return !!document.querySelector('.assistant-tabs')`);
-  if (tabbed) await session.clickButton(label);
+  await goTo(...SECTION_OF[label]);
 }
 
 async function openAssistant() {
-  await session.clickButton('Assistant');
+  await goTo('chat');
   await showTab('Conversation');
-  await session.waitForElement('.assistant .messages', { timeout: 40_000 });
+  await session.waitForElement('.assistant .detail.session', { timeout: 40_000 });
 }
 
 async function say(textToSend) {
@@ -250,7 +257,7 @@ try {
     assert.equal(cli(['daemon', 'start']).status, 0);
     await openDot();
     mainHandle = await wd('GET', '/window');
-    await session.waitForElement('.assistant .messages', { timeout: 40_000 });
+    await session.waitForElement('.assistant .detail.session', { timeout: 40_000 });
   });
 
   await check('Ctrl+Alt+D abre el Dot compacto: otra ventana, en su origen y sin IPC', async () => {
@@ -271,7 +278,7 @@ try {
     await until('el mensaje en la conversación del asistente', async () => (await userMessages()).includes('recuérdame comprar pan'), 30_000);
     await until('la respuesta', async () => (await idle()) && (await transcript()).at(-1)?.[1] === 'Vale.', 30_000);
     assert.equal((await userMessages()).filter((t) => t === 'recuérdame comprar pan').length, 1, 'una sola vez');
-    assert.equal(await session.execute(`return document.querySelector('.top button[aria-pressed="true"]')?.textContent`), 'Assistant');
+    assert.equal(await session.execute(`return document.querySelector('.section[aria-current="page"]')?.dataset.section`), 'chat');
     await shot('enviado');
   });
 

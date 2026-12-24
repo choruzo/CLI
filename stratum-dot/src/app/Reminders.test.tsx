@@ -11,6 +11,7 @@ import {
   sampleReminder,
   type FakeNative,
 } from '../testing/fixtures';
+import { goTo } from '../testing/navigate';
 
 /**
  * M21 — los recordatorios del asistente en Dot (`docs/protocol.md` §30): el
@@ -47,12 +48,12 @@ function connected(native = fakeNative(), capabilities = ['observe', 'control'])
   return native;
 }
 
-const openAssistant = () => fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+const openPanel = () => goTo('Today', 'Reminders');
 const panel = () => screen.getByRole('region', { name: 'Reminders' });
 
 async function withPanel(native = fakeNative(), capabilities?: string[]): Promise<FakeNative> {
   connected(native, capabilities);
-  openAssistant();
+  openPanel();
   await waitFor(() => expect(native.calls.remindersList).toHaveBeenCalled());
   return native;
 }

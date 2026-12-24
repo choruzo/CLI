@@ -155,10 +155,16 @@ const windowTo = (handle) => wd('POST', '/window', { handle });
 
 const panelText = () => session.execute(`return document.querySelector('section[aria-label="Connectors"]')?.innerText ?? ''`);
 const stateOf = (id) => session.execute(`return document.querySelector('[data-e2e="connector-state-${id}"]')?.textContent.trim() ?? null`);
+/** Entra en una sección de la navegación (y en su pestaña, si se pide). */
+async function goTo(section, tab) {
+  await session.click(await session.find(`.section[data-section="${section}"]`));
+  if (tab) await session.clickButton(tab);
+}
+
 const approverState = () => session.execute(`return document.querySelector('.authority')?.getAttribute('data-approver') ?? null`);
 
 async function showConnectors() {
-  if (await session.execute(`return !!document.querySelector('.assistant-tabs')`)) await session.clickButton('Connectors');
+  await goTo('system', 'Connectors');
   await session.waitForElement('section[aria-label="Connectors"]', { timeout: 30_000 });
 }
 
@@ -265,7 +271,7 @@ try {
   await check('Home Assistant: la ventana dice qué tools actúan y qué necesita; activo, sigue «Not set up yet»', async () => {
     await sleep(1_200);
     await confirmNative('Enable Home Assistant', {
-      expect: [/Home Assistant/, /ha_encender/, /asks approval/i, /HA_URL/, /HA_TOKEN/, /3 of its tools act outside/, /more setup/],
+      expect: [/Home Assistant/, /ha_encender/, /asks approval/i, /HA_URL/, /HA_TOKEN/, /5 of its tools act outside/, /more setup/],
       absent: [/eyJ/],
     });
     await until('activo en el panel', async () => (await stateOf('home-assistant')) === 'Enabled', 20_000);

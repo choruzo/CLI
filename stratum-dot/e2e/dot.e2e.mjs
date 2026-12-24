@@ -132,6 +132,12 @@ async function check(name, fn) {
   }
 }
 
+/** Entra en una sección de la navegación (y en su pestaña, si se pide). */
+async function goTo(section, tab) {
+  await session.click(await session.find(`.section[data-section="${section}"]`));
+  if (tab) await session.clickButton(tab);
+}
+
 /** Estado que enseña la cabecera (`data-connection`). */
 const connection = () => session.execute(`return document.querySelector('[data-connection]')?.getAttribute('data-connection')`);
 /** Estados (`data-status`) que hay en pantalla. */
@@ -150,9 +156,6 @@ try {
     await until('conectado', async () => (await connection()) === 'connected', 40_000);
     assert.equal(daemonRunning(), true);
     assert.ok(await hasText('No live sessions'));
-    // El pie dice con qué habla.
-    const body = await session.bodyText();
-    assert.match(body, /Dot \d+\.\d+\.\d+ · daemon \d+\.\d+\.\d+.* · protocol 1/);
     await shot('conectado-sin-sesiones');
   });
 
@@ -214,7 +217,8 @@ try {
     // Y lo ocurrido sigue en Activity.
     await session.clickButton('Activity');
     await session.waitForText('Steering delivered to the agent');
-    await session.clickButton('Chat');
+    // La pestaña de la sesión, no la sección *Chat*.
+    await session.click(await session.find('.detail [role="tab"]'));
     await shot('reanudado');
   });
 
@@ -244,6 +248,9 @@ try {
 
   await check('Quit Dot: la app sale, el run termina solo y el daemon sigue', async () => {
     assert.equal(run.exitCode, null);
+    // *System* dice con qué habla.
+    await goTo('system');
+    await until('versiones', async () => /Dot \d+\.\d+\.\d+ · daemon \d+\.\d+\.\d+.* · protocol 1/.test(await session.bodyText()));
     await session.clickButton('Quit Dot', { contains: true }).catch(() => undefined);
     await sleep(1500);
     assert.equal(daemonRunning(), true);

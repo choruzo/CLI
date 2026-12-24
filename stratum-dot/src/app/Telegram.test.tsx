@@ -125,7 +125,7 @@ describe('marca en la conversación', () => {
       { kind: 'user', id: 'm1', runId: 'r1', at: 1, text: 'desde el móvil', via: 'telegram' },
       { kind: 'user', id: 'm2', runId: 'r2', at: 2, text: 'desde Dot' },
     ];
-    render(<Transcript snapshot={snapshot} sending={false} empty={null} />);
+    render(<Transcript snapshot={snapshot} sending={false} empty={null} now={0} connected />);
     const items = document.querySelectorAll('[data-kind="user"]');
     expect(items[0]!.textContent).toContain('From Telegram');
     expect(items[1]!.textContent).not.toContain('From Telegram');

@@ -44,11 +44,11 @@ function connected(native = fakeNative()): FakeNative {
 }
 
 const panel = () => screen.getByRole('region', { name: 'Routines' });
-const openAssistant = () => fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
 
 async function withPanel(native = fakeNative()): Promise<FakeNative> {
+  // Directo al panel: la portada y la agenda también piden la lista, y aquí se cuentan.
+  act(() => useUi.getState().setAssistantTab('routines'));
   connected(native);
-  openAssistant();
   await waitFor(() => expect(native.calls.routinesList).toHaveBeenCalled());
   return native;
 }

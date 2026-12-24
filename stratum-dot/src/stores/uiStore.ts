@@ -25,10 +25,20 @@ export type MainView = 'assistant' | 'sessions' | 'human-input';
 export const HOME_VIEW: MainView = 'assistant';
 
 /**
- * Qué se enseña de la vista *Asistente* en una ventana estrecha (< 720 px),
- * donde no caben a la vez la conversación y los paneles. En ancho, todo.
+ * Qué se enseña de la vista *Asistente*: un panel a la vez, a cualquier ancho.
+ * `app/sections.ts` dice a qué sección de la navegación pertenece cada uno.
  */
-export type AssistantTab = 'chat' | 'box' | 'routines' | 'reminders' | 'watches' | 'memory' | 'telegram' | 'connectors' | 'health';
+export type AssistantTab =
+  | 'chat'
+  | 'agenda'
+  | 'reminders'
+  | 'routines'
+  | 'watches'
+  | 'memory'
+  | 'box'
+  | 'connectors'
+  | 'telegram'
+  | 'health';
 
 /**
  * Lo que la interfaz sabe de una resolución que **ella** envió. No es el
@@ -127,7 +137,9 @@ interface UiStore {
   opening: Record<string, number>;
   notices: Record<string, Notice>;
   view: MainView;
-  /** La pestaña de la vista *Asistente* en estrecho. Solo en memoria. */
+  /** De dónde se abrió el centro de aprobaciones: ahí se vuelve al cerrarlo. */
+  centerFrom: 'assistant' | 'sessions';
+  /** El panel de la vista *Asistente*. Solo en memoria. */
   assistantTab: AssistantTab;
   /**
    * Lo escrito en el Dot compacto que aún no se ha enviado al asistente: la
@@ -154,6 +166,8 @@ interface UiStore {
   /** M23 — el aviso de degradación del asistente: la vista *Asistente*, en su pestaña *Health*. */
   openHealth(): void;
   setView(view: MainView): void;
+  /** El inicio: el chat del asistente. */
+  goHome(): void;
   setAssistantTab(tab: AssistantTab): void;
   /** El Dot compacto: ir al asistente con ese mensaje para enviárselo. */
   askAssistant(text: string): void;
@@ -188,17 +202,24 @@ export const useUi = create<UiStore>((set) => ({
   opening: {},
   notices: {},
   view: HOME_VIEW,
+  centerFrom: 'assistant',
   assistantTab: 'chat',
   pendingAsk: null,
   companionId: null,
   focusItem: null,
   resolutions: {},
-  openHumanInput: (itemId = null) => set({ view: 'human-input', focusItem: itemId }),
+  openHumanInput: (itemId = null) =>
+    set((prev) => ({
+      view: 'human-input',
+      focusItem: itemId,
+      centerFrom: prev.view === 'human-input' ? prev.centerFrom : prev.view,
+    })),
   openReminders: () => set({ view: 'assistant', assistantTab: 'reminders', focusItem: null }),
   openWatches: () => set({ view: 'assistant', assistantTab: 'watches', focusItem: null }),
   openHealth: () => set({ view: 'assistant', assistantTab: 'health', focusItem: null }),
   setView: (view) => set({ view, focusItem: null }),
-  setAssistantTab: (assistantTab) => set({ assistantTab }),
+  goHome: () => set({ view: HOME_VIEW, assistantTab: 'chat', focusItem: null }),
+  setAssistantTab: (assistantTab) => set({ view: 'assistant', assistantTab, focusItem: null }),
   askAssistant: (text) => set({ view: 'assistant', assistantTab: 'chat', focusItem: null, pendingAsk: text }),
   setPendingAsk: (pendingAsk) => set({ pendingAsk }),
   setCompanionId: (id) => set({ companionId: id }),

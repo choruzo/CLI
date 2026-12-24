@@ -12,6 +12,7 @@ import {
   sampleWatchNotice,
   type FakeNative,
 } from '../testing/fixtures';
+import { goTo } from '../testing/navigate';
 
 /**
  * M22 — los vigilantes del asistente en Dot (`docs/protocol.md` §31): el panel
@@ -40,12 +41,12 @@ function connected(native = fakeNative(), capabilities = ['observe', 'control'])
   return native;
 }
 
-const openAssistant = () => fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+const openPanel = () => goTo('Today', 'Watches');
 const panel = () => screen.getByRole('region', { name: 'Watches' });
 
 async function withPanel(native = fakeNative(), capabilities?: string[]): Promise<FakeNative> {
   connected(native, capabilities);
-  openAssistant();
+  openPanel();
   await waitFor(() => expect(native.calls.watchesList).toHaveBeenCalled());
   return native;
 }

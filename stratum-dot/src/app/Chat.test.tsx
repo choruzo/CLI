@@ -309,6 +309,29 @@ describe('conversación', () => {
     expect(document.querySelector('[data-kind="assistant"]')).toBeNull();
   });
 
+  it('tres o más pasos seguidos y bien acabados se pliegan; uno que falla se ve suelto', () => {
+    const tool = (n: number, state: 'completed' | 'error'): ProtocolChatMessage => ({
+      kind: 'tool',
+      id: `m${n}`,
+      runId: 'run_0',
+      at: AT,
+      callId: `c${n}`,
+      name: 'exec',
+      description: `exec: paso ${n}`,
+      state,
+    });
+    chatting(
+      hostedIdle({
+        messages: [1, 2, 3].map((n) => tool(n, 'completed')).concat(tool(4, 'error'), tool(5, 'completed')),
+      }),
+    );
+    expect(shown().map(([kind]) => kind)).toEqual(['steps', 'tool', 'tool', 'tool', 'tool', 'tool']);
+    const steps = document.querySelector('[data-kind="steps"]')!;
+    expect(steps.querySelector('summary')!.textContent).toBe('3 steps done');
+    expect(steps.querySelector('details')!.open).toBe(false);
+    expect(steps.textContent).not.toContain('paso 4');
+  });
+
   it('una tool que quedó abierta en un run ya terminado no se enseña como activa', () => {
     const tool = (id: string, runId: string): ProtocolChatMessage => ({
       kind: 'tool',

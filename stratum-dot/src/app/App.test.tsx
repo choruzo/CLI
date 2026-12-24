@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NativeProvider } from '../bridge/context';
 import { useUi } from '../stores/uiStore';
@@ -17,6 +17,7 @@ import {
   stateEvent,
   type FakeNative,
 } from '../testing/fixtures';
+import { goTo } from '../testing/navigate';
 
 beforeEach(resetStores);
 afterEach(cleanup);
@@ -60,6 +61,7 @@ describe('overview', () => {
     expect(row.textContent).toContain('test-model');
     expect(row.textContent).toContain('/work/api');
     expect(row.textContent).toContain('cli (peer)');
+    goTo('System');
     expect(screen.getByText(/daemon 0\.9\.0 · protocol/)).toBeTruthy();
   });
 
@@ -202,7 +204,7 @@ describe('controles: el protocolo manda', () => {
 });
 
 describe('detalle', () => {
-  it('enseña lo pendiente y lleva al centro (sin resolverlo en el chat), y las tools sin decir «ejecutando»', () => {
+  it('enseña lo pendiente (en Activity, sin resolverlo) y lleva al centro, y las tools sin decir «ejecutando»', () => {
     running(
       snapshotOf({
         approvals: [sampleApproval()],
@@ -212,8 +214,6 @@ describe('detalle', () => {
     );
     const pending = screen.getByRole('region', { name: 'Waiting for you' });
     expect(pending.textContent).toContain('git push origin main');
-    // En el chat no se resuelve: solo se lleva al centro de aprobaciones.
-    expect(screen.queryByRole('button', { name: /approve|deny|allow/i })).toBeNull();
     expect(screen.getByRole('button', { name: /^Open in the Approval Center/ })).toBeTruthy();
     // En el chat, lo que se está escribiendo; en Activity, las tools del run.
     expect(screen.getByText('Voy a subir los cambios')).toBeTruthy();
@@ -239,8 +239,10 @@ describe('detalle', () => {
 
   it('no enseña botones de cosas que Dot aún no hace', () => {
     running();
+    // La navegación aparte: *Memory* es la del asistente, no algo de esta sesión.
+    const detail = within(screen.getByRole('region', { name: 'Session detail' }));
     for (const name of [/attach/i, /trace/i, /close session/i, /approve/i, /stop daemon/i, /history/i, /memory/i]) {
-      expect(screen.queryByRole('button', { name })).toBeNull();
+      expect(detail.queryByRole('button', { name })).toBeNull();
     }
   });
 });
@@ -275,7 +277,7 @@ describe('conexión', () => {
     expect(banner?.textContent).toContain('The Stratum daemon is older than this Dot');
     expect(banner?.textContent).toContain('It runs Stratum 0.14.0');
     // No bloquea: la cabecera sigue conectada y no hay botón de reintento.
-    expect(screen.getByRole('button', { name: 'Assistant' })).toBeTruthy();
+    expect(screen.getByText('Connected')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull();
     act(() => native.push({ type: 'connection', state: { ...CONNECTED, serverRevision: 99 } }));
     expect(document.querySelector('.banner[data-skew="server-newer"]')?.textContent).toContain(
@@ -294,6 +296,7 @@ describe('conexión', () => {
 
   it('Quit Dot solo cierra Dot', () => {
     const native = running();
+    goTo('System');
     fireEvent.click(screen.getByRole('button', { name: /Quit Stratum Dot/ }));
     expect(native.calls.quit).toHaveBeenCalledTimes(1);
     expect(native.calls.cancelRun).not.toHaveBeenCalled();
@@ -301,11 +304,11 @@ describe('conexión', () => {
 });
 
 describe('teclado y resistencia', () => {
-  it('Ctrl+K lleva al campo de steering; Esc lo suelta, vuelve al inicio y, después, oculta la ventana', () => {
+  it('Ctrl+K lleva al campo de steering; Esc lo suelta, vuelve al inicio y, después, oculta la ventana', async () => {
     const native = running();
     const input = screen.getByRole('textbox', { name: /Steer this run/ });
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    expect(document.activeElement).toBe(input);
+    await waitFor(() => expect(document.activeElement).toBe(input));
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(document.activeElement).not.toBe(input);
     // Desde la cabina, Esc vuelve al inicio (el asistente); ahí, oculta.

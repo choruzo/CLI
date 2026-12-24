@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeProvider } from '../bridge/context';
 import { App } from './App';
 import { CONNECTED, fakeNative, resetStores, type FakeNative } from '../testing/fixtures';
+import { goTo } from '../testing/navigate';
 
 /**
  * M23 — la salud del asistente en Dot (`docs/protocol.md` §33): el panel de la
@@ -34,7 +35,7 @@ const panel = () => screen.getByRole('region', { name: 'Health' });
 
 async function withPanel(native = fakeNative()): Promise<FakeNative> {
   connected(native);
-  fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+  goTo('System', 'Health');
   await waitFor(() => expect(native.calls.doctorRun).toHaveBeenCalled());
   return native;
 }
@@ -155,7 +156,7 @@ describe('el panel Health', () => {
     act(() => {
       native.push({ type: 'connection', state: { ...CONNECTED, serverRevision: null, serverVersion: '0.14.0' } });
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+    goTo('System', 'Health');
     await waitFor(() => expect(panel().textContent).toContain('Box stopped'));
     const row = panel().querySelector('[data-check="revision.skew"]');
     expect(row?.textContent).toContain('The Stratum daemon is older than this Dot');

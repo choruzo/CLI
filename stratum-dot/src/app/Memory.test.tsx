@@ -13,6 +13,7 @@ import {
   snapshotOf,
   type FakeNative,
 } from '../testing/fixtures';
+import { goTo } from '../testing/navigate';
 
 /**
  * M17 — inspector de la memoria del asistente (PRD §23.6): lo que contesta
@@ -55,7 +56,7 @@ function mounted(native: FakeNative, opts: { companion?: boolean } = {}): FakeNa
       native.push({ type: 'snapshot', sessionId: NEW_SID, snapshot: hostedIdle({}, { agent: 'companion' }) });
     });
   }
-  fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+  goTo('Memory');
   return native;
 }
 
@@ -285,7 +286,7 @@ describe('olvidar', () => {
       native.push({ type: 'connection', state: { ...CONNECTED, capabilities: ['observe'] } as typeof CONNECTED });
       native.push({ type: 'sessions', sessionIds: [] });
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+    goTo('Memory');
     await waitFor(() => expect(panel().textContent).toContain('Prefers short answers'));
     expect(
       (within(row()).getByRole('button', { name: 'Forget Prefers short answers' }) as HTMLButtonElement).disabled,
@@ -441,7 +442,7 @@ describe('M19 fase 5 — cambios sugeridos', () => {
       native.push({ type: 'connection', state: { ...CONNECTED, capabilities: ['observe'] } as typeof CONNECTED });
       native.push({ type: 'sessions', sessionIds: [] });
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+    goTo('Memory');
     await waitFor(() => expect(section().textContent).toContain('Update “Lucia lives in Valencia”'));
     for (const name of ['Review the memory now', /^Apply:/, /^Dismiss:/]) {
       expect((within(section()).getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
@@ -615,7 +616,7 @@ describe('M19 — reclasificar', () => {
       native.push({ type: 'connection', state: { ...CONNECTED, capabilities: ['observe'] } as typeof CONNECTED });
       native.push({ type: 'sessions', sessionIds: [] });
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+    goTo('Memory');
     await waitFor(() => expect(panel().textContent).toContain('Prefers short answers'));
     expect(select().disabled).toBe(true);
   });

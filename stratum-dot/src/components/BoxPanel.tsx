@@ -1,0 +1,346 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { describeCommandError, useRunActions } from '../app/actions';
+import { useNative } from '../bridge/context';
+import { toCommandError } from '../bridge/native';
+import type {
+  ProtocolBoxScreen,
+  ProtocolBoxStatus,
+  ProtocolModel,
+  ProtocolRun,
+  ProtocolSessionSnapshot,
+} from '../protocol';
+import { parseBoxScreen, parseBoxStatus, parseModels } from '../protocol/results';
+import { activeRun, usingScreen } from '../protocol/view';
+import { useUi } from '../stores/uiStore';
+
+/** Cada cuánto se pide la pantalla: más a menudo mientras el asistente la usa. */
+export const SCREEN_POLL_MS = { inUse: 1_000, idle: 4_000, hidden: 15_000 } as const;
+
+/**
+ * M15 — la pantalla de la caja en vivo, en **solo lectura** (PRD §23.4): lo que
+ * contesta `box.screen`, pedido cada poco mientras se ve. No hay forma de
+ * actuar en ella desde aquí; parar es cancelar el run del asistente.
+ */
+function ScreenView({ connected, inUse }: { connected: boolean; inUse: boolean }) {
+  const native = useNative();
+  const [shot, setShot] = useState<ProtocolBoxScreen | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const inUseRef = useRef(inUse);
+  inUseRef.current = inUse;
+
+  useEffect(() => {
+    if (!connected) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      try {
+        const parsed = parseBoxScreen(await native.boxScreen());
+        if (stopped) return;
+        if (parsed) {
+          setShot(parsed);
+          setError(null);
+        } else {
+          setError('The daemon answered in a way this version of Dot cannot read.');
+        }
+      } catch (err) {
+        if (!stopped) setError(describeCommandError(toCommandError(err)));
+      }
+      if (stopped) return;
+      const wait =
+        typeof document !== 'undefined' && document.hidden
+          ? SCREEN_POLL_MS.hidden
+          : inUseRef.current
+            ? SCREEN_POLL_MS.inUse
+            : SCREEN_POLL_MS.idle;
+      timer = setTimeout(() => void tick(), wait);
+    };
+    void tick();
+    return () => {
+      stopped = true;
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [native, connected]);
+
+  return (
+    <figure className="box-screen" data-e2e="box-screen" data-in-use={inUse ? 'yes' : 'no'}>
+      {shot ? (
+        <img
+          src={`data:${shot.mime};base64,${shot.data}`}
+          width={shot.width}
+          height={shot.height}
+          alt="The assistant's box screen (view only)"
+          style={{ width: '100%', height: 'auto', display: 'block' }}
+        />
+      ) : !error ? (
+        <p className="muted small" role="status">
+          Loading the screen…
+        </p>
+      ) : null}
+      <figcaption className="muted small">
+        View only{shot ? ` · ${new Date(shot.takenAt).toLocaleTimeString()}` : ''}
+      </figcaption>
+      {error ? (
+        <p className="note small" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </figure>
+  );
+}
+
+/** «Parar»: cancelar el run del asistente. El estado cambia cuando el daemon lo publica. */
+function StopRun({ sessionId, run, canControl }: { sessionId: string; run: ProtocolRun; canControl: boolean }) {
+  const { control } = useRunActions(sessionId);
+  const pending = useUi((s) => s.pending[sessionId]);
+  const requested =
+    pending?.kind === 'cancel' && pending.runId === run.id && pending.fromStatus === run.status;
+  return (
+    <button
+      type="button"
+      className="btn danger small"
+      disabled={!canControl || requested}
+      onClick={() => void control('cancel', run)}
+    >
+      {requested ? 'Stopping…' : 'Stop'}
+    </button>
+  );
+}
+
+const STATE_LABEL: Record<ProtocolBoxStatus['state'], string> = {
+  unavailable: 'Unavailable',
+  absent: 'Not created yet',
+  stopped: 'Stopped',
+  running: 'Running',
+};
+
+type BoxOrder = 'start' | 'stop';
+
+/**
+ * La caja del asistente (M13): su estado, y arrancarla o pararla. Lo que se
+ * enseña es lo que contesta el daemon —a la consulta o a la orden—, nunca un
+ * estado supuesto. Borrarla (`box.reset`) no está aquí: se hace desde la CLI.
+ */
+export function BoxPanel({
+  connected,
+  canControl,
+  sessionId,
+  snapshot,
+  glance = false,
+}: {
+  connected: boolean;
+  canControl: boolean;
+  /** La sesión del asistente, cuando ya está abierta. */
+  sessionId: string | null;
+  snapshot: ProtocolSessionSnapshot | null;
+  /** Al lado del chat: solo el estado y la pantalla. Gobernarla es de *System*. */
+  glance?: boolean;
+}) {
+  const native = useNative();
+  const [box, setBox] = useState<ProtocolBoxStatus | null>(null);
+  const [busy, setBusy] = useState<BoxOrder | 'status' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [models, setModels] = useState<ProtocolModel[] | null>(null);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  // M15: qué modelos están declarados con visión lo dice el daemon (su config).
+  useEffect(() => {
+    if (!connected) return;
+    void native
+      .listModels()
+      .then((raw) => {
+        const list = parseModels(raw);
+        if (alive.current && list) setModels(list.models);
+      })
+      .catch(() => undefined);
+  }, [native, connected]);
+
+  const session = snapshot?.session;
+  const model = session && models?.find((m) => m.provider === session.provider && m.id === session.model);
+  // Solo se avisa con el dato: un modelo que la lista no trae es «no se sabe», no «sin visión».
+  const noVision = box?.desktop === true && model !== undefined && model !== null && !model.vision;
+  const hasScreen = box?.state === 'running' && box.desktop !== false;
+  const inUse = snapshot ? usingScreen(snapshot) : false;
+  const run = snapshot ? activeRun(snapshot) : null;
+
+  const apply = useCallback((raw: unknown) => {
+    const parsed = parseBoxStatus(raw);
+    if (!parsed) {
+      setError('The daemon answered in a way this version of Dot cannot read.');
+      return;
+    }
+    setBox(parsed);
+    setError(null);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setBusy('status');
+    try {
+      const raw = await native.boxStatus();
+      if (alive.current) apply(raw);
+    } catch (err) {
+      if (alive.current) setError(describeCommandError(toCommandError(err)));
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+  }, [native, apply]);
+
+  useEffect(() => {
+    if (connected) void refresh();
+  }, [connected, refresh]);
+
+  const order = async (kind: BoxOrder) => {
+    setBusy(kind);
+    setError(null);
+    try {
+      const raw = kind === 'start' ? await native.boxStart() : await native.boxStop();
+      if (alive.current) apply(raw);
+    } catch (err) {
+      if (!alive.current) return;
+      const e = toCommandError(err);
+      setError(
+        e.kind === 'unknown'
+          ? 'Result unknown: the daemon did not answer in time. Refresh to see the state of the box.'
+          : describeCommandError(e),
+      );
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+  };
+
+  const ordering = busy === 'start' || busy === 'stop';
+  const can = connected && canControl && !ordering;
+  const screen = hasScreen ? (
+    <section className="box-screen-panel" aria-label="Box screen">
+      <div className="overview-head">
+        <h3>Screen</h3>
+        {inUse && run && sessionId ? <StopRun sessionId={sessionId} run={run} canControl={canControl} /> : null}
+      </div>
+      {inUse ? (
+        <p className="pending small" role="status" data-e2e="screen-in-use">
+          The assistant is using the screen.
+        </p>
+      ) : null}
+      <ScreenView connected={connected} inUse={inUse} />
+    </section>
+  ) : null;
+
+  if (glance) {
+    return (
+      <section className="context-block" aria-label="Box" data-box-state={box?.state ?? 'unknown'}>
+        <div className="overview-head">
+          <h2>Box</h2>
+          <button type="button" className="btn ghost small" onClick={() => useUi.getState().setAssistantTab('box')}>
+            {box ? STATE_LABEL[box.state] : 'Open'}
+          </button>
+        </div>
+        {screen}
+      </section>
+    );
+  }
+  return (
+    <aside className="overview box-panel" aria-label="Assistant's box" data-box-state={box?.state ?? 'unknown'}>
+      <div className="overview-head">
+        <h2>Box</h2>
+        <button
+          type="button"
+          className="btn ghost small"
+          disabled={!connected || busy !== null}
+          onClick={() => void refresh()}
+          aria-label="Refresh the box state"
+        >
+          Refresh
+        </button>
+      </div>
+      <p className="muted small">
+        The assistant&apos;s own computer: an isolated container where it runs commands without asking. It cannot see
+        your files.
+      </p>
+      {box ? (
+        <dl className="fields">
+          <dt>State</dt>
+          <dd data-e2e="box-state">{STATE_LABEL[box.state]}</dd>
+          <dt>Runtime</dt>
+          <dd>{box.runtime ?? '—'}</dd>
+          <dt>Image</dt>
+          <dd className="mono">{box.image}</dd>
+          <dt>Network</dt>
+          <dd>{box.network ? 'Internet access' : 'No network'}</dd>
+          <dt>Shared folder</dt>
+          <dd className="mono" title="Mounted at /exchange inside the box">
+            {box.exchangeDir}
+          </dd>
+        </dl>
+      ) : busy === 'status' ? (
+        <p className="muted small" role="status">
+          Checking the box…
+        </p>
+      ) : null}
+      {box?.reason ? <p className="note small">{box.reason}</p> : null}
+      {box && !box.enabled ? (
+        <p className="note small" role="note">
+          The assistant cannot use the box yet: enable it with <span className="mono">box.enabled</span> in the global
+          Stratum configuration.
+        </p>
+      ) : null}
+      {box?.outdated ? (
+        <p className="note small" role="note">
+          Its image or settings changed: starting it recreates it. Its home is kept.
+        </p>
+      ) : null}
+      {ordering ? (
+        <p className="pending small" role="status">
+          {busy === 'start'
+            ? 'Starting the box… The first start builds its image and can take a few minutes.'
+            : 'Stopping the box…'}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="note bad small" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="controls">
+        {box && box.state !== 'running' ? (
+          <button
+            type="button"
+            className="btn primary small"
+            disabled={!can || box.state === 'unavailable'}
+            onClick={() => void order('start')}
+          >
+            Start box
+          </button>
+        ) : null}
+        {box?.state === 'running' ? (
+          <>
+            <button type="button" className="btn small" disabled={!can} onClick={() => void order('stop')}>
+              Stop box
+            </button>
+            {box.outdated ? (
+              <button type="button" className="btn primary small" disabled={!can} onClick={() => void order('start')}>
+                Recreate box
+              </button>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+      {noVision && model ? (
+        <p className="note small" role="note" data-e2e="no-vision">
+          The assistant&apos;s model ({model.id}) is not declared with vision, so it cannot use the box screen. Declare
+          it in the global Stratum configuration (
+          <span className="mono">
+            providers.{model.provider}.models.{model.id}.vision
+          </span>
+          ).
+        </p>
+      ) : null}
+      {screen}
+    </aside>
+  );
+}

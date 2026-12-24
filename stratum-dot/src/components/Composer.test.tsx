@@ -67,6 +67,10 @@ describe('nota de voz en el campo', () => {
     // Mientras se escucha, se dice y el cronómetro es del campo, no del nativo.
     const listening = screen.getByRole('status');
     expect(listening.textContent).toBe('Listening… 0:00');
+    // La pantalla de escucha tapa la conversación, no el campo ni el micro que se está pulsando.
+    const stage = document.querySelector('.listening')!;
+    expect(stage.querySelector('.listening-time')!.textContent).toBe('0:00');
+    expect(stage.contains(document.querySelector('.btn.voice'))).toBe(false);
     expect(mic().getAttribute('data-state')).toBe('listening');
     expect(mic().getAttribute('aria-pressed')).toBe('true');
 

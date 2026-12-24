@@ -1,8 +1,9 @@
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ProtocolChatMessage, ProtocolSessionSnapshot } from '../protocol';
 import { STATUS_LABEL, activeRun, type Tone } from '../protocol/view';
+import { useApprover } from '../stores/approverStore';
 import { Markdown } from './Markdown';
-import { PendingSummary } from './PendingSummary';
+import { PendingCards } from './PendingCards';
 import { SharedImage } from './SharedImage';
 import { Dot } from './StatusBadge';
 
@@ -82,6 +83,47 @@ const Entry = memo(function Entry({
   }
 });
 
+/** Desde cuántas tools seguidas y bien acabadas se pliegan en una línea. */
+const FOLD_FROM = 3;
+
+/**
+ * Los pasos ya hechos, juntos. Solo se agrupan tools seguidas y **terminadas
+ * bien**: una que falla, se bloquea o sigue en marcha se ve siempre suelta.
+ */
+function grouped(messages: readonly ProtocolChatMessage[]): Array<ProtocolChatMessage | ProtocolChatMessage[]> {
+  const out: Array<ProtocolChatMessage | ProtocolChatMessage[]> = [];
+  let steps: ProtocolChatMessage[] = [];
+  const flush = () => {
+    if (steps.length >= FOLD_FROM) out.push(steps);
+    else out.push(...steps);
+    steps = [];
+  };
+  for (const message of messages) {
+    if (message.kind === 'tool' && message.state === 'completed') steps.push(message);
+    else {
+      flush();
+      out.push(message);
+    }
+  }
+  flush();
+  return out;
+}
+
+function Steps({ tools, activeRunId }: { tools: ProtocolChatMessage[]; activeRunId: string | null }) {
+  return (
+    <li className="msg steps" data-kind="steps">
+      <details>
+        <summary>{tools.length} steps done</summary>
+        <ol className="messages">
+          {tools.map((tool) => (
+            <Entry key={tool.id} message={tool} activeRunId={activeRunId} />
+          ))}
+        </ol>
+      </details>
+    </li>
+  );
+}
+
 /** El bloque que el asistente está escribiendo. Efímero: lo cierra un `message.completed`. */
 function Streaming({ text }: { text: string }) {
   // El texto llega por fragmentos: se pinta cuando la interfaz está libre.
@@ -99,6 +141,8 @@ interface Props {
   sending: boolean;
   /** Qué enseñar cuando aún no hay conversación. */
   empty: ReactNode;
+  now: number;
+  connected: boolean;
 }
 
 const NEAR_BOTTOM_PX = 48;
@@ -108,10 +152,13 @@ const NEAR_BOTTOM_PX = 48;
  * de todos sus runs) y `partial` (lo que se está escribiendo). Dot no guarda
  * otra copia ni la reconstruye con los fragmentos.
  */
-export function Transcript({ snapshot, sending, empty }: Props) {
+export function Transcript({ snapshot, sending, empty, now, connected }: Props) {
   const { messages, messagesTruncated, partial } = snapshot;
   const run = activeRun(snapshot);
-  const waiting = snapshot.approvals.length + snapshot.questions.length + snapshot.plans.length > 0;
+  const requests = [...snapshot.approvals, ...snapshot.questions, ...snapshot.plans].map((r) => r.id).join(' ');
+  const waiting = requests !== '';
+  // Bloquearse o desbloquearse pone o quita un aviso encima de las tarjetas.
+  const authority = useApprover((s) => s.status.kind);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [unseen, setUnseen] = useState(false);
@@ -131,7 +178,7 @@ export function Transcript({ snapshot, sending, empty }: Props) {
   };
 
   // Quien está abajo sigue el texto; quien ha subido a leer, no se le mueve.
-  const grown = `${messages.length}:${messages[messages.length - 1]?.id ?? ''}:${partial.text.length}:${sending}`;
+  const grown = `${messages.length}:${messages[messages.length - 1]?.id ?? ''}:${partial.text.length}:${sending}:${requests}:${waiting ? authority : ''}`;
   useLayoutEffect(() => {
     if (pinned.current) toBottom();
     else setUnseen(true);
@@ -148,9 +195,13 @@ export function Transcript({ snapshot, sending, empty }: Props) {
         ) : null}
         {nothing ? <div className="muted transcript-empty">{empty}</div> : null}
         <ol className="messages" aria-label="Conversation">
-          {messages.map((message) => (
-            <Entry key={message.id} message={message} activeRunId={run?.id ?? null} />
-          ))}
+          {grouped(messages).map((entry) =>
+            Array.isArray(entry) ? (
+              <Steps key={`steps:${entry[0]!.id}`} tools={entry} activeRunId={run?.id ?? null} />
+            ) : (
+              <Entry key={entry.id} message={entry} activeRunId={run?.id ?? null} />
+            ),
+          )}
           {partial.text && run ? <Streaming text={partial.text} /> : null}
         </ol>
         {sending ? (
@@ -162,7 +213,7 @@ export function Transcript({ snapshot, sending, empty }: Props) {
             {STATUS_LABEL[run.status]}…
           </p>
         ) : null}
-        <PendingSummary snapshot={snapshot} />
+        <PendingCards snapshot={snapshot} now={now} connected={connected} />
       </div>
       {unseen ? (
         <button type="button" className="btn small new-output" onClick={toBottom} aria-label="Jump to the latest output">

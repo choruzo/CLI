@@ -14,6 +14,7 @@ import { toCommandError } from '../bridge/native';
 import { parseVoiceTranscript } from '../protocol/results';
 import type { ComposerMode } from '../protocol/view';
 import { useUi } from '../stores/uiStore';
+import { Icon, Layers } from './icons';
 import { insertNote, mmss, withMarker, type VoiceNote } from './voiceNote';
 
 interface Props {
@@ -322,6 +323,18 @@ export const Composer = forwardRef<HTMLTextAreaElement, Props>(function Composer
         void submit();
       }}
     >
+      {voice === 'listening' ? (
+        // Tapa la conversación mientras se graba; el micro se queda encima, porque
+        // soltarlo es lo que termina la nota. El lector de pantalla ya lo tiene en
+        // la línea de estado de abajo.
+        <div className="listening" aria-hidden="true" data-e2e="listening">
+          <Layers width={168} open />
+          <p className="listening-time">{mmss(seconds)}</p>
+          <p className="muted">
+            Release to turn it into text. Slide off the microphone to discard it. The audio stays on this computer.
+          </p>
+        </div>
+      ) : null}
       {steering ? (
         <p className="composer-mode small" role="note">
           <strong>Steering the current run.</strong> This does not start a new message
@@ -334,7 +347,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, Props>(function Composer
       <div className="composer-row">
         <textarea
           ref={attach}
-          rows={2}
+          rows={1}
           value={text}
           disabled={fieldDisabled}
           title={off ? mode.reason : undefined}
@@ -381,15 +394,19 @@ export const Composer = forwardRef<HTMLTextAreaElement, Props>(function Composer
         </button>
         <button
           type="submit"
-          className={`btn${steering ? '' : ' primary'}`}
+          className={`btn send${steering ? '' : ' primary'}`}
           disabled={blocked || value === ''}
           aria-label={steering ? 'Send steering message' : 'Send message'}
         >
-          {steering ? 'Steer' : 'Send'}
+          <Icon name="send" size={18} />
         </button>
       </div>
       {voiceLine ? (
-        <p className={`composer-voice small${voiceError ? ' bad' : ''}`} role="status" aria-live="polite">
+        <p
+          className={`composer-voice small${voiceError ? ' bad' : voice === 'listening' ? ' sr-only' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
           {voiceLine}
         </p>
       ) : null}

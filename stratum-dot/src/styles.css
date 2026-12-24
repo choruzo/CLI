@@ -1,40 +1,59 @@
-/* Stratum Dot — estilos de M6–M8: claros y legibles, sin diseño final. */
+/*
+ * Stratum Dot. La identidad es la del icono: tres capas ámbar sobre negro. El
+ * ámbar se reserva para la marca, la acción principal y **lo que espera a la
+ * persona**; trabajar va en `--active`, que no se confunde con esperar.
+ */
+@import './fonts.css';
+
 :root {
   color-scheme: dark light;
   --bg: #0d0d0d;
-  --panel: #151515;
-  --line: #2a2a2a;
-  --text: #e8e6e3;
-  --muted: #9a958e;
-  --accent: #d9a05b;
+  --panel: #171614;
+  --up: #211f1c;
+  --line: #35312c;
+  --text: #ece9e4;
+  --muted: #a9a298;
+  /* Texto y líneas en ámbar; `--fill` y `--on-fill`, la acción principal. */
+  --accent: #fbbf24;
+  --fill: #f59e0b;
+  --on-fill: #1a1206;
   --ok: #7fbf7f;
-  --bad: #e07a6e;
-  --wait: #e0c36e;
+  --bad: #ec8478;
+  --wait: #fbbf24;
+  --active: #6fc3c0;
   --paused: #8fb4e0;
-  --focus: #f0c070;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 14px;
+  --recording: #d9534a;
+  --focus: #fbbf24;
+  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--sans);
+  font-size: 15px;
   line-height: 1.45;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #faf8f5;
-    --panel: #ffffff;
-    --line: #dedad3;
+    --bg: #ffffff;
+    --panel: #f4f2ee;
+    --up: #ebe7e0;
+    --line: #cfc8bd;
     --text: #1d1b19;
-    --muted: #6b665f;
-    --accent: #9a5f17;
+    --muted: #655f57;
+    --accent: #92400e;
     --ok: #2f7d32;
     --bad: #b3372a;
-    --wait: #8a6a00;
+    --wait: #92400e;
+    --active: #17696a;
     --paused: #2c5f9e;
-    --focus: #9a5f17;
+    --recording: #c5392f;
+    --focus: #92400e;
   }
 }
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 
 html,
@@ -66,8 +85,6 @@ h3 {
   font-size: 0.85rem;
   margin: 1rem 0 0.35rem;
   color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 p {
   margin: 0.4rem 0;
@@ -80,8 +97,18 @@ p {
   font-size: 0.85rem;
 }
 .mono {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--mono);
   font-size: 0.85rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 :focus-visible {
@@ -92,49 +119,144 @@ p {
 /* --- armazón ------------------------------------------------------------- */
 .shell {
   display: flex;
-  flex-direction: column;
   height: 100%;
 }
-
-.top,
-.bottom {
+.stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  flex-direction: column;
+}
+
+/* La navegación: un carril a la izquierda; en estrecho, una barra abajo. */
+.sections {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 84px;
+  padding: 0.75rem 6px;
   background: var(--panel);
+}
+.sections-mark {
+  display: grid;
+  place-items: center;
+  height: 56px;
+}
+.section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  height: 58px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.section:hover {
+  color: var(--text);
+}
+.section[aria-current='page'] {
+  color: var(--accent);
+  background: var(--up);
+  font-weight: 600;
+}
+.section-count {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 7px);
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--on-fill);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 17px;
+}
+.icon {
   flex: none;
 }
+
 .top {
-  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  height: 48px;
+  padding: 0 1rem;
+  flex: none;
 }
-.bottom {
-  border-top: 1px solid var(--line);
-  justify-content: space-between;
+.top-mark {
+  display: none;
+}
+.top h1 {
+  white-space: nowrap;
 }
 .top-status {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
+  color: var(--muted);
+  font-size: 0.93rem;
+  white-space: nowrap;
 }
 .top-count {
   margin-left: auto;
+  margin-right: 0.25rem;
   color: var(--muted);
   white-space: nowrap;
 }
-.top h1 {
-  white-space: nowrap;
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-top: auto;
+  padding: 1rem;
 }
-/* En estrecho no cabe todo: la versión del daemon ya está en el pie y las
-   sesiones, en *Sessions*. Los botones se quedan a la derecha. */
+.about-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
 @media (max-width: 719px) {
-  .top {
-    gap: 0.5rem;
+  .shell {
+    flex-direction: column-reverse;
+  }
+  .sections {
+    flex-direction: row;
+    gap: 0;
+    width: auto;
+    height: 58px;
+    padding: 4px 8px;
+  }
+  .sections-mark {
+    display: none;
+  }
+  .section {
+    flex: 1;
+    height: 50px;
+  }
+  .section[aria-current='page'] {
+    background: none;
+  }
+  .top-mark {
+    display: grid;
   }
   .top-status {
     margin-right: auto;
-    white-space: nowrap;
+    overflow: hidden;
   }
   .top-status .muted,
   .top-count {
@@ -176,8 +298,8 @@ p {
   .overview {
     border-right: 0;
   }
-  .shell[data-detail='open'] .overview,
-  .shell[data-detail='closed'] .detail {
+  .shell[data-detail='open'] .split > .overview,
+  .shell[data-detail='closed'] .split > .detail {
     display: none;
   }
   .detail .back {
@@ -186,11 +308,16 @@ p {
   }
 }
 
-/* M14/M16 — a la izquierda del asistente, su caja, sus rutinas y su memoria. */
-.body.split.assistant {
-  grid-template-columns: minmax(300px, 400px) 1fr;
+/* El asistente: su chat (con contexto al lado si cabe) o un panel a la vez. */
+.body.assistant {
+  display: flex;
+  overflow: hidden;
+}
+.body.assistant.panels {
+  flex-direction: column;
 }
 .assistant-chat {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -201,37 +328,27 @@ p {
   flex: 1;
   min-height: 0;
 }
-.new-conversation {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.4rem;
-  padding: 0.4rem 0.75rem 0;
-}
-.new-conversation .confirm-inline {
-  flex: 1 1 100%;
-}
-.new-conversation .note,
-.new-conversation .pending {
-  flex: 1 1 100%;
-  margin: 0;
-}
-
-/* Cierre de M14 — en estrecho, una pestaña a la vez: la conversación tiene la altura entera. */
-.body.assistant.narrow {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.assistant-tabs {
-  margin: 0;
-  padding: 0 0.5rem;
+.context {
   flex: none;
+  width: 320px;
+  overflow: auto;
+  padding: 1rem 1.25rem;
+  background: var(--panel);
 }
-.assistant-tabs .count {
-  color: var(--accent);
-  font-weight: 600;
+.context-block {
+  margin-top: 1.5rem;
+}
+.context-block .box-screen-panel h3 {
+  display: none;
+}
+.context h2 {
+  font-size: 0.93rem;
+  color: var(--muted);
+}
+.panel-tabs {
+  flex: none;
+  margin: 0;
+  padding: 0 0.65rem;
 }
 .assistant-pane {
   flex: 1;
@@ -240,36 +357,233 @@ p {
   display: flex;
   flex-direction: column;
 }
-.assistant-pane > .assistant-chat {
-  flex: 1;
+.assistant-pane > * {
+  flex: none;
+  width: 100%;
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
 }
-.assistant-pane > .overview,
-.assistant-pane > .memory-panel,
-.assistant-pane > .telegram-panel,
-.assistant-pane > .reminders-panel,
-.assistant-pane > .watches-panel,
-.assistant-pane > .connectors-panel,
-.assistant-pane > .health-panel {
-  border-right: 0;
-  border-top: 0;
-}
-.body.assistant.narrow .detail .back {
-  display: none;
-}
-.assistant-side {
-  overflow: auto;
-  min-width: 0;
-  border-right: 1px solid var(--line);
-}
-.assistant-side .overview {
+.assistant-pane > .overview {
   overflow: visible;
   border-right: 0;
 }
+
+/* La barra del chat del asistente: vistas, estado, run y conversación nueva. */
+.assistant-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-height: 38px;
+}
+.assistant-bar .tabs {
+  margin: 0 auto 0 0;
+  border: 0;
+}
+.assistant-bar .controls {
+  margin: 0;
+  gap: 0.25rem;
+}
+.assistant-bar .btn {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.87rem;
+}
+.assistant-bar .new-conversation,
+.new-conversation {
+  display: grid;
+  place-items: center;
+  align-self: flex-end;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+}
+.new-conversation-panel {
+  flex: none;
+  margin: 0.25rem 1rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 12px;
+  background: var(--up);
+}
+.new-conversation-panel p {
+  margin: 0;
+}
+.new-conversation-panel .note {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.new-conversation-panel .note.bad {
+  color: var(--bad);
+}
+
+/* La conversación no se estira con la ventana: la línea se lee. */
+.is-assistant .session-head,
+.is-assistant .transcript > *,
+.is-assistant .composer > :not(.listening) {
+  width: 100%;
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.is-assistant .session-head {
+  padding: 0 1rem;
+}
+
+/* En reposo: la marca, si algo espera, y lo siguiente. */
+.rest {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1.75rem;
+  text-align: center;
+}
+.rest::before,
+.rest::after {
+  content: '';
+  margin: auto;
+}
+.rest > * {
+  flex: none;
+  max-width: 26rem;
+}
+.rest-title {
+  margin: 0 0 0.4rem;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.rest p {
+  overflow-wrap: anywhere;
+}
+.rest-last {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.65rem 1rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.rest-last:hover {
+  background: var(--up);
+}
+.rest-said {
+  overflow-wrap: anywhere;
+}
+.rest-show {
+  color: var(--accent);
+}
+@media (max-height: 659px) {
+  .rest .layers {
+    width: 96px;
+    height: auto;
+  }
+}
+
+/* Escuchando: las capas se separan y tapan la conversación; el campo sigue debajo. */
+.listening {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1rem 1.75rem 5.5rem;
+  background: var(--bg);
+  text-align: center;
+}
+.listening p {
+  max-width: 24rem;
+  margin: 0;
+}
+.listening .layers {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.listening .listening-time {
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.composer-row {
+  position: relative;
+  z-index: 3;
+}
+
+/* Today: lo que viene, lo que se vigila y lo que ya pasó. */
+.agenda {
+  padding: 1rem;
+}
+.agenda.compact {
+  padding: 0;
+}
+.agenda-headline {
+  margin: 0 0 1.1rem;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.agenda-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.agenda-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.6rem 0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.agenda-row:hover {
+  background: var(--up);
+}
+.agenda-row .icon {
+  margin-top: 0.1rem;
+  color: var(--muted);
+}
+.agenda-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.agenda-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.agenda-when {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .memory-panel,
 .telegram-panel,
 .connectors-panel {
-  padding: 0.75rem;
-  border-top: 1px solid var(--line);
+  padding: 1rem;
 }
 /* M18 — el canal de Telegram. */
 .telegram-paired {
@@ -323,6 +637,15 @@ p {
   flex: 1;
   min-width: 0;
 }
+.memory-search input,
+.memory-move select {
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
 .memory-list {
   list-style: none;
   margin: 0.5rem 0 0;
@@ -347,8 +670,6 @@ p {
 .memory-section-title {
   margin: 0;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 .memory-title {
   text-align: left;
@@ -364,8 +685,7 @@ p {
   border-top: 1px solid var(--line);
 }
 .routines-panel {
-  padding: 0.75rem;
-  border-top: 1px solid var(--line);
+  padding: 1rem;
 }
 .routines {
   list-style: none;
@@ -402,8 +722,7 @@ p {
 .reminders-panel,
 .watches-panel,
 .health-panel {
-  padding: 0.75rem;
-  border-top: 1px solid var(--line);
+  padding: 1rem;
 }
 .reminders {
   list-style: none;
@@ -448,8 +767,6 @@ p {
   color: var(--muted);
   font-size: 0.85rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 .reminders-recent > summary:hover {
   color: var(--text);
@@ -553,7 +870,7 @@ p {
   white-space: nowrap;
 }
 .tone-active {
-  color: var(--accent);
+  color: var(--active);
 }
 .tone-waiting {
   color: var(--wait);
@@ -618,6 +935,7 @@ p {
   gap: 0.5rem;
 }
 .detail.session {
+  position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -674,7 +992,7 @@ p {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  padding: 0.6rem 0.75rem;
+  padding: 0.6rem 1rem;
 }
 .transcript-empty {
   padding: 1.5rem 0;
@@ -689,7 +1007,7 @@ p {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.85rem;
 }
 .msg {
   min-width: 0;
@@ -701,10 +1019,9 @@ p {
 }
 .msg.user .bubble {
   margin: 0;
-  padding: 0.4rem 0.65rem;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px 10px 2px 10px;
+  padding: 0.55rem 0.85rem;
+  background: var(--up);
+  border-radius: 14px 14px 4px 14px;
   white-space: pre-wrap;
 }
 .msg.tool {
@@ -713,8 +1030,27 @@ p {
   gap: 0.5rem;
   font-size: 0.85rem;
 }
+.msg.tool > :not(.mono):not(.tool-desc) {
+  flex: none;
+}
+.box-screen {
+  margin: 0;
+}
 .msg.tool .dot {
   align-self: center;
+}
+.steps summary {
+  width: max-content;
+  color: var(--muted);
+  font-size: 0.93rem;
+  cursor: pointer;
+}
+.steps summary:hover {
+  color: var(--text);
+}
+.steps .messages {
+  margin-top: 0.4rem;
+  gap: 0.3rem;
 }
 .shared-image {
   margin: 0;
@@ -737,7 +1073,7 @@ p {
   font-size: 0.85rem;
 }
 .msg.streaming {
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--active);
   padding-left: 0.6rem;
 }
 .new-output {
@@ -764,7 +1100,7 @@ p {
   white-space: pre-wrap;
 }
 .md code {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--mono);
   font-size: 0.85em;
   padding: 0.05rem 0.25rem;
   background: var(--panel);
@@ -829,9 +1165,7 @@ p {
 
 .composer {
   flex: none;
-  padding: 0.5rem 0.75rem 0.6rem;
-  border-top: 1px solid var(--line);
-  background: var(--panel);
+  padding: 0.4rem 0.75rem 0.65rem;
 }
 .composer-mode {
   margin: 0 0 0.35rem;
@@ -842,9 +1176,19 @@ p {
 .composer-row {
   display: flex;
   align-items: flex-end;
-  gap: 0.5rem;
+  gap: 0.35rem;
+  min-height: 52px;
+  padding: 7px 8px 7px 16px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--panel);
 }
-.composer textarea,
+.composer-row:focus-within {
+  border-color: var(--muted);
+}
+.composer[data-mode='steer'] .composer-row {
+  border-color: var(--paused);
+}
 .newchat-form textarea,
 .newchat-form input,
 .newchat-form select {
@@ -859,11 +1203,22 @@ p {
 }
 .composer textarea {
   flex: 1;
-  resize: none;
+  align-self: center;
+  min-width: 0;
   max-height: 9rem;
+  padding: 0.3rem 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  /* Crece con lo que se escribe donde el webview sabe; si no, se desplaza. */
+  field-sizing: content;
 }
-.composer[data-mode='steer'] textarea {
-  border-color: var(--paused);
+.composer textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 .composer textarea:disabled,
 .newchat-form :disabled {
@@ -882,11 +1237,12 @@ p {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /* Cuadrado y redondo, del alto que sale un `.btn` con su relleno y su línea. */
-  width: 2.1rem;
-  height: 2.1rem;
+  width: 36px;
+  height: 36px;
   padding: 0;
+  border: 0;
   border-radius: 50%;
+  background: none;
   color: var(--muted);
   /* El gesto es mantener, no arrastrar la página. */
   touch-action: none;
@@ -895,15 +1251,23 @@ p {
 }
 .btn.voice .voice-icon {
   display: block;
-  width: 1rem;
-  height: 1rem;
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.btn.send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
 }
 .btn.voice:hover:not(:disabled) {
   color: var(--text);
 }
 .btn.voice[data-state='listening'] {
-  background: #e0685c;
-  border-color: #e0685c;
+  background: var(--recording);
   color: #fff;
   animation: voice-halo 1.4s ease-out infinite;
 }
@@ -958,24 +1322,30 @@ p {
 }
 
 .btn {
-  padding: 0.35rem 0.75rem;
-  background: var(--panel);
+  padding: 0.4rem 0.85rem;
+  background: transparent;
   color: inherit;
   font: inherit;
-  border: 1px solid var(--muted);
-  border-radius: 6px;
+  font-weight: 500;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   cursor: pointer;
 }
 .btn:hover:not(:disabled) {
-  border-color: var(--text);
+  border-color: var(--muted);
 }
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 .btn.primary {
-  border-color: var(--accent);
-  color: var(--accent);
+  background: var(--fill);
+  border-color: var(--fill);
+  color: var(--on-fill);
+}
+.btn.primary:hover:not(:disabled) {
+  background: #fbbf24;
+  border-color: #fbbf24;
 }
 .btn.danger {
   border-color: var(--bad);
@@ -986,8 +1356,13 @@ p {
   color: var(--muted);
 }
 .btn.small {
-  padding: 0.15rem 0.5rem;
-  font-size: 0.85rem;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.87rem;
+}
+/* Pequeños se repiten por fila: solo el contorno, para que no compitan entre sí. */
+.btn.primary.small {
+  background: transparent;
+  color: var(--accent);
 }
 
 .note,
@@ -1096,6 +1471,7 @@ p {
 
 /* --- centro de aprobaciones (M8) ----------------------------------------- */
 .waiting-badge {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -1110,6 +1486,9 @@ p {
   border: 1px solid var(--line);
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+.top-count + .waiting-badge {
+  margin-left: 0;
 }
 .waiting-badge.has {
   border-color: var(--wait);
@@ -1230,7 +1609,7 @@ pre.action {
   padding: 0.3rem 0.45rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--mono);
   font-size: 0.85rem;
   background: var(--bg);
   border-radius: 4px;
@@ -1266,6 +1645,7 @@ pre.action {
 }
 .decision {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.6rem;
@@ -1377,4 +1757,26 @@ pre.action {
   white-space: pre-wrap;
   margin: 0.3rem 0 0;
   font-size: 0.85rem;
+}
+
+/* Aprobar dentro del chat: la misma tarjeta del centro, con lo secundario plegado. */
+.pending-cards {
+  margin-top: 1rem;
+}
+.pending-cards h3 {
+  margin: 0;
+}
+.pending-cards .card.interaction {
+  border: 1px solid var(--wait);
+  border-radius: 12px;
+  background: var(--up);
+}
+.pending-cards .card.interaction.danger {
+  border-color: var(--bad);
+}
+.card-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
 }

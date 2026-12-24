@@ -17,6 +17,7 @@ import {
   snapshotOf,
   type FakeNative,
 } from '../testing/fixtures';
+import { goTo, showConversation } from '../testing/navigate';
 
 /**
  * M14 — la vista *Asistente* (PRD de Dot §23.8): la conversación con el
@@ -43,7 +44,8 @@ function connected(native = fakeNative()): FakeNative {
   return native;
 }
 
-const openAssistant = () => fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+const openAssistant = () => goTo('Chat');
+const openBox = () => goTo('System');
 const boxPanel = () => screen.getByRole('complementary', { name: "Assistant's box" });
 
 describe('vista Asistente', () => {
@@ -67,7 +69,7 @@ describe('vista Asistente', () => {
     });
     expect(screen.getByRole('textbox', { name: 'Ask Stratum' })).toBeTruthy();
     // Volver a la vista no abre otra: la sesión ya es esta.
-    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+    goTo('Sessions');
     openAssistant();
     expect(native.calls.openSession).toHaveBeenCalledTimes(1);
   });
@@ -85,7 +87,7 @@ describe('vista Asistente', () => {
 
   it('la caja: enseña lo que contesta el daemon, y arrancar o parar es una orden', async () => {
     const native = connected();
-    openAssistant();
+    openBox();
     await waitFor(() => expect(boxPanel().getAttribute('data-box-state')).toBe('stopped'));
     expect(native.calls.boxStatus).toHaveBeenCalled();
     expect(boxPanel().textContent).toContain('/home/ana/.stratum/companion/exchange');
@@ -105,7 +107,7 @@ describe('vista Asistente', () => {
     const native = fakeNative();
     native.calls.boxStart.mockRejectedValueOnce({ kind: 'unknown', code: null, reason: null, message: 'no answer' });
     connected(native);
-    openAssistant();
+    openBox();
     await waitFor(() => expect(boxPanel().getAttribute('data-box-state')).toBe('stopped'));
     fireEvent.click(screen.getByRole('button', { name: 'Start box' }));
     await waitFor(() => expect(boxPanel().textContent).toContain('Result unknown'));
@@ -117,7 +119,7 @@ describe('vista Asistente', () => {
     const native = fakeNative();
     native.calls.boxStatus.mockResolvedValue({ box: sampleBox({ enabled: false }) });
     connected(native);
-    openAssistant();
+    openBox();
     await waitFor(() => expect(boxPanel().textContent).toContain('box.enabled'));
   });
 
@@ -127,7 +129,7 @@ describe('vista Asistente', () => {
       box: sampleBox({ state: 'unavailable', runtime: null, reason: 'Neither Podman nor Docker is available.' }),
     });
     connected(native);
-    openAssistant();
+    openBox();
     await waitFor(() => expect(boxPanel().textContent).toContain('Neither Podman nor Docker'));
     expect((screen.getByRole('button', { name: 'Start box' }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -138,7 +140,7 @@ describe('vista Asistente — la pantalla de la caja (M15)', () => {
   async function withRunningBox(native = fakeNative()): Promise<FakeNative> {
     native.calls.boxStatus.mockResolvedValue({ box: sampleBox({ state: 'running' }) });
     connected(native);
-    openAssistant();
+    openBox();
     await waitFor(() => expect(useUi.getState().companionId).toBe(NEW_SID));
     return native;
   }
@@ -177,7 +179,7 @@ describe('vista Asistente — la pantalla de la caja (M15)', () => {
     const native = fakeNative();
     native.calls.boxStatus.mockResolvedValue({ box: sampleBox({ state: 'running', desktop: false }) });
     connected(native);
-    openAssistant();
+    openBox();
     await waitFor(() => expect(boxPanel().getAttribute('data-box-state')).toBe('running'));
     expect(native.calls.boxScreen).not.toHaveBeenCalled();
     expect(screen.queryByRole('img')).toBeNull();
@@ -265,6 +267,7 @@ describe('vista Asistente — imágenes que envía el asistente', () => {
         snapshot: hostedIdle({ messages: [entry(img)] }, { agent: 'companion' }),
       });
     });
+    showConversation();
   }
 
   it('pide la imagen por trozos, la junta y la enseña, con el pie como texto', async () => {
@@ -304,8 +307,9 @@ describe('vista Asistente — imágenes que envía el asistente', () => {
     const native = fakeNative();
     await withImage(native);
     await screen.findByRole('img');
-    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+    goTo('Sessions');
     openAssistant();
+    showConversation();
     await screen.findByRole('img');
     expect(native.calls.imagesGet).toHaveBeenCalledTimes(1);
   });

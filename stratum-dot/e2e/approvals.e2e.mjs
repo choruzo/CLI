@@ -198,6 +198,12 @@ async function openDot() {
   await until('conectado', async () => (await session.execute(`return document.querySelector('[data-connection]')?.getAttribute('data-connection')`)) === 'connected', 40_000);
 }
 
+/** Entra en una sección de la navegación (y en su pestaña, si se pide). */
+async function goTo(section, tab) {
+  await session.click(await session.find(`.section[data-section="${section}"]`));
+  if (tab) await session.clickButton(tab);
+}
+
 const approverState = () => session.execute(`return document.querySelector('.authority')?.getAttribute('data-approver') ?? null`);
 const waiting = () => session.execute(`return Number(document.querySelector('.waiting-badge')?.getAttribute('data-waiting') ?? -1)`);
 const cards = (kind) => session.execute(`return [...document.querySelectorAll('[data-item]${kind ? `[data-kind="${kind}"]` : ''}')].map((c) => c.getAttribute('data-item'))`);
@@ -451,6 +457,27 @@ try {
     await until('responde', async () => (await transcript()).at(-1)?.[1] === 'Borrado: ya no está.', 30_000);
   });
 
+  await check('desde el chat: la tarjeta sale en la conversación, sin robar el foco, y Approve pasa por la confirmación nativa', async () => {
+    writeFileSync(victim, 'desde el chat\n');
+    await say('borra el fichero desde el chat');
+    const id = await until('la tarjeta, en el chat', async () => (await cards('approval'))[0] ?? null, 30_000);
+    assert.equal(await session.execute(`return !!document.querySelector('section[aria-label="Approval Center"]')`), false);
+    assert.equal(await session.execute(`return !!document.activeElement?.closest('[data-item]')`), false, 'el foco no va a la tarjeta');
+    const card = await session.execute(`return document.querySelector('[data-item="' + arguments[0] + '"]').innerText`, id);
+    assert.match(card, /exec/);
+    assert.match(card, /rm victim\.txt/);
+    await shot('tarjeta-en-el-chat');
+    // Cancelar en la ventana nativa no aprueba.
+    await confirmNative(() => clickInCard(id, 'Approve'), { expect: [/rm victim\.txt/], cancel: true });
+    await sleep(1_200); // tras cancelar, un momento antes de otra confirmación
+    assert.equal(existsSync(victim), true);
+    await confirmNative(() => clickInCard(id, 'Approve'), { expect: [/rm victim\.txt/] });
+    await until('se ejecuta', async () => !existsSync(victim), 30_000);
+    await until('responde', async () => (await transcript()).at(-1)?.[1] === 'Borrado: ya no está.', 30_000);
+    assert.deepEqual(await cards('approval'), []);
+    assert.equal(await session.execute(`return !!document.querySelector('section[aria-label="Approval Center"]')`), false, 'no se ha salido del chat');
+  });
+
   await check('pregunta: se contesta en su tarjeta y el run sigue', async () => {
     await say('pregunta algo');
     await until('pendiente', async () => (await waiting()) === 1, 30_000);
@@ -510,6 +537,7 @@ try {
     await say('borra el fichero de nuevo');
     await until('pendiente', async () => (await waiting()) === 1, 30_000);
     const pid = endpoint().pid;
+    await goTo('system').catch(() => undefined);
     await session.clickButton('Quit Dot', { contains: true }).catch(() => undefined);
     await sleep(1500);
     await session.close().catch(() => undefined);
@@ -537,8 +565,17 @@ try {
     const dom = await session.execute(`return document.documentElement.outerHTML + JSON.stringify({ ...localStorage })`);
     for (const secret of [KEY, WRONG, endpoint().token]) assert.ok(!dom.includes(secret), 'la ventana la contiene');
     const files = [];
+    const list = (dir) => {
+      try {
+        return readdirSync(dir);
+      } catch (err) {
+        // Un enlace de compatibilidad que Windows crea y no deja listar a nadie.
+        if (WINDOWS && err.code === 'EPERM' && dir.endsWith(join('INetCache', 'Content.IE5'))) return [];
+        throw err;
+      }
+    };
     const walk = (dir) => {
-      for (const name of readdirSync(dir)) {
+      for (const name of list(dir)) {
         const full = join(dir, name);
         const st = statSync(full);
         if (st.isDirectory()) walk(full);
