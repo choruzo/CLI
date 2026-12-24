@@ -642,7 +642,7 @@ Comando de sesión que abre el mismo wizard de `stratum provider add` pero pre-r
 #### Items
 
 - [x] `src/cli/commands/provider.tsx` — subcomandos `add`, `list`, `use`, `remove` (`.tsx` porque `add` monta el wizard Ink)
-- [x] `ProviderWizard` — componente Ink con flujo de pasos; selección por teclado con `SelectList` propio (`src/cli/ui/components/SelectList.tsx`, sin dependencia ink-select-input), `TextInput` para URL/alias, `MaskedInput` propio (`mask="*"` sobre ink-text-input) para API key. Lógica pura testeable en `src/cli/ui/wizard-logic.ts` (presets de tipos, validaciones, `discoverModels` con fallback)
+- [x] `ProviderWizard` — componente Ink con flujo de pasos; selección por teclado con `SelectList` propio (`src/cli/ui/components/SelectList.tsx`, sin dependencia ink-select-input), `TextInput` para URL/alias, `MaskedInput` propio (`mask="*"` sobre `TextInput` propio) para API key. Lógica pura testeable en `src/cli/ui/wizard-logic.ts` (presets de tipos, validaciones, `discoverModels` con fallback)
 - [x] `fetchModels(baseUrl, apiKey)` en `src/providers/utils.ts` — GET `{baseUrl}/models`, timeout 5s, `fetchFn` inyectable para tests; el fallback graceful a entrada manual vive en `discoverModels()`
 - [x] Backup automático `.stratumrc.json` → `.stratumrc.json.bak` antes de cualquier escritura — `src/config/writer.ts` (`upsertProvider`/`removeProvider`/`setDefaultProvider`), que opera sobre el JSON **crudo** para preservar placeholders `${VAR}` sin expandir en disco. Si no existe ningún `.stratumrc.json`, el wizard crea el global `~/.stratum/.stratumrc.json`
 - [x] Comando de sesión `/model` — overlay con `SelectList`, modelo actual marcado `(actual)`, cambio en caliente solo-sesión vía `agent.switchModel()` → `ProviderRouter.switchModel()`

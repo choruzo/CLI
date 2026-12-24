@@ -10,7 +10,7 @@ import React, {
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { Box, Text, useApp, useInput, useStdout } from 'ink';
-import TextInput from 'ink-text-input';
+import TextInput from './components/TextInput.js';
 import type { StratumAgent } from '../../agent/core.js';
 import type {
   AgentEvent,
@@ -1960,7 +1960,7 @@ export function App({
 
     // ----- Edición de línea (§10) -----
     // Se evalúan tras la paleta: con el desplegable abierto, ↑↓ le pertenecen.
-    // `ink-text-input` no conoce estos atajos y escribe su letra en el input.
+    // `TextInput` no conoce estos atajos y escribe su letra en el input.
     // Cuál de los dos manejadores corre antes depende de cuándo se montó el
     // input, así que el valor que debe quedar se fija en el tick siguiente,
     // cuando la letra ya está (o no) escrita.

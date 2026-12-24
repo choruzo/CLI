@@ -172,11 +172,8 @@ async function cancelAndExit() {
         const huge = `Cambia el plan. ${'detalle '.repeat(1300)}${tail}`;
         await t.submit('responde despacio');
         await t.waitFor(/dos tres/);
-        // Por trozos: un pegado grande de golpe pierde caracteres en el pty.
-        for (let i = 0; i < huge.length; i += 200) {
-          t.paste(huge.slice(i, i + 200));
-          await sleep(40);
-        }
+        // De golpe, como un pegado real: llega en varias lecturas y no puede faltar nada.
+        t.paste(huge);
         await t.waitFor(/NO TOQUES OAUTH/);
         await t.key('enter');
         await t.waitFor(
@@ -202,7 +199,7 @@ async function cancelAndExit() {
           .messages.filter((m) => m.role === 'user')
           .at(-1).content;
         assert.ok(
-          sent.length > 8000 && sent.endsWith(tail) && !sent.includes('runtime_updates'),
+          sent.startsWith(huge) && !sent.includes('runtime_updates'),
           `turno normal: ${mock.requests.length - before} llamadas, ${sent.length} chars, …${sent.slice(-40)}`,
         );
         await t.waitFor(/Escribe un mensaje o \/ para comandos/, 20000);

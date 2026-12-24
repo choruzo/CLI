@@ -124,7 +124,8 @@ export function launch({
     const to = all ? buf.length : buf.viewportY + term.rows;
     const out = [];
     for (let y = from; y < to; y++) out.push(buf.getLine(y)?.translateToString(true) ?? '');
-    while (out.length && out[out.length - 1] === '') out.pop();
+    // Al encoger la región viva quedan filas vacías debajo, y ConPTY las rellena con espacios.
+    while (out.length && out[out.length - 1].trim() === '') out.pop();
     return out;
   };
 

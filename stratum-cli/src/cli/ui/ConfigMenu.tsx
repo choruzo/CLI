@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
-import TextInput from 'ink-text-input';
+import TextInput from './components/TextInput.js';
 import { theme } from './theme.js';
 import { SelectList, type SelectItem } from './components/SelectList.js';
 import { ProviderWizard } from './ProviderWizard.js';

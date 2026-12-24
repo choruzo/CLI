@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Box, Text, useInput } from 'ink';
-import TextInput from 'ink-text-input';
+import TextInput from './components/TextInput.js';
 import { theme } from './theme.js';
 
 interface Props {

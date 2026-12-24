@@ -6,6 +6,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 > Las versiones anteriores a la 0.2.1-beta.0 solo existen como tags de git: la primera publicación en npm fue la 0.2.1-beta.0.
 
+## [Sin publicar]
+
+### Corregido
+- **Pegar un texto largo en el chat ya no pierde trozos.** Si el terminal lo entregaba en varias lecturas seguidas, algunas se pisaban y el mensaje salía incompleto.
+- Al completar un comando o recuperar un mensaje del historial, el cursor queda al final del texto.
+
 ## [0.17.0] — 2026-11-28
 
 Es la versión de la CLI que necesita **Stratum Dot 0.4.1** (revisión 3 del protocolo). Stratum Desktop 0.11.0 sigue funcionando con ella (avisa de que el daemon es más nuevo). Con Stratum Dot 0.4.0 todo funciona menos el panel *Health*, que no entiende el área `voice` del diagnóstico: Dot se actualiza solo a la 0.4.1.

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Box, Static, Text, useInput, useStdout } from 'ink';
-import TextInput from 'ink-text-input';
+import TextInput from './components/TextInput.js';
 import { theme } from './theme.js';
 import { getAsciiArt } from './ascii-art.js';
 import { resolveLayout } from './layout.js';

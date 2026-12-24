@@ -1,5 +1,5 @@
 import React from 'react';
-import TextInput from 'ink-text-input';
+import TextInput from './TextInput.js';
 
 interface Props {
   value: string;
@@ -10,7 +10,7 @@ interface Props {
 
 /**
  * Input enmascarado para API keys (wizard de providers, Hito 3.5).
- * Envoltorio fino sobre ink-text-input con `mask="*"`.
+ * Envoltorio fino sobre `TextInput` con `mask="*"`.
  */
 export function MaskedInput({ value, onChange, onSubmit, placeholder }: Props) {
   return (
