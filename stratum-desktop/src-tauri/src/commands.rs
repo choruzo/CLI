@@ -803,6 +803,62 @@ pub async fn desktop_settings_add_provider<R: Runtime>(
     .map_err(|_| settings_task_failed())?
 }
 
+/// Quita una clave del fichero para volver a su valor por defecto, con el nivel de cambiarla.
+#[tauri::command]
+pub async fn desktop_settings_reset<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    path: String,
+) -> Result<ChangeOutcome, CommandError> {
+    main_window(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<DesktopState>();
+        let _busy = settings_guard(&state)?;
+        let presenter =
+            crate::confirm::TauriPresenter::new(app.clone(), state.confirm_windows.clone());
+        let confirmer = WindowConfirmer {
+            gate: &state.settings_gate,
+            presenter: &presenter,
+        };
+        settings::apply_reset(
+            &InstalledCli::from_env(),
+            &confirmer,
+            std::path::Path::new(&state.prefs.config_path),
+            &path,
+        )
+    })
+    .await
+    .map_err(|_| settings_task_failed())?
+}
+
+/// Quita un provider con todo lo suyo (siempre con confirmación nativa: se pierde su clave).
+#[tauri::command]
+pub async fn desktop_settings_remove_provider<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    alias: String,
+) -> Result<ChangeOutcome, CommandError> {
+    main_window(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<DesktopState>();
+        let _busy = settings_guard(&state)?;
+        let presenter =
+            crate::confirm::TauriPresenter::new(app.clone(), state.confirm_windows.clone());
+        let confirmer = WindowConfirmer {
+            gate: &state.settings_gate,
+            presenter: &presenter,
+        };
+        settings::apply_remove_provider(
+            &InstalledCli::from_env(),
+            &confirmer,
+            std::path::Path::new(&state.prefs.config_path),
+            &alias,
+        )
+    })
+    .await
+    .map_err(|_| settings_task_failed())?
+}
+
 fn main_window<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), CommandError> {
     if window.label() == "main" {
         Ok(())

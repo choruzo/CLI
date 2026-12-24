@@ -290,6 +290,12 @@ mod tests {
             .contains("REAL-SECRETA"));
         let text = std::fs::read_to_string(&config).unwrap();
         assert!(text.contains("sk-REAL-SECRETA") && text.contains("\"debug\""));
+        // Volver al default y quitar el (único) provider, con el `config unset` de verdad.
+        let out = crate::settings::apply_reset(&cli, &Yes, &config, "logging.level").unwrap();
+        assert!(out.changed);
+        assert!(!std::fs::read_to_string(&config).unwrap().contains("debug"));
+        let out = crate::settings::apply_remove_provider(&cli, &Yes, &config, "nube").unwrap();
+        assert!(out.view.providers.is_empty() && out.view.state == "ready");
         // Un valor que Rust acepta pero el esquema de la CLI no (el tope por conversación
         // no puede ser menor que el de un fichero): se enseña su error y el fichero no cambia.
         let before = std::fs::read_to_string(&config).unwrap();

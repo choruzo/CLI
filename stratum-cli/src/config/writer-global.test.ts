@@ -10,7 +10,11 @@ import {
 } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { readGlobalConfigSnapshot, setGlobalConfigValue } from './writer.js';
+import {
+  readGlobalConfigSnapshot,
+  setGlobalConfigValue,
+  unsetGlobalConfigValue,
+} from './writer.js';
 
 /**
  * `config set|list --global` (Stratum Desktop): siempre el fichero global que
@@ -31,6 +35,47 @@ afterEach(() => {
 function readJson(path = globalPath): Record<string, unknown> {
   return JSON.parse(readFileSync(path, 'utf-8')) as Record<string, unknown>;
 }
+
+describe('unsetGlobalConfigValue', () => {
+  const provider = (over = {}) => ({
+    default: 'a',
+    providers: {
+      a: { type: 'openai-compatible', baseUrl: 'http://a.local/v1', contextWindow: 8 },
+      b: { type: 'openai-compatible', baseUrl: 'http://b.local/v1' },
+    },
+    ...over,
+  });
+  const write = (value: unknown) =>
+    setGlobalConfigValue('provider', JSON.stringify(value), { json: true }, globalPath);
+
+  it('quita la clave y los bloques que quedan vacíos', () => {
+    setGlobalConfigValue('desktop.notifications.minSeconds', '30', {}, globalPath);
+    setGlobalConfigValue('logging.level', 'debug', {}, globalPath);
+    expect(unsetGlobalConfigValue('desktop.notifications.minSeconds', globalPath)).toBe(true);
+    expect(readJson()).toEqual({ logging: { level: 'debug' } });
+  });
+
+  it('una clave que no estaba no escribe nada, ni crea el fichero', () => {
+    expect(unsetGlobalConfigValue('logging.level', globalPath)).toBe(false);
+    expect(existsSync(globalPath)).toBe(false);
+  });
+
+  it('quita un provider entero y deja backup', () => {
+    write(provider());
+    expect(unsetGlobalConfigValue('provider.providers.b', globalPath)).toBe(true);
+    const { providers } = readJson()['provider'] as { providers: object };
+    expect(Object.keys(providers)).toEqual(['a']);
+    expect(existsSync(`${globalPath}.bak`)).toBe(true);
+  });
+
+  it('si lo que queda no valida, el fichero no se toca', () => {
+    write(provider());
+    const before = readFileSync(globalPath, 'utf-8');
+    expect(() => unsetGlobalConfigValue('provider.default', globalPath)).toThrow();
+    expect(() => unsetGlobalConfigValue('provider.providers.a.baseUrl', globalPath)).toThrow();
+    expect(readFileSync(globalPath, 'utf-8')).toBe(before);
+  });
+});
 
 describe('setGlobalConfigValue', () => {
   it('crea el global si no existe y coerciona el texto como `set`', () => {

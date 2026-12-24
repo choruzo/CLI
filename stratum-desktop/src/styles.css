@@ -4463,6 +4463,15 @@ kbd {
   margin-top: 2px;
   line-height: 1.45;
 }
+.settings .settings-reset {
+  justify-self: start;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.settings-card__actions {
+  display: flex;
+  gap: 8px;
+}
 .settings .settings-input {
   max-width: none;
   border-color: var(--glass-border);

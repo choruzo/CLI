@@ -106,6 +106,12 @@ function rig() {
     settingsAddProvider: vi.fn(async () => {
       throw new Error('sin ajustes en el test');
     }),
+    settingsReset: vi.fn(async () => {
+      throw new Error('sin ajustes en el test');
+    }),
+    settingsRemoveProvider: vi.fn(async () => {
+      throw new Error('sin ajustes en el test');
+    }),
     approverStatus: vi.fn(async (): Promise<ApproverStatus> => ({ kind: 'locked', reason: 'initial' })),
     unlockApprovals: vi.fn(async () => undefined),
     lockApprovals: vi.fn(async () => undefined),

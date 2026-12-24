@@ -230,11 +230,13 @@ function FieldRow({
   readOnly,
   aliases,
   onSave,
+  onReset,
 }: {
   field: SettingsField;
   readOnly: boolean;
   aliases: string[];
   onSave: (path: string, value: SettingsValue) => Promise<SettingsChange>;
+  onReset: (path: string) => Promise<SettingsChange>;
 }) {
   const masked = typeof field.value === 'string' && field.value.includes(MASKED);
   const lockedReason =
@@ -246,11 +248,21 @@ function FieldRow({
   // El valor que enseña el lado nativo manda: lo que se escribe sin guardar se pierde al releer.
   useEffect(() => setDraft(draftOf(field.value)), [field.value]);
   const parsedRef = useRef<SettingsValue>(null);
-  const save = useCallback(() => onSave(field.path, parsedRef.current), [onSave, field.path]);
+  const resetting = useRef(false);
+  const save = useCallback(
+    () => (resetting.current ? onReset(field.path) : onSave(field.path, parsedRef.current)),
+    [onSave, onReset, field.path],
+  );
   const { status, run } = useSave(field.level, save);
 
   const commit = (value: SettingsValue) => {
     parsedRef.current = value;
+    resetting.current = false;
+    setProblem(null);
+    void run();
+  };
+  const reset = () => {
+    resetting.current = true;
     setProblem(null);
     void run();
   };
@@ -351,9 +363,21 @@ function FieldRow({
       {!field.isDefault && field.kind !== 'secret' && field.default !== null && (
         <p className="settings-field__hint">Por defecto: {show(field.default)}</p>
       )}
+      {field.resettable && !disabled && (
+        <button
+          type="button"
+          className="link-button settings-reset"
+          disabled={busy}
+          onClick={reset}
+          aria-label={`${field.default === null ? 'Quitar' : 'Restablecer'} ${field.label}`}
+        >
+          {field.default === null ? 'Quitar' : 'Restablecer'}
+        </button>
+      )}
       {lockedReason && <p className="settings-field__hint">{lockedReason}</p>}
       {problem && <p className="settings-status" data-tone="bad">{problem}</p>}
-      {field.kind !== 'secret' && <StatusLine status={status} />}
+      {/* El de una clave lo lleva su control; aquí, solo el de quitarla. */}
+      {(field.kind !== 'secret' || status.kind !== 'idle') && <StatusLine status={status} />}
     </div>
   );
 }
@@ -364,12 +388,16 @@ function ProviderCard({
   readOnly,
   aliases,
   onSave,
+  onReset,
+  onRemove,
 }: {
   provider: SettingsProvider;
   fields: ProviderFieldMeta[];
   readOnly: boolean;
   aliases: string[];
   onSave: (path: string, value: SettingsValue) => Promise<SettingsChange>;
+  onReset: (path: string) => Promise<SettingsChange>;
+  onRemove: (alias: string) => Promise<SettingsChange>;
 }) {
   const asField = (meta: ProviderFieldMeta): SettingsField => {
     const base = {
@@ -386,16 +414,22 @@ function ProviderCard({
       restart: 'session' as const,
       locked: null,
     };
-    if (meta.name === 'apiKey') return { ...base, value: null, secret: provider.apiKey };
+    if (meta.name === 'apiKey') {
+      return { ...base, value: null, secret: provider.apiKey, resettable: meta.resettable && provider.apiKey.set };
+    }
     const value =
       meta.name === 'baseUrl'
         ? provider.baseUrl
         : meta.name === 'model'
           ? provider.model
           : provider.contextWindow;
-    return { ...base, value, secret: null };
+    return { ...base, value, secret: null, resettable: meta.resettable && value !== null && value !== '' };
   };
   const make = useSave('A', () => onSave('provider.default', provider.alias));
+  const remove = useSave('B', () => onRemove(provider.alias));
+  const removing = remove.status.kind === 'confirming';
+  // Con otros disponibles, quién hereda el puesto lo elige la persona.
+  const keep = provider.isDefault && aliases.length > 1;
   return (
     <section className="settings-card" aria-label={`Provider ${provider.alias}`}>
       <header className="settings-card__header">
@@ -403,20 +437,44 @@ function ProviderCard({
           {provider.alias}
           {provider.isDefault && <span className="settings-tag">por defecto</span>}
         </h4>
-        {!provider.isDefault && (
+        <div className="settings-card__actions">
+          {!provider.isDefault && (
+            <button
+              type="button"
+              className="button button--small"
+              disabled={readOnly || removing || make.status.kind === 'saving'}
+              onClick={() => void make.run()}
+            >
+              Usar por defecto
+            </button>
+          )}
           <button
             type="button"
-            className="button button--small"
-            disabled={readOnly || make.status.kind === 'saving'}
-            onClick={() => void make.run()}
+            className="button button--small button--danger"
+            aria-label={`Quitar el provider ${provider.alias}`}
+            title={
+              keep
+                ? 'Es el provider por defecto: elige antes otro por defecto'
+                : 'Pide confirmar en una ventana aparte, fuera de esta'
+            }
+            disabled={readOnly || removing || keep}
+            onClick={() => void remove.run()}
           >
-            Usar por defecto
+            Quitar
           </button>
-        )}
+        </div>
       </header>
       {make.status.kind === 'error' && <StatusLine status={make.status} />}
+      {remove.status.kind !== 'idle' && <StatusLine status={remove.status} />}
       {fields.map((meta) => (
-        <FieldRow key={meta.name} field={asField(meta)} readOnly={readOnly} aliases={aliases} onSave={onSave} />
+        <FieldRow
+          key={meta.name}
+          field={asField(meta)}
+          readOnly={readOnly}
+          aliases={aliases}
+          onSave={onSave}
+          onReset={onReset}
+        />
       ))}
     </section>
   );
@@ -578,6 +636,23 @@ export function SettingsEditor({
     [native, apply],
   );
 
+  const reset = useCallback(
+    async (path: string): Promise<SettingsChange> => {
+      const change = await native.settingsReset(path);
+      apply(change);
+      return change;
+    },
+    [native, apply],
+  );
+  const removeProvider = useCallback(
+    async (alias: string): Promise<SettingsChange> => {
+      const change = await native.settingsRemoveProvider(alias);
+      apply(change);
+      return change;
+    },
+    [native, apply],
+  );
+
   // El índice solo depende de qué secciones hay, no de sus valores.
   const sectionKey = view ? JSON.stringify(view.sections.map((s) => [s.id, s.title])) : null;
   useEffect(() => {
@@ -643,6 +718,8 @@ export function SettingsEditor({
             readOnly={readOnly}
             aliases={aliases}
             onSave={save}
+            onReset={reset}
+            onRemove={removeProvider}
           />
         ))}
         <AddProvider native={native} readOnly={readOnly} first={view.providers.length === 0} onChanged={apply} />
@@ -655,7 +732,14 @@ export function SettingsEditor({
           {section.intro && <p className="settings-card__hint">{section.intro}</p>}
           {section.fields.length === 0 && <p className="settings-card__hint">No hay nada definido todavía.</p>}
           {section.fields.map((field) => (
-            <FieldRow key={field.path} field={field} readOnly={readOnly} aliases={aliases} onSave={save} />
+            <FieldRow
+              key={field.path}
+              field={field}
+              readOnly={readOnly}
+              aliases={aliases}
+              onSave={save}
+              onReset={reset}
+            />
           ))}
         </section>
       ))}

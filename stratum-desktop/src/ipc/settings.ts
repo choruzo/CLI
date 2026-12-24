@@ -50,6 +50,8 @@ export interface SettingsField {
   secret: SecretView | null;
   /** Por qué no se puede editar aquí, si es el caso. */
   locked: string | null;
+  /** El fichero la fija y se puede quitar, para volver al valor por defecto. */
+  resettable: boolean;
 }
 
 export interface SettingsSection {
@@ -77,6 +79,8 @@ export interface ProviderFieldMeta {
   min: number | null;
   max: number | null;
   level: SettingsLevel;
+  /** Es opcional: si está puesto, se puede quitar. */
+  resettable: boolean;
 }
 
 export interface SettingsCliOnly {

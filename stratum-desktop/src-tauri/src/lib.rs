@@ -187,6 +187,8 @@ pub fn run() {
             commands::desktop_settings_get,
             commands::desktop_settings_set,
             commands::desktop_settings_add_provider,
+            commands::desktop_settings_reset,
+            commands::desktop_settings_remove_provider,
             commands::desktop_approver_status,
             commands::desktop_approver_unlock,
             commands::desktop_approver_lock,

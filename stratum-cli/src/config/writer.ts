@@ -6,7 +6,7 @@ import {
   readConfigFile,
   validateConfigLayer,
 } from './loader.js';
-import { assignByDotPath, getByDotPath, setByDotPath } from './dot-path.js';
+import { assignByDotPath, getByDotPath, setByDotPath, unsetByDotPath } from './dot-path.js';
 import { CONFIG_SCHEMA_VERSION, checkSchemaVersion } from './schema-version.js';
 import type { ProviderConfigInput } from './schema.js';
 
@@ -285,6 +285,22 @@ export function setGlobalConfigValue(
   validateConfigLayer(globalPath, raw, globalPath);
   writeFileAtomic(globalPath, JSON.stringify(raw, null, 2) + '\n');
   return globalPath;
+}
+
+/**
+ * `stratum config unset --global`: quita una clave del `.stratumrc.json` global
+ * para que vuelva a valer el default (o un bloque entero, como un provider).
+ * Valida lo que queda antes de escribir y deja backup, porque lo quitado puede
+ * llevar una clave de API. Devuelve `false`, sin escribir, si no estaba.
+ */
+export function unsetGlobalConfigValue(
+  key: string,
+  globalPath: string = GLOBAL_CONFIG_PATH,
+): boolean {
+  const raw = readRaw(globalPath);
+  if (!unsetByDotPath(raw, key)) return false;
+  writeConfigWithBackup(globalPath, raw, globalPath);
+  return true;
 }
 
 /** Lo que `stratum config list --global --json` imprime (formato 1). */

@@ -82,7 +82,7 @@ npm run smoke:clients            # Desktop ↔ Dot ↔ CLI contra un stratumd re
   elimina; la conversación sigue legible. `0` desactiva cada etapa. Escribir o adjuntar restaura la
   archivada solo; el panel de ficheros también ofrece «Restaurar».
 - **Ajustes editables**: el `.stratumrc.json` **global**, igual que `stratum config`. El lado nativo (Rust)
-  lo lee y lo escribe llamando a la CLI instalada (`stratum config list|set --global`, el valor por la
+  lo lee y lo escribe llamando a la CLI instalada (`stratum config list|set|unset --global`, el valor por la
   entrada estándar): no duplica el esquema ni toca el JSON, y por el protocolo no pasa nada (el daemon no
   expone la configuración). Una lista cerrada de claves en Rust decide el nivel: **A** libre, **B** (candado:
   guardas, permisos, providers y claves, memoria remota…) pide la ventana de confirmación nativa, **C** (plugins,

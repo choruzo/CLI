@@ -55,6 +55,8 @@ const COMMANDS: &[&str] = &[
     "desktop_settings_get",
     "desktop_settings_set",
     "desktop_settings_add_provider",
+    "desktop_settings_reset",
+    "desktop_settings_remove_provider",
     "desktop_approver_status",
     "desktop_approver_unlock",
     "desktop_approver_lock",

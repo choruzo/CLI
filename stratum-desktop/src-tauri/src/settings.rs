@@ -1486,6 +1486,8 @@ pub struct FieldView {
     pub secret: Option<SecretView>,
     /// Por qué no se puede editar aquí (usa una variable de entorno, otro tipo…).
     pub locked: Option<String>,
+    /// El fichero la fija y se puede quitar, para volver al valor por defecto.
+    pub resettable: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1520,6 +1522,8 @@ pub struct ProviderFieldMeta {
     pub min: Option<f64>,
     pub max: Option<f64>,
     pub level: Level,
+    /// Es opcional: si está puesto, se puede quitar.
+    pub resettable: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1597,6 +1601,15 @@ fn locked_reason(spec: &Spec, raw: Option<&Value>) -> Option<String> {
     }
 }
 
+/// ¿Se puede quitar del fichero? No lo que es obligatorio (el provider por
+/// defecto y su dirección) ni los campos de un entorno, que sin ellos no existe.
+fn can_reset(spec: &Spec) -> bool {
+    !matches!(
+        spec.path,
+        "provider.default" | "provider.providers.*.baseUrl"
+    ) && spec.section != "environments"
+}
+
 fn field(
     spec: &Spec,
     path: &str,
@@ -1641,6 +1654,7 @@ fn field(
         },
         is_default: secret.as_ref().map_or(from_file.is_none(), |s| !s.set),
         restart: restart_of(&segments),
+        resettable: !read_only && locked.is_none() && from_file.is_some() && can_reset(spec),
         secret,
         locked,
     }
@@ -1669,6 +1683,7 @@ fn provider_fields() -> Vec<ProviderFieldMeta> {
                 min,
                 max,
                 level: s.level,
+                resettable: can_reset(s),
             }
         })
         .collect()
@@ -1955,6 +1970,20 @@ fn write_value(
     .map_err(|e| write_failure(e, secrets))
 }
 
+/// Quita una clave (o un provider entero) del fichero global.
+fn unset_value(cli: &dyn CliRunner, key: &str) -> Result<(), CommandError> {
+    match cli.run(&["config", "unset", "--global", key], None) {
+        Ok(_) => Ok(()),
+        // Una CLI sin `config unset` lo toma por `config` a secas y pide un terminal.
+        Err(CliError::Failed { stderr })
+            if is_old_cli(&stderr) || stderr.contains("interactive menu needs a terminal") =>
+        {
+            Err(rejected(UPDATE_CLI))
+        }
+        Err(e) => Err(write_failure(e, &[])),
+    }
+}
+
 fn changed_while_confirming() -> CommandError {
     rejected("El valor cambió mientras confirmabas. No se ha escrito nada: revisa el valor actual y vuelve a intentarlo.")
 }
@@ -2079,6 +2108,166 @@ fn confirm_request(
         new: Some(display(spec.kind, Some(after))),
         note: (!spec.hint.is_empty()).then(|| spec.hint.to_string()),
     }
+}
+
+/// Quita una clave del fichero para que vuelva a valer el valor por defecto.
+/// Mismo nivel que cambiarla: quitar una protección no es más inocuo que apagarla.
+pub fn apply_reset(
+    cli: &dyn CliRunner,
+    confirmer: &dyn Confirmer,
+    config_path: &Path,
+    key: &str,
+) -> Result<ChangeOutcome, CommandError> {
+    let segments = normalize_key(key)?;
+    let spec = match classify(&segments) {
+        Class::Editable(spec) if can_reset(spec) => spec,
+        _ => {
+            return Err(rejected(
+                "Esa clave no se restablece desde Desktop: edítala con `stratum config`.",
+            ))
+        }
+    };
+    let snapshot = usable(cli)?;
+    let Some(before) = pointer(&snapshot.raw, &segments).cloned() else {
+        return Ok(ChangeOutcome {
+            view: load_view(cli, config_path),
+            changed: false,
+            restart: None,
+        });
+    };
+    if let Some(reason) = locked_reason(spec, Some(&before)) {
+        return Err(rejected(reason));
+    }
+    if spec.level == Level::B {
+        confirmer.confirm(&reset_request(spec, key, &segments, &snapshot, &before))?;
+        let again = usable(cli)?;
+        if pointer(&again.raw, &segments) != Some(&before) {
+            return Err(changed_while_confirming());
+        }
+    }
+    unset_value(cli, key)?;
+    Ok(ChangeOutcome {
+        view: load_view(cli, config_path),
+        changed: true,
+        restart: Some(restart_of(&segments)),
+    })
+}
+
+fn reset_request(
+    spec: &Spec,
+    key: &str,
+    segments: &[String],
+    snapshot: &Snapshot,
+    before: &Value,
+) -> ConfirmRequest {
+    let after = pointer(&snapshot.defaults, segments)
+        .cloned()
+        .unwrap_or(Value::Null);
+    let mut request = confirm_request(spec, key, segments, snapshot, Some(before), &after);
+    if matches!(spec.kind, Secret) {
+        request.note = Some("Se quitará la clave guardada. Su valor no se muestra.".into());
+    } else {
+        request.new = Some(format!(
+            "{} (por defecto)",
+            display(spec.kind, Some(&after))
+        ));
+    }
+    request
+}
+
+/// Dónde más se nombra un provider (memoria de sesión, imágenes…): quitarlo no
+/// cambia esas claves, y quien confirma tiene que saberlo.
+fn mentions_of(raw: &Value, alias: &str) -> Vec<String> {
+    fn walk(node: &Value, path: &str, alias: &str, out: &mut Vec<String>) {
+        let Some(map) = node.as_object() else { return };
+        for (key, value) in map {
+            let at = if path.is_empty() {
+                key.clone()
+            } else {
+                format!("{path}.{key}")
+            };
+            if at == "provider.providers" || at == "provider.default" {
+                continue;
+            }
+            let named = value.as_str() == Some(alias)
+                || value
+                    .as_array()
+                    .is_some_and(|l| l.iter().any(|v| v.as_str() == Some(alias)));
+            if named && matches!(key.as_str(), "provider" | "fallback") {
+                out.push(at.clone());
+            }
+            walk(value, &at, alias, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(raw, "", alias, &mut out);
+    out
+}
+
+/// Quita un provider con todo lo suyo (siempre nivel B: se pierde su clave).
+pub fn apply_remove_provider(
+    cli: &dyn CliRunner,
+    confirmer: &dyn Confirmer,
+    config_path: &Path,
+    alias: &str,
+) -> Result<ChangeOutcome, CommandError> {
+    if !is_name(alias) {
+        return Err(invalid("Ese alias no es válido."));
+    }
+    let block = split("provider");
+    let entry = split(&format!("provider.providers.{alias}"));
+    let snapshot = usable(cli)?;
+    let Some(before) = pointer(&snapshot.raw, &entry) else {
+        return Err(invalid("Ese provider no está configurado."));
+    };
+    // Sin filtrar por `is_name`: uno que el editor no enseña también cuenta.
+    let count = pointer(&snapshot.raw, &split("provider.providers"))
+        .and_then(Value::as_object)
+        .map_or(0, Map::len);
+    let default = pointer(&snapshot.raw, &split("provider.default")).and_then(Value::as_str);
+    let last = count == 1;
+    if !last && default == Some(alias) {
+        return Err(rejected(
+            "Es el provider por defecto: elige antes otro por defecto y vuelve a intentarlo.",
+        ));
+    }
+
+    let mut note = "Se borran su dirección, su clave de API y sus ajustes por modelo.".to_string();
+    if last {
+        note.push_str(" Es el único: Stratum se queda sin provider hasta que añadas otro.");
+    }
+    let mentions = mentions_of(&snapshot.raw, alias);
+    if !mentions.is_empty() {
+        note.push_str(&format!(
+            " Lo siguen nombrando: {}.",
+            clip(&mentions.join(", "), 300)
+        ));
+    }
+    let url = before.get("baseUrl").and_then(Value::as_str).unwrap_or("");
+    confirmer.confirm(&ConfirmRequest {
+        label: format!("Quitar el provider «{alias}»"),
+        key: entry.join("."),
+        old: Some(safe_url(url)),
+        new: Some("(se quita)".into()),
+        note: Some(note),
+    })?;
+    // Todo el bloque: también cuenta que mientras tanto pasara a ser el de por defecto.
+    let again = usable(cli)?;
+    if pointer(&again.raw, &block) != pointer(&snapshot.raw, &block) {
+        return Err(changed_while_confirming());
+    }
+    // El esquema no admite un bloque `provider` sin ninguno dentro.
+    let key = if last {
+        "provider".to_string()
+    } else {
+        entry.join(".")
+    };
+    unset_value(cli, &key)?;
+    Ok(ChangeOutcome {
+        view: load_view(cli, config_path),
+        changed: true,
+        restart: Some(Restart::Session),
+    })
 }
 
 /// Lo que pide el formulario de «añadir provider».
@@ -2254,8 +2443,20 @@ mod tests {
             if let Some(error) = self.fail_set.borrow_mut().take() {
                 return Err(error);
             }
-            // set --global --json --stdin <clave>
             let key = args.last().unwrap();
+            if args.get(1) == Some(&"unset") {
+                let mut raw = self.raw.borrow_mut();
+                let (parent, leaf) = match key.rsplit_once('.') {
+                    Some((parent, leaf)) => (format!("/{}", parent.replace('.', "/")), leaf),
+                    None => (String::new(), *key),
+                };
+                let owner = raw.pointer_mut(&parent).unwrap();
+                owner.as_object_mut().unwrap().remove(leaf);
+                return Ok(CliOutput {
+                    stdout: String::new(),
+                });
+            }
+            // set --global --json --stdin <clave>
             let value: Value = serde_json::from_str(stdin.unwrap()).unwrap();
             let mut raw = self.raw.borrow_mut();
             let mut current = &mut *raw;
@@ -2313,6 +2514,158 @@ mod tests {
 
     fn segs(key: &str) -> Vec<String> {
         key.split('.').map(str::to_string).collect()
+    }
+
+    // --- Restablecer y quitar un provider --------------------------------------------------
+
+    fn unsets(cli: &FakeCli) -> Vec<String> {
+        let calls = cli.calls.borrow();
+        let unset = calls.iter().filter(|(a, _)| a[1] == "unset");
+        unset
+            .map(|(a, stdin)| {
+                assert_eq!(a[..3], ["config", "unset", "--global"]);
+                assert!(stdin.is_none());
+                a[3].clone()
+            })
+            .collect()
+    }
+
+    fn two_providers() -> Value {
+        json!({ "provider": { "default": "nube", "providers": {
+            "nube": { "type": "openai-compatible", "baseUrl": "https://api.example/v1", "apiKey": "sk-SECRETA", "contextWindow": 8 },
+            "local": { "type": "openai-compatible", "baseUrl": "http://u:p@localhost/v1" },
+        } } })
+    }
+
+    #[test]
+    fn restablecer_una_clave_a_va_directo_y_vuelve_al_default() {
+        let cli = FakeCli::new(json!({ "logging": { "level": "debug" } }));
+        let ask = Ask::yes();
+        let out = apply_reset(&cli, &ask, &path(), "logging.level").unwrap();
+        assert!(out.changed && ask.seen.borrow().is_empty());
+        assert_eq!(unsets(&cli), ["logging.level"]);
+        let field = out.view.sections.iter().flat_map(|s| &s.fields);
+        let field = field
+            .into_iter()
+            .find(|f| f.path == "logging.level")
+            .unwrap();
+        assert!(field.is_default && !field.resettable);
+        assert_eq!(field.value, json!("info"));
+        // Otra vez: ya no hay nada que quitar.
+        assert!(
+            !apply_reset(&cli, &ask, &path(), "logging.level")
+                .unwrap()
+                .changed
+        );
+        assert_eq!(unsets(&cli).len(), 1);
+    }
+
+    #[test]
+    fn restablecer_una_clave_b_se_confirma_y_no_escribe_si_no() {
+        let raw = json!({ "tools": { "confirmDestructive": false } });
+        let cli = FakeCli::new(raw.clone());
+        let no = Ask::no("cancelled");
+        apply_reset(&cli, &no, &path(), "tools.confirmDestructive").unwrap_err();
+        assert!(unsets(&cli).is_empty());
+        let seen = no.seen.borrow()[0].clone();
+        assert_eq!(seen.old.as_deref(), Some("no"));
+        assert_eq!(seen.new.as_deref(), Some("sí (por defecto)"));
+        // Cambió mientras se confirmaba: tampoco.
+        let meanwhile =
+            || *cli.raw.borrow_mut() = json!({ "tools": { "confirmDestructive": true } });
+        let mut ask = Ask::yes();
+        ask.meanwhile = Some(&meanwhile);
+        apply_reset(&cli, &ask, &path(), "tools.confirmDestructive").unwrap_err();
+        assert!(unsets(&cli).is_empty());
+    }
+
+    #[test]
+    fn quitar_una_clave_de_api_se_confirma_sin_ensenarla() {
+        let cli = FakeCli::new(two_providers());
+        let ask = Ask::yes();
+        apply_reset(&cli, &ask, &path(), "provider.providers.nube.apiKey").unwrap();
+        assert!(!format!("{:?}", ask.seen.borrow()).contains("SECRETA"));
+        assert_eq!(unsets(&cli), ["provider.providers.nube.apiKey"]);
+    }
+
+    #[test]
+    fn lo_obligatorio_lo_de_un_entorno_y_lo_de_nivel_c_no_se_restablecen() {
+        let cli = FakeCli::new(two_providers());
+        for key in [
+            "provider",
+            "provider.default",
+            "provider.providers.nube",
+            "provider.providers.nube.baseUrl",
+            "provider.providers.nube.models",
+            "environments.prod.tier",
+            "plugins",
+            "logging",
+            "schemaVersion",
+        ] {
+            assert!(
+                apply_reset(&cli, &Ask::yes(), &path(), key).is_err(),
+                "{key}"
+            );
+        }
+        assert!(cli.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn quitar_un_provider_se_confirma_siempre_y_avisa_de_quien_lo_nombra() {
+        let mut raw = two_providers();
+        raw["memory"] = json!({ "session": { "extractor": { "provider": "local" } } });
+        let cli = FakeCli::new(raw);
+        apply_remove_provider(&cli, &Ask::no("cancelled"), &path(), "local").unwrap_err();
+        assert!(unsets(&cli).is_empty());
+        let ask = Ask::yes();
+        let out = apply_remove_provider(&cli, &ask, &path(), "local").unwrap();
+        assert_eq!(unsets(&cli), ["provider.providers.local"]);
+        assert_eq!(out.view.providers.len(), 1);
+        let seen = ask.seen.borrow()[0].clone();
+        assert!(seen
+            .note
+            .unwrap()
+            .contains("memory.session.extractor.provider"));
+        assert!(!seen.old.unwrap().contains("u:p"));
+    }
+
+    #[test]
+    fn el_provider_por_defecto_solo_se_quita_si_es_el_unico() {
+        let cli = FakeCli::new(two_providers());
+        let ask = Ask::yes();
+        let err = apply_remove_provider(&cli, &ask, &path(), "nube").unwrap_err();
+        assert!(err.message.contains("por defecto"));
+        assert!(ask.seen.borrow().is_empty());
+        apply_remove_provider(&cli, &ask, &path(), "local").unwrap();
+        // El último se lleva el bloque entero: el esquema no lo admite vacío.
+        let out = apply_remove_provider(&cli, &ask, &path(), "nube").unwrap();
+        assert_eq!(unsets(&cli), ["provider.providers.local", "provider"]);
+        assert!(out.view.providers.is_empty());
+        for bad in ["nadie", "a.b", "", "__proto__"] {
+            assert!(apply_remove_provider(&cli, &ask, &path(), bad).is_err());
+        }
+    }
+
+    #[test]
+    fn si_pasa_a_ser_el_de_por_defecto_mientras_se_confirma_no_se_quita() {
+        let cli = FakeCli::new(two_providers());
+        let meanwhile = || cli.raw.borrow_mut()["provider"]["default"] = json!("local");
+        let mut ask = Ask::yes();
+        ask.meanwhile = Some(&meanwhile);
+        apply_remove_provider(&cli, &ask, &path(), "local").unwrap_err();
+        assert!(unsets(&cli).is_empty());
+    }
+
+    #[test]
+    fn una_cli_sin_unset_pide_actualizarla() {
+        let cli = FakeCli::new(json!({ "logging": { "level": "debug" } }));
+        *cli.fail_set.borrow_mut() = Some(CliError::Failed {
+            stderr:
+                "The interactive menu needs a terminal. Use `stratum config get|set <key>` instead."
+                    .into(),
+        });
+        let err = apply_reset(&cli, &Ask::yes(), &path(), "logging.level").unwrap_err();
+        assert!(err.message.contains("actualiza la CLI"), "{}", err.message);
     }
 
     // --- Clasificador ---------------------------------------------------------------------

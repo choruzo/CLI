@@ -30,14 +30,15 @@ const field = (overrides: Partial<SettingsField>): SettingsField => ({
   restart: 'daemon',
   secret: null,
   locked: null,
+  resettable: false,
   ...overrides,
 });
 
 const providerFields: ProviderFieldMeta[] = [
-  { name: 'baseUrl', label: 'Dirección (baseUrl)', hint: '', kind: 'url', min: null, max: null, level: 'B' },
-  { name: 'model', label: 'Modelo por defecto', hint: '', kind: 'text', min: null, max: null, level: 'A' },
-  { name: 'contextWindow', label: 'Ventana de contexto', hint: '', kind: 'int', min: 1, max: 100000000, level: 'A' },
-  { name: 'apiKey', label: 'Clave de API', hint: '', kind: 'secret', min: null, max: null, level: 'B' },
+  { name: 'baseUrl', label: 'Dirección (baseUrl)', hint: '', kind: 'url', min: null, max: null, level: 'B', resettable: false },
+  { name: 'model', label: 'Modelo por defecto', hint: '', kind: 'text', min: null, max: null, level: 'A', resettable: true },
+  { name: 'contextWindow', label: 'Ventana de contexto', hint: '', kind: 'int', min: 1, max: 100000000, level: 'A', resettable: true },
+  { name: 'apiKey', label: 'Clave de API', hint: '', kind: 'secret', min: null, max: null, level: 'B', resettable: true },
 ];
 
 const nube: SettingsProvider = {
@@ -124,6 +125,8 @@ function bridge(overrides: Partial<NativeBridge> = {}): NativeBridge {
     settingsGet: vi.fn(async () => sampleView()),
     settingsSet: vi.fn(async () => change(sampleView())),
     settingsAddProvider: vi.fn(async () => change(sampleView())),
+    settingsReset: vi.fn(async () => change(sampleView())),
+    settingsRemoveProvider: vi.fn(async () => change(sampleView())),
     ...overrides,
   } as unknown as NativeBridge;
 }
@@ -338,6 +341,40 @@ describe('SettingsEditor: la configuración global de Stratum', () => {
     const r = row('daemon.maxSessions');
     expect((within(r).getByRole('textbox') as HTMLInputElement).disabled).toBe(true);
     expect(within(r).getByText(/edítalo con `stratum config`/)).toBeTruthy();
+  });
+
+  it('restablecer solo se ofrece en lo que fija el fichero, y vuelve al valor por defecto', async () => {
+    const view = sampleView();
+    view.sections[0]!.fields[2] = { ...view.sections[0]!.fields[2]!, value: 8, isDefault: false, resettable: true };
+    const native = bridge({ settingsGet: vi.fn(async () => view) });
+    await mount(native);
+    expect(within(row('logging.stderr')).queryByRole('button', { name: /Restablecer/ })).toBeNull();
+    const r = row('daemon.maxSessions');
+    fireEvent.click(within(r).getByRole('button', { name: 'Restablecer Sesiones vivas a la vez' }));
+    await waitFor(() => expect(native.settingsReset).toHaveBeenCalledWith('daemon.maxSessions'));
+    expect(native.settingsSet).not.toHaveBeenCalled();
+    // Lo que se enseña es lo que ha vuelto a leer el lado nativo.
+    await waitFor(() => expect((within(row('daemon.maxSessions')).getByRole('textbox') as HTMLInputElement).value).toBe('16'));
+  });
+
+  it('una clave de API guardada se puede quitar; la dirección, no', async () => {
+    const native = bridge();
+    await mount(native);
+    expect(within(row('provider.providers.nube.baseUrl')).queryByRole('button', { name: /Quitar/ })).toBeNull();
+    fireEvent.click(within(row('provider.providers.nube.apiKey')).getByRole('button', { name: 'Quitar Clave de API' }));
+    await waitFor(() => expect(native.settingsReset).toHaveBeenCalledWith('provider.providers.nube.apiKey'));
+  });
+
+  it('quitar un provider: el de por defecto no, si hay otros; cancelarlo se cuenta y no cambia nada', async () => {
+    const error: CommandError = { kind: 'not-confirmed', code: null, reason: 'cancelled', message: 'No se ha confirmado.' };
+    const native = bridge({ settingsRemoveProvider: vi.fn(async () => Promise.reject(error)) });
+    await mount(native);
+    const remove = (alias: string) => screen.getByRole('button', { name: `Quitar el provider ${alias}` }) as HTMLButtonElement;
+    expect(remove('nube').disabled).toBe(true);
+    fireEvent.click(remove('local'));
+    await waitFor(() => expect(native.settingsRemoveProvider).toHaveBeenCalledWith('local'));
+    await waitFor(() => expect(screen.getByText('No se ha confirmado.')).toBeTruthy());
+    expect(screen.getByLabelText('Provider local')).toBeTruthy();
   });
 
   it('si no se pueden leer los ajustes lo dice', async () => {

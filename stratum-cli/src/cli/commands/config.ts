@@ -12,6 +12,7 @@ import {
   readGlobalConfigSnapshot,
   setConfigValue,
   setGlobalConfigValue,
+  unsetGlobalConfigValue,
 } from '../../config/writer.js';
 import { getByDotPath, formatConfigValue } from '../../config/dot-path.js';
 import { ConfigMenu } from '../ui/ConfigMenu.js';
@@ -78,6 +79,23 @@ const configSet = new Command('set')
     }
   });
 
+const configUnset = new Command('unset')
+  .description('Remove a key from the global config so its default applies again')
+  .argument('<key>', 'dot-path key (e.g. logging.level)')
+  .option('--global', 'required: only ~/.stratum/.stratumrc.json is supported')
+  .action((key: string, opts: { global?: boolean }) => {
+    try {
+      if (!opts.global) throw new Error('`config unset` needs --global.');
+      const removed = unsetGlobalConfigValue(key);
+      process.stdout.write(
+        removed ? `Unset ${key} in ${GLOBAL_CONFIG_PATH}\n` : `${key} was not set\n`,
+      );
+    } catch (err) {
+      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      process.exit(1);
+    }
+  });
+
 const configList = new Command('list')
   .description('Print the global config (raw, plus the schema defaults) for tools that edit it')
   .option('--global', 'required: only ~/.stratum/.stratumrc.json is supported')
@@ -98,6 +116,7 @@ export const configCommand = new Command('config')
   .description('Edit .stratumrc.json in an interactive menu, or get/set a value by key')
   .addCommand(configGet)
   .addCommand(configSet)
+  .addCommand(configUnset)
   .addCommand(configList)
   .action(async () => {
     if (!process.stdin.isTTY || !process.stdout.isTTY) {

@@ -4,6 +4,14 @@ Cambios de cada versión de la app de escritorio, de la más reciente a la más 
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+Quitar un provider y restablecer un ajuste necesitan una **Stratum CLI** con `stratum config unset --global` (posterior a la 0.17.0); con una más vieja, Ajustes avisa de que hay que actualizarla.
+
+### Añadido
+- **Volver al valor por defecto** en Ajustes: cada ajuste cambiado tiene «Restablecer» (o «Quitar», si no tiene uno). Los que llevan candado lo confirman en la ventana nativa.
+- **Quitar un provider** desde Ajustes, siempre con confirmación en la ventana nativa, que dice qué se borra y qué ajustes lo siguen nombrando. El de por defecto no se quita mientras haya otros: antes se elige otro.
+
 ## [0.11.0] — 2026-11-11
 
 Acompaña a **Stratum CLI 0.15.0**, que es la que conviene tener instalada: el modo código, el navegador y los cambios sugeridos de la memoria usan métodos del daemon que una CLI anterior no tiene.

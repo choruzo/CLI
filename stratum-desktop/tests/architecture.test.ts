@@ -192,6 +192,8 @@ describe('el webview solo conoce el contrato', () => {
       'desktop_set_session_profile',
       'desktop_settings_add_provider',
       'desktop_settings_get',
+      'desktop_settings_remove_provider',
+      'desktop_settings_reset',
       'desktop_settings_set',
       'desktop_start_run',
       'desktop_steer_run',
@@ -409,8 +411,9 @@ describe('ajustes editables: el lado nativo lee y escribe, el webview solo ve y 
     // Todo lo que escribe es `config set --global --json --stdin`, y lo que lee, `config list --global --json`.
     expect(settings).toContain('"config", "set", "--global", "--json", "--stdin"');
     expect(settings).toContain('"config", "list", "--global", "--json"');
+    expect(settings).toContain('"config", "unset", "--global"');
     // Nada de `set` sin `--global`: nunca un `.stratumrc.json` de proyecto.
-    for (const call of settings.matchAll(/&\[\s*"config",\s*"set"[^\]]*\]/g)) expect(call[0]).toContain('"--global"');
+    for (const call of settings.matchAll(/&\[\s*"config",\s*"(?:un)?set"[^\]]*\]/g)) expect(call[0]).toContain('"--global"');
   });
 
   it('la clasificación vive en Rust: el webview no decide ni conoce el nivel de una clave', () => {
@@ -420,7 +423,13 @@ describe('ajustes editables: el lado nativo lee y escribe, el webview solo ve y 
     }
     // Y los comandos de ajustes solo se atienden desde la ventana principal.
     const commands = rustCode(join(tauriSrc, 'commands.rs'));
-    for (const name of ['desktop_settings_get', 'desktop_settings_set', 'desktop_settings_add_provider']) {
+    for (const name of [
+      'desktop_settings_get',
+      'desktop_settings_set',
+      'desktop_settings_add_provider',
+      'desktop_settings_reset',
+      'desktop_settings_remove_provider',
+    ]) {
       const body = new RegExp(`pub async fn ${name}[<(][\\s\\S]*?\\{([\\s\\S]*?)\\n\\}`).exec(commands)?.[1] ?? '';
       expect(body, name).toContain('main_window(&window)?');
     }
@@ -434,7 +443,7 @@ describe('ajustes editables: el lado nativo lee y escribe, el webview solo ve y 
   });
 
   it('el webview no pide ajustes por ningún otro camino que `native.ts`', () => {
-    const askers = shipped.filter((f) => /settings(Get|Set|AddProvider)\(/.test(code(f))).map(rel).sort();
+    const askers = shipped.filter((f) => /settings(Get|Set|AddProvider|Reset|RemoveProvider)\(/.test(code(f))).map(rel).sort();
     expect(askers).toEqual([
       'stratum-desktop/src/components/layout/SettingsEditor.tsx',
       'stratum-desktop/src/ipc/native.ts',

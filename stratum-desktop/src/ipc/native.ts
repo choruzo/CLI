@@ -215,6 +215,10 @@ export interface NativeBridge {
   settingsSet(path: string, value: SettingsValue): Promise<SettingsChange>;
   /** Añade un provider (siempre con confirmación nativa). La clave no vuelve. */
   settingsAddProvider(provider: NewProviderInput): Promise<SettingsChange>;
+  /** Quita una clave del fichero: vuelve a valer el valor por defecto. Mismo nivel que cambiarla. */
+  settingsReset(path: string): Promise<SettingsChange>;
+  /** Quita un provider con su clave y sus ajustes (siempre con confirmación nativa). */
+  settingsRemoveProvider(alias: string): Promise<SettingsChange>;
   approverStatus(): Promise<ApproverStatus>;
   /** Abre la ventana nativa de desbloqueo: la clave se teclea allí, no aquí. */
   unlockApprovals(): Promise<void>;
@@ -332,6 +336,8 @@ export const tauriBridge: NativeBridge = {
   settingsGet: () => invoke<SettingsView>('desktop_settings_get'),
   settingsSet: (path, value) => invoke<SettingsChange>('desktop_settings_set', { path, value }),
   settingsAddProvider: (provider) => invoke<SettingsChange>('desktop_settings_add_provider', { provider }),
+  settingsReset: (path) => invoke<SettingsChange>('desktop_settings_reset', { path }),
+  settingsRemoveProvider: (alias) => invoke<SettingsChange>('desktop_settings_remove_provider', { alias }),
   approverStatus: () => invoke<ApproverStatus>('desktop_approver_status'),
   unlockApprovals: () => invoke('desktop_approver_unlock'),
   lockApprovals: () => invoke('desktop_approver_lock'),

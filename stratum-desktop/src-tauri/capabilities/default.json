@@ -77,6 +77,8 @@
     "allow-desktop-settings-get",
     "allow-desktop-settings-set",
     "allow-desktop-settings-add-provider",
+    "allow-desktop-settings-reset",
+    "allow-desktop-settings-remove-provider",
     "allow-desktop-approver-status",
     "allow-desktop-approver-unlock",
     "allow-desktop-approver-lock",

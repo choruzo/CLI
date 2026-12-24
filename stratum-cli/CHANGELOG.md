@@ -8,6 +8,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 ## [Sin publicar]
 
+### Añadido
+- **`stratum config unset <clave> --global`**: quita una clave de la config global para que vuelva a valer su valor por defecto. Valida el resultado antes de escribir y guarda una copia del fichero.
+
 ### Corregido
 - **Pegar un texto largo en el chat ya no pierde trozos.** Si el terminal lo entregaba en varias lecturas seguidas, algunas se pisaban y el mensaje salía incompleto.
 - Al completar un comando o recuperar un mensaje del historial, el cursor queda al final del texto.

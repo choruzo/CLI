@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { startMockLlm, text, toolCall } from '../../stratum-cli/scripts/tui/mock-llm.mjs';
 import { e2eConfig, launch, makeHome, send, waitForIdle, waitForReady } from './harness.mjs';
+import { nativeWindows } from './native-window.mjs';
 
 /**
  * Desktop resuelve lo que el asistente espera de una persona con las mismas
@@ -64,37 +65,7 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
   let main;
   const s = () => app.session;
 
-  /** Peticiones de ventanas (W3C): el cliente mínimo no las trae. */
-  async function wd(method, path, body) {
-    const res = await fetch(`${s().base}/session/${s().id}${path}`, {
-      method,
-      headers: body ? { 'content-type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || json.value?.error) throw new Error(`${method} ${path}: ${json.value?.error ?? res.status}`);
-    return json.value;
-  }
-  const handles = () => wd('GET', '/window/handles');
-  const windowTo = (handle) => wd('POST', '/window', { handle });
-  const newWindow = (before) =>
-    s().waitFor(async () => (await handles()).find((h) => !before.includes(h)) ?? null, {
-      timeout: 20_000,
-      message: 'una ventana nueva',
-    });
-  const gone = (handle) =>
-    s().waitFor(async () => !(await handles()).includes(handle), { timeout: 20_000, message: 'la ventana se cierra' });
-
-  /** En la ventana nativa no hay IPC: ningún `desktop_*` se atiende. */
-  async function assertNoIpc() {
-    const invoked = await s().execute(`
-      const ipc = window.__TAURI_INTERNALS__;
-      if (!ipc) return 'no-ipc';
-      const tries = [['desktop_approver_status', {}], ['desktop_approve', { sessionId: 'x', approvalId: 'y', forSession: false }]];
-      return Promise.all(tries.map(([cmd, args]) => ipc.invoke(cmd, args).then(() => cmd + ':ok', () => cmd + ':denied')));
-    `);
-    assert.ok(invoked === 'no-ipc' || invoked.every((r) => r.endsWith(':denied')), JSON.stringify(invoked));
-  }
+  let win;
 
   const cardButton = (label) =>
     s().execute(
@@ -118,46 +89,20 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
   const cards = () => s().execute(`return document.querySelectorAll('.pending-card').length`);
 
   /** Pulsa `label` en la tarjeta; se abre la confirmación nativa; se confirma (o se cancela) allí. */
-  async function confirmNative(label, { expect = [], cancel = false } = {}) {
-    const before = await handles();
-    await clickInCard(label);
-    const confirm = await newWindow(before);
-    await windowTo(confirm);
-    await s().waitForElement('#ok', { timeout: 20_000 });
-    assert.match(await s().execute('return location.origin'), /desktop-confirm/);
-    await assertNoIpc();
-    await s().waitFor(async () => (await s().execute(`return document.getElementById('facts').innerText`)).length > 0, {
-      message: 'lo que dijo el daemon',
-    });
-    const body = await s().execute('return document.body.innerText');
-    for (const pattern of expect) assert.match(body, pattern);
-    // El foco empieza en Cancelar, nunca en confirmar.
-    assert.equal(await s().execute('return document.activeElement?.id'), 'cancel');
-    if (cancel) {
-      await s().clickClosing(await s().find('#cancel'));
-    } else {
-      await s().waitFor(async () => !(await s().execute(`return document.getElementById('ok').disabled`)), {
-        timeout: 10_000,
-        message: 'deja confirmar',
-      });
-      await s().clickClosing(await s().find('#ok'));
-    }
-    await gone(confirm);
-    await windowTo(main);
-  }
+  const confirmNative = (label, opts = {}) => win.confirm(() => clickInCard(label), { main, ...opts });
 
   async function unlock(key, { expectOk = true } = {}) {
-    const before = await handles();
+    const before = await win.handles();
     await s().clickButton('Desbloquear');
     const handle = await s().waitFor(
-      async () => (await handles()).find((h) => !before.includes(h)) ?? (before.length > 1 ? before.find((h) => h !== main) : null),
+      async () => (await win.handles()).find((h) => !before.includes(h)) ?? (before.length > 1 ? before.find((h) => h !== main) : null),
       { timeout: 20_000, message: 'la ventana de desbloqueo' },
     );
-    await windowTo(handle);
+    await win.windowTo(handle);
     await s().waitForElement('#key', { timeout: 20_000 });
     assert.equal(await s().execute('return document.title'), 'Desbloquear aprobaciones — Stratum Desktop');
     assert.match(await s().execute('return location.origin'), /desktop-unlock/);
-    await assertNoIpc();
+    await win.assertNoIpc();
     await s().execute(`document.getElementById('key').value = ''`);
     await s().type(await s().find('#key'), key);
     assert.equal(await s().execute(`return document.getElementById('key').value`), key);
@@ -167,8 +112,8 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
 
   async function finishUnlock(handle, { expectOk }) {
     if (expectOk) {
-      await gone(handle);
-      await windowTo(main);
+      await win.gone(handle);
+      await win.windowTo(main);
       await s().waitFor(async () => (await authority()) === 'ready', { message: 'desbloqueado' });
       return null;
     }
@@ -202,7 +147,8 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
     };
     app = await launch({ home, mock, config });
     await waitForReady(app.session);
-    main = await wd('GET', '/window');
+    win = nativeWindows(app.session);
+    main = await win.current();
   });
   after(async () => {
     await app?.close();
@@ -247,10 +193,10 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
   it('denegar va directo, sin ventana de confirmación', async () => {
     await send(s(), 'guarda otra vez');
     await s().waitFor(async () => (await cards()) === 1, { timeout: 60_000, message: 'otra aprobación' });
-    const before = await handles();
+    const before = await win.handles();
     await clickInCard('Denegar');
     await s().waitForText('No lo he guardado.', { timeout: 30_000 });
-    assert.deepEqual(await handles(), before);
+    assert.deepEqual(await win.handles(), before);
     await waitForIdle(s());
   });
 

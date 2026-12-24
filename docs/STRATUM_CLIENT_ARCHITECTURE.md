@@ -232,6 +232,7 @@ webview ─ desktop_settings_set(ruta, valor) ─► settings.rs ─ clasifica l
                                                   │ nivel B: ventana nativa (settings_gate.rs, la de confirm.rs)
                                                   ▼
                        stratum config set --global --json --stdin <ruta>   (settings_cli.rs; el valor por stdin)
+                       stratum config unset --global <ruta>               (restablecer una clave, quitar un provider)
 ```
 
 - **Lo escribe la CLI instalada** (`STRATUM_DESKTOP_CLI` o `stratum` del `PATH`, como el arranque del
@@ -248,6 +249,9 @@ webview ─ desktop_settings_set(ruta, valor) ─► settings.rs ─ clasifica l
   mínima, una a la vez, caduca; ventana cerrada o fallo = no se escribe. Antes de escribir se relee y, si
   el valor cambió mientras se confirmaba, se aborta. No reutiliza `ConfirmedAction` porque `ConfirmGate`
   está atado a las solicitudes del daemon (broker de aprobar); es la misma ventana y las mismas reglas.
+- **Restablecer** quita la clave del fichero (vuelve a mandar el default del esquema) con el **mismo nivel**
+  que cambiarla. **Quitar un provider** es siempre B: la ventana dice qué se borra y qué ajustes lo siguen
+  nombrando; el de por defecto solo se quita si es el único.
 - **Fallos**: CLI ausente, sin `--global` o con una salida que no se entiende → editor en solo lectura con
   «actualiza la CLI»; el error de `config set` se enseña tal cual y el fichero no queda a medias.
 - **Reinicio** (por prefijo): `desktop.*` → volver a abrir Desktop; `daemon.*`, `logging.*`, `trace.*` →
