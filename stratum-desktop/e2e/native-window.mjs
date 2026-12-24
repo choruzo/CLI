@@ -46,22 +46,19 @@ export function nativeWindows(session) {
 
   /**
    * Nada se sale de la ventana: ni texto cortado a lo ancho, ni los botones
-   * fuera de la vista (con la página en su sitio o desplazándose hasta ellos).
+   * fuera de la vista al abrirse (las solicitudes de estas pruebas son cortas).
    */
   async function assertLayout() {
     const box = await session.execute(`
       const ok = document.getElementById('ok');
-      ok.scrollIntoView({ block: 'nearest' });
       const r = ok.getBoundingClientRect();
-      const result = {
+      return {
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         visible: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= 0 && r.right <= innerWidth + 1,
       };
-      scrollTo(0, 0);
-      return result;
     `);
     assert.ok(box.overflow <= 1, `la confirmación se sale ${box.overflow} px a lo ancho`);
-    assert.ok(box.visible, 'el botón de confirmar se puede ver entero');
+    assert.ok(box.visible, 'el botón de confirmar se ve entero sin desplazarse');
   }
 
   /** Con `STRATUM_E2E_SHOTS`, una captura de la ventana en la que se está. */

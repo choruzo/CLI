@@ -4049,6 +4049,27 @@ kbd {
   padding-left: 20px;
 }
 
+/* Concesiones vigentes de la sesión (`ActiveGrants`): qué no se pregunta y hasta cuándo. */
+.active-grants ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.active-grants li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.active-grants .button {
+  flex: none;
+}
+
 /* Memoria global del asistente (`AssistantMemory`), en el panel de contexto. */
 .assistant-memory__head {
   display: flex;

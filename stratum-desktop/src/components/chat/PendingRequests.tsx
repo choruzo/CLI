@@ -2,7 +2,13 @@ import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { approvalsStore, resolutionKey, resolver, type Resolution, type Resolver } from '../../client/approvals';
 import { useStore } from '../../client/store';
 import type { NativeBridge } from '../../ipc/native';
-import type { ProtocolApproval, ProtocolPlanRequest, ProtocolQuestionRequest, ProtocolSessionSnapshot } from '../../protocol';
+import {
+  GRANT_MINUTES,
+  type ProtocolApproval,
+  type ProtocolPlanRequest,
+  type ProtocolQuestionRequest,
+  type ProtocolSessionSnapshot,
+} from '../../protocol';
 import {
   approvalChoices,
   approverLabel,
@@ -45,7 +51,7 @@ interface Props {
 /**
  * Lo que la sesión que se mira espera de una persona, con lo que hace falta
  * para resolverlo desde Desktop. Las reglas son las de Stratum Dot: aquí solo
- * se **pide**; aprobar, «en esta sesión», enviar respuestas y aprobar un plan
+ * se **pide**; aprobar, «en esta sesión», durante un rato, enviar respuestas y aprobar un plan
  * se confirman en una ventana nativa, y la clave de aprobador se teclea en
  * otra (este webview no ve ninguna de las dos).
  */
@@ -218,10 +224,30 @@ function ApprovalBody({ approval, off, actions }: { approval: ProtocolApproval; 
           Aprobar
         </button>
       </div>
+      {choices.grant && (
+        <div className="pending-card__decision" role="group" aria-label="Permitir durante un rato">
+          <span className="pending-card__spacer" />
+          <span className="pending-card__muted">No volver a preguntar durante</span>
+          {GRANT_MINUTES.map((minutes) => (
+            <button
+              key={minutes}
+              type="button"
+              className="button button--small"
+              disabled={off}
+              aria-label={`Permitir ${minutes} minutos`}
+              onClick={() => void actions.approveFor(minutes)}
+            >
+              {minutes} min
+            </button>
+          ))}
+        </div>
+      )}
       <p className="pending-card__muted">
         Aprobar abre una ventana de confirmación; denegar se envía al momento.
         {choices.allowSession &&
           ' «Permitir en esta sesión» aprueba esta y las siguientes solicitudes de esta sesión, y solo de ella; lo que exige una política sigue preguntándose.'}
+        {choices.grant &&
+          ` Durante un rato, solo ${approval.tool}${approval.target ? ` en ${approval.target}` : ''} en esta sesión; se puede revocar antes.`}
       </p>
     </>
   );

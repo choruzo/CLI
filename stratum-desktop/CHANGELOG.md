@@ -9,8 +9,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 Quitar un provider y restablecer un ajuste necesitan una **Stratum CLI** con `stratum config unset --global` (posterior a la 0.17.0); con una más vieja, Ajustes avisa de que hay que actualizarla.
 
 ### Añadido
+- **Permitir durante 10, 30 o 60 minutos** al aprobar, como en Dot: no vuelve a preguntar por esa herramienta y ese destino en esa sesión. La ventana nativa enseña cuánto dura y qué abarca. Los permisos vigentes se ven sobre el campo de mensaje y se revocan con un clic. Nunca se ofrece en lo que exige una política ni en lo que pide teclear una frase.
 - **Volver al valor por defecto** en Ajustes: cada ajuste cambiado tiene «Restablecer» (o «Quitar», si no tiene uno). Los que llevan candado lo confirman en la ventana nativa.
 - **Quitar un provider** desde Ajustes, siempre con confirmación en la ventana nativa, que dice qué se borra y qué ajustes lo siguen nombrando. El de por defecto no se quita mientras haya otros: antes se elige otro.
+
+### Cambiado
+- La ventana de confirmación es más alta: el botón de confirmar se ve sin desplazarse.
 
 ## [0.11.0] — 2026-11-11
 

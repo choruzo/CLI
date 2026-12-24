@@ -188,7 +188,7 @@ const DOT_METHODS: &[MainMethod] = &[
     MainMethod::RoutinesUpdate,
     MainMethod::RoutinesRemove,
     MainMethod::RoutinesRun,
-    // M17: revocar una concesión (solo resta autoridad; Desktop no la ofrece).
+    // M17: revocar una concesión (solo resta autoridad).
     MainMethod::GrantsRevoke,
     // M17: inspector de memoria del companion (la del perfil, `memory_agent`).
     MainMethod::MemoryDecisions,
@@ -266,6 +266,8 @@ const DESKTOP_METHODS: &[MainMethod] = &[
     MainMethod::JobsCancel,
     MainMethod::GitChanges,
     MainMethod::GitDiff,
+    // M17: revocar una concesión abierta al aprobar (solo resta autoridad).
+    MainMethod::GrantsRevoke,
     // El navegador del agente de la sesión: mirarlo y moverlo (sin aprobar orígenes).
     MainMethod::BrowserScreen,
     MainMethod::BrowserNavigate,
@@ -3518,7 +3520,7 @@ mod tests {
             assert!(call_request(&bad, "op").is_err());
         }
         assert!(DOT_METHODS.contains(&MainMethod::GrantsRevoke));
-        assert!(!DESKTOP_METHODS.contains(&MainMethod::GrantsRevoke));
+        assert!(DESKTOP_METHODS.contains(&MainMethod::GrantsRevoke));
 
         // Las imágenes compartidas: id y desplazamiento validados antes de salir.
         let image_id = "20261105T101500Z-0123456789abcdef";

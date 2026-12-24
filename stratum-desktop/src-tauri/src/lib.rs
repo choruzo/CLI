@@ -193,6 +193,7 @@ pub fn run() {
             commands::desktop_approver_unlock,
             commands::desktop_approver_lock,
             commands::desktop_approve,
+            commands::desktop_revoke_grant,
             commands::desktop_deny,
             commands::desktop_answer_questions,
             commands::desktop_decide_plan,

@@ -87,8 +87,8 @@
         'Aprueba esta solicitud y, durante ' +
         grant[1] +
         ' minutos, cada llamada siguiente de ' +
-        grant[2] +
-        ' en esta sesión, sin preguntar. Lo que exige una política sigue preguntándose.'
+        grant[2].replace(' (any target)', ' (cualquier destino)').replace(' on ', ' en ') +
+        ' en esta sesión, sin preguntar. Puedes revocarlo antes. Lo que exige una política sigue preguntándose.'
       );
     }
     return text;

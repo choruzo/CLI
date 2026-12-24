@@ -1518,10 +1518,10 @@ durante ese tiempo (`docs/protocol.md`; reglas en `protocol/resolve.ts`).
 - **Lista y revocar**: `GrantsPanel` (en `SessionDetail`, también en la vista *Asistente*) pinta
   `snapshot.grants`: tool, target y minutos que quedan (hacia arriba; se refresca cada 30 s). Una concesión con
   `expiresAt` pasado se oculta aunque no haya llegado su `grant.ended`. *Revoke* llama a `grants.revoke`
-  (`dot_grants_revoke`, `MainMethod::GrantsRevoke`, solo en `DOT_METHODS`): **va por la conexión principal con la
+  (`dot_grants_revoke`, `MainMethod::GrantsRevoke`; Desktop hace lo mismo con `desktop_revoke_grant`): **va por la conexión principal con la
   capacidad `control`**, sin broker ni confirmación nativa, porque solo resta autoridad. Sin optimismo: la fila
   la retira la foto (`grant.ended`); un error se enseña y un «sin respuesta» no se repite.
-- Tests: `src/app/Grants.test.tsx`, `link.rs` (unidad), `revocar_una_concesion_sale_por_dot_con_operation_id_y_no_por_desktop`
+- Tests: `src/app/Grants.test.tsx`, `link.rs` (unidad), `revocar_una_concesion_sale_por_la_conexion_principal_con_operation_id`
   (`tests/link.rs`), `wire.rs` y `tests/architecture.test.ts`.
 - *Probado en real 2026-11-04*: `npm run e2e:memory` (`e2e/memory.e2e.mjs`, la ventana con tauri-driver, un `stratumd`
   real y un modelo real de NaN, `NAN_API_KEY`): una decisión sembrada sale con «Extracted automatically» y el secreto

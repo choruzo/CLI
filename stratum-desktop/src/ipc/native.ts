@@ -224,7 +224,14 @@ export interface NativeBridge {
   unlockApprovals(): Promise<void>;
   lockApprovals(): Promise<void>;
   /** Abre la confirmación nativa; resuelve solo si la persona confirma allí. */
-  approve(sessionId: string, approvalId: string, opts: { forSession: boolean }): Promise<void>;
+  approve(
+    sessionId: string,
+    approvalId: string,
+    /** `grantMinutes`: no volver a preguntar por esa herramienta y destino durante ese rato. */
+    opts: { forSession: boolean; grantMinutes?: 10 | 30 | 60 },
+  ): Promise<void>;
+  /** Revocar una concesión vigente: solo resta, va por la conexión principal y sin confirmar. */
+  revokeGrant(sessionId: string, grantId: string): Promise<unknown>;
   deny(sessionId: string, approvalId: string): Promise<void>;
   /** `null` omite la tanda (directo); con respuestas, confirmación nativa. */
   answerQuestions(sessionId: string, requestId: string, answers: QuestionAnswerInput[] | null): Promise<void>;
@@ -341,7 +348,9 @@ export const tauriBridge: NativeBridge = {
   approverStatus: () => invoke<ApproverStatus>('desktop_approver_status'),
   unlockApprovals: () => invoke('desktop_approver_unlock'),
   lockApprovals: () => invoke('desktop_approver_lock'),
-  approve: (sessionId, approvalId, { forSession }) => invoke('desktop_approve', { sessionId, approvalId, forSession }),
+  approve: (sessionId, approvalId, { forSession, grantMinutes }) =>
+    invoke('desktop_approve', { sessionId, approvalId, forSession, grantMinutes: grantMinutes ?? null }),
+  revokeGrant: (sessionId, grantId) => invoke<unknown>('desktop_revoke_grant', { sessionId, grantId }),
   deny: (sessionId, approvalId) => invoke('desktop_deny', { sessionId, approvalId }),
   answerQuestions: (sessionId, requestId, answers) =>
     invoke('desktop_answer_questions', { sessionId, requestId, answers }),

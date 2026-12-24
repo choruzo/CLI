@@ -28,6 +28,7 @@ const COMMANDS: &[&str] = &[
     "desktop_project_memory_forget",
     "desktop_project_memory_documents",
     "desktop_cancel_job",
+    "desktop_revoke_grant",
     "desktop_git_changes",
     "desktop_git_diff",
     "desktop_start_run",

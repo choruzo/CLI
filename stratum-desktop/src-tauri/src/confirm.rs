@@ -110,7 +110,7 @@ impl<R: Runtime> Presenter for TauriPresenter<R> {
         }
         let mut builder = tauri::WebviewWindowBuilder::new(&self.app, &label, page_url(SCHEME))
             .title("Confirmar — Stratum Desktop")
-            .inner_size(480.0, 560.0)
+            .inner_size(480.0, 680.0)
             .min_inner_size(360.0, 360.0)
             .minimizable(false)
             .maximizable(false)

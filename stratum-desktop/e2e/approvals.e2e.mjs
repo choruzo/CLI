@@ -1,8 +1,9 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, scryptSync } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { startMockLlm, text, toolCall } from '../../stratum-cli/scripts/tui/mock-llm.mjs';
 import { e2eConfig, launch, makeHome, send, waitForIdle, waitForReady } from './harness.mjs';
 import { nativeWindows } from './native-window.mjs';
@@ -18,6 +19,8 @@ import { nativeWindows } from './native-window.mjs';
  *     → tarjeta bloqueada → Desbloquear (ventana `desktop-unlock`)
  *     → Aprobar → confirmación (ventana `desktop-confirm`) → el fichero existe
  *   + cancelar la confirmación no envía nada; denegar va directo; preguntas
+ *   + permitir 10 minutos: no vuelve a preguntar hasta que se revoca
+ *   + modo código, entorno que pide su frase: se teclea en la ventana nativa
  */
 
 const KEY = `clave-e2e-${randomBytes(6).toString('hex')}`;
@@ -55,7 +58,8 @@ const script = ({ messages, last, said }) => {
   if (said.includes('pregunta')) {
     return toolCall('question', { questions: [{ question: '¿Qué entorno?', options: ['pruebas', 'producción'] }] });
   }
-  if (said.includes('guarda')) return [...text('Lo guardo.', 30), ...toolCall('write_file', { path: 'outputs/.env', content: 'TOKEN=1\n' })];
+  if (said.includes('cambia')) return toolCall('write_file', { path: 'nota.txt', content: 'hola\n' });
+  if (said.includes('guarda')) return [...text('Lo guardo.', 30), ...toolCall('write_file', { path: 'outputs/.env', content: said.includes('de nuevo') ? 'TOKEN=2\n' : 'TOKEN=1\n' })];
   return text('Vale.', 30);
 };
 
@@ -63,6 +67,7 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
   let app;
   let mock;
   let main;
+  let project;
   const s = () => app.session;
 
   let win;
@@ -86,6 +91,11 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
     await s().execute(`document.querySelector('[data-e2e-target="1"]')?.removeAttribute('data-e2e-target')`);
   }
   const authority = () => s().execute(`return document.querySelector('.pending-requests__authority')?.getAttribute('data-state') ?? null`);
+  const switchMode = (label) =>
+    s().execute(
+      `[...document.querySelectorAll('.mode-switch [role="radio"]')].find((b) => b.textContent.includes(arguments[0])).click()`,
+      label,
+    );
   const cards = () => s().execute(`return document.querySelectorAll('.pending-card').length`);
 
   /** Pulsa `label` en la tarjeta; se abre la confirmación nativa; se confirma (o se cancela) allí. */
@@ -143,9 +153,12 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
     const config = (baseUrl) => {
       const value = e2eConfig(baseUrl);
       value.provider.providers.e2e.model = 'mock-model';
+      // Todo cambio en este equipo pide teclear su nombre (no aplica al asistente, que va a su carpeta).
+      value.environments = { equipo: { match: ['local'], policy: 'confirm-always', confirmation: 'typed' } };
       return value;
     };
-    app = await launch({ home, mock, config });
+    project = realpathSync(mkdtempSync(join(tmpdir(), 'stratum-e2e-proj-')));
+    app = await launch({ home, mock, config, env: { STRATUM_E2E_PICK: project } });
     await waitForReady(app.session);
     win = nativeWindows(app.session);
     main = await win.current();
@@ -153,6 +166,7 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
   after(async () => {
     await app?.close();
     await mock?.close();
+    if (project) rmSync(project, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   });
 
   it('bloqueado: la tarjeta se ve y no resuelve; en la principal no hay campo de clave', async () => {
@@ -209,6 +223,57 @@ describe('aprobar desde Desktop (E2E, broker nativo y confirmación)', () => {
     await confirmNative('Enviar respuestas', { expect: [/Enviar respuestas/, /producción/] });
     await s().waitForText('Anotado: producción.', { timeout: 30_000 });
     await waitForIdle(s());
+  });
+
+  it('un entorno que pide su frase: se teclea en la ventana nativa y sin ella no se aprueba', async () => {
+    await switchMode('Código');
+    await s().clickButton('Elegir carpeta…');
+    await s().waitForText(basename(project), { timeout: 20_000 });
+    await send(s(), 'cambia la nota');
+    await s().waitForText('Pide su frase de confirmación', { timeout: 60_000 });
+    assert.equal(await s().execute(`return document.querySelector('.pending-card [data-phrase] code').textContent`), 'local');
+    // Ni para la sesión ni durante un rato: de una en una.
+    assert.equal(await cardButton('Permitir en esta sesión'), null);
+    assert.equal(await cardButton('10 min'), null);
+    assert.equal(existsSync(join(project, 'nota.txt')), false);
+    await confirmNative('Aprobar', {
+      phrase: 'local',
+      expect: [/write_file/, /Para aprobar, escribe local/, /equipo/, /se aprueba de una en una/],
+      name: 'confirmar-frase',
+    });
+    await s().waitFor(() => existsSync(join(project, 'nota.txt')), { timeout: 30_000, message: 'el fichero' });
+    await waitForIdle(s());
+    await switchMode('Chat');
+    await s().waitForText('Anotado: producción.', { timeout: 20_000 });
+  });
+
+  it('permitir 10 minutos: la ventana dice cuánto y qué, no vuelve a preguntar y se revoca', async () => {
+    const saved = join(conversationDir(), 'outputs', '.env');
+    const grants = () => s().execute(`return [...document.querySelectorAll('.active-grants li')].map((li) => li.innerText)`);
+    await send(s(), 'guarda con permiso');
+    await s().waitFor(async () => (await cards()) === 1, { timeout: 60_000, message: 'otra aprobación' });
+    await win.shot('tarjeta-concesion');
+    await confirmNative('10 min', {
+      expect: [/Permitir 10 minutos/, /durante 10 minutos, cada llamada siguiente de write_file/, /Puedes revocarlo antes/],
+      reject: [/any target| on local/],
+      name: 'confirmar-concesion',
+    });
+    await s().waitFor(async () => (await cards()) === 0, { timeout: 30_000, message: 'la tarjeta se retira' });
+    await waitForIdle(s());
+    assert.match((await grants()).join(), /write_file[\s\S]*quedan 10 min/);
+
+    // La siguiente no pregunta: se hace.
+    await send(s(), 'guarda de nuevo');
+    await s().waitFor(() => readFileSync(saved, 'utf-8') === 'TOKEN=2\n', { timeout: 60_000, message: 'guardado sin preguntar' });
+    await waitForIdle(s());
+    assert.equal(await cards(), 0);
+    await win.shot('concesion-vigente');
+
+    // Revocar va directo; que vuelve a preguntar lo comprueba el caso siguiente.
+    const before = await win.handles();
+    await s().click(await s().find('.active-grants button'));
+    await s().waitFor(async () => (await grants()).length === 0, { message: 'el permiso se retira' });
+    assert.deepEqual(await win.handles(), before);
   });
 
   it('bloquear suelta la autoridad', async () => {

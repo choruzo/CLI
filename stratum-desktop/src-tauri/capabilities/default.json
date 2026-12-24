@@ -50,6 +50,7 @@
     "allow-desktop-project-memory-forget",
     "allow-desktop-project-memory-documents",
     "allow-desktop-cancel-job",
+    "allow-desktop-revoke-grant",
     "allow-desktop-git-changes",
     "allow-desktop-git-diff",
     "allow-desktop-start-run",

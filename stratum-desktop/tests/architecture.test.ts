@@ -184,6 +184,7 @@ describe('el webview solo conoce el contrato', () => {
       'desktop_retry',
       'desktop_revert',
       'desktop_revert_plan',
+      'desktop_revoke_grant',
       'desktop_save_pasted_image',
       'desktop_session_turns',
       'desktop_set_agent',
@@ -310,10 +311,15 @@ describe('aprobar desde Desktop: las mismas piezas que Dot (M8/M9)', () => {
     expect(commands).toMatch(/if !action\.needs_confirmation\(\) \{\s*return state\.broker\.resolve\(action\)/);
     expect(commands).toMatch(/\.confirm\s*\.request\(/);
     expect(commands).toMatch(/resolve_confirmed\(confirmed\)/);
-    // La frase no viaja desde el webview, ni una concesión con caducidad (revocarla es de Dot).
+    // La frase no viaja desde el webview; la duración de una concesión sí, y la enseña la ventana.
     const approve = /pub async fn desktop_approve<R: Runtime>\(([\s\S]*?)\) ->/.exec(commands)?.[1] ?? '';
-    expect(approve).not.toMatch(/phrase|grant/);
-    expect(commands).toMatch(/grant_minutes: None/);
+    expect(approve).not.toMatch(/phrase/);
+    expect(approve).toMatch(/grant_minutes: Option<u8>/);
+    expect(commands).toMatch(/phrase: None/);
+    // Revocar solo resta: va por la conexión principal, nunca por el broker.
+    const revoke = /pub async fn desktop_revoke_grant\(([\s\S]*?)\n\}/.exec(commands)?.[0] ?? '';
+    expect(revoke).toMatch(/\.link\s*\.call\(CallAction::GrantsRevoke/);
+    expect(revoke).not.toMatch(/broker/);
     // Ningún comando confirma; solo la página nativa, y solo para su ventana.
     expect(commands).not.toMatch(/\.confirm\(&|ConfirmedAction/);
     const confirmers = rust.filter((f) => /\.confirm\(&link, &broker/.test(rustCode(f))).map(rel);

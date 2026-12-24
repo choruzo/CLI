@@ -37,6 +37,7 @@ import {
 } from './components/chat/ConversationView';
 import type { ModelChoice, ModelsOffer } from './components/chat/ModelPicker';
 import { imageRequest, type CommandName } from './components/chat/commands';
+import { ActiveGrants } from './components/chat/ActiveGrants';
 import { PendingRequests } from './components/chat/PendingRequests';
 import { BrowserPanel, loadRightPanel, saveRightPanel, type RightPanel } from './components/browser/BrowserPanel';
 import { ChangesPanel } from './components/code/ChangesPanel';
@@ -874,6 +875,7 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
               pending={
                 <>
                   {side && side.sessionId === selectedId && <SideAnswer side={side} onClose={() => setSide(null)} />}
+                  <ActiveGrants snapshot={snapshot} canControl={connection.kind === 'connected' && connection.capabilities.includes('control')} native={native} />
                   <PendingRequests items={pendingOf(snapshot)} snapshot={snapshot} connected={connected} native={native} />
                 </>
               }

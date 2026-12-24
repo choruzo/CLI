@@ -11,6 +11,7 @@ import {
   checkApprovalResolution,
   checkQuestionAnswers,
   type ProtocolApproval,
+  type ProtocolApprovalGrant,
   type ProtocolPlanRequest,
   type ProtocolQuestionAnswer,
   type ProtocolQuestionRequest,
@@ -60,13 +61,31 @@ export interface ApprovalChoices {
   allowSession: boolean;
   /** Para aprobar hay que teclear esta frase (en la ventana de confirmación). */
   phrase: string | null;
+  /** Permitir 10, 30 o 60 minutos: solo si el anfitrión lo ofrece, y nunca en lo forzado ni con frase. */
+  grant: boolean;
 }
 
 export function approvalChoices(approval: ProtocolApproval): ApprovalChoices {
   return {
     allowSession: checkApprovalResolution(approval, 'allow-all', undefined) === null,
     phrase: approval.confirmPhrase ?? null,
+    grant: checkApprovalResolution(approval, 'approve', undefined, { minutes: 10 }) === null,
   };
+}
+
+/**
+ * Las concesiones vigentes de una foto. Una cuyo `expiresAt` ya pasó se oculta
+ * aunque su `grant.ended` no haya llegado: quien la termina es el anfitrión.
+ */
+export function activeGrants(snapshot: ProtocolSessionSnapshot, now: number): ProtocolApprovalGrant[] {
+  return (snapshot.grants ?? [])
+    .filter((g) => g.sessionId === snapshot.session.id && g.expiresAt > now)
+    .sort((a, b) => a.expiresAt - b.expiresAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Minutos que quedan, hacia arriba: una concesión viva nunca dice «0 min». */
+export function grantMinutesLeft(grant: ProtocolApprovalGrant, now: number): number {
+  return Math.max(1, Math.ceil((grant.expiresAt - now) / 60_000));
 }
 
 /** Lo que la persona eligió para cada pregunta: una opción, o un texto propio. */
@@ -176,6 +195,10 @@ const NOT_SENT: Record<string, string> = {
   'This request can only be resolved in its terminal.': 'Esta solicitud solo se puede resolver en su terminal.',
   'This request asks for a confirmation phrase Dot cannot send. Resolve it in its terminal.':
     'Esta solicitud pide una frase que no se puede enviar desde aquí. Resuélvela en su terminal.',
+  '“Allow for this session” is not available for this request.':
+    '«Permitir en esta sesión» no vale para esta solicitud. No se ha enviado nada.',
+  '“Allow for a while” is not available for this request.':
+    'Permitirlo durante un rato no vale para esta solicitud. No se ha enviado nada.',
   'Not connected to the Stratum daemon.': 'Sin conexión con el daemon de Stratum.',
 };
 

@@ -72,7 +72,8 @@ npm run smoke:clients            # Desktop ↔ Dot ↔ CLI contra un stratumd re
   clave de aprobador (`stratum approvals set-key`; la ventana principal no la ve); aprobar, «permitir
   en esta sesión», enviar respuestas y aprobar un plan se confirman en otra ventana nativa. Denegar,
   omitir y rechazar van directos. El desbloqueo dura 10 minutos, hasta «Bloquear» o hasta cerrar
-  Desktop. Sin concesiones con caducidad (son de Dot).
+  Desktop. También se puede permitir 10, 30 o 60 minutos (esa herramienta y destino, en esa sesión);
+  los permisos vigentes se ven sobre el campo de mensaje y se revocan desde ahí.
 - **Memoria del asistente**: en el panel *Contexto y memoria* (también sin elegir sesión), lo que el
   asistente recuerda de una conversación a otra: buscar, ver de dónde salió, abrir su conversación y
   olvidar (con confirmación en la página). Se recarga al terminar cada turno; nada de lo recordado

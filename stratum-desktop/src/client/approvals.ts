@@ -9,12 +9,13 @@
  *  - **Sin reintentos**: una resolución es mutante. Enviada y sin respuesta, el
  *    resultado es desconocido; se dice, se pide una foto y no se reenvía.
  *  - Nunca se resuelve sola: cada llamada sale de un clic de la persona.
- *  - **Lo sensible se confirma fuera**: aprobar, «en esta sesión», enviar
+ *  - **Lo sensible se confirma fuera**: aprobar, «en esta sesión», durante un rato, enviar
  *    respuestas y aprobar un plan abren la confirmación nativa. Cancelarla no
  *    es un error: no salió nada y la tarjeta vuelve a estar como antes.
  */
 import type { ApproverStatus, CommandError, NativeBridge, QuestionAnswerInput } from '../ipc/native';
 import { toCommandError } from '../ipc/native';
+import type { ProtocolGrantMinutes } from '../protocol';
 import { describeResolutionError, type HumanInputItem } from '../view/interactions';
 import { createStore } from './store';
 
@@ -113,6 +114,15 @@ export function resolver(native: NativeBridge, item: HumanInputItem) {
         item,
         forSession ? 'Permitir en esta sesión' : 'Aprobar',
         () => native.approve(sessionId, id, { forSession }),
+        true,
+      ),
+    /** Aprobar y no volver a preguntar por esa herramienta y destino durante `minutes`. */
+    approveFor: (minutes: ProtocolGrantMinutes) =>
+      send(
+        native,
+        item,
+        `Permitir ${minutes} minutos`,
+        () => native.approve(sessionId, id, { forSession: false, grantMinutes: minutes }),
         true,
       ),
     deny: () => send(native, item, 'Denegar', () => native.deny(sessionId, id), false),

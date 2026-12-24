@@ -10,7 +10,7 @@ import { approvalsStore } from './client/approvals';
 import { initialProtocolState, protocolStore } from './client/protocol-store';
 import { uiStore } from './client/ui-store';
 import type { ApproverStatus, ConnectionState, DesktopEvent, NativeBridge } from './ipc/native';
-import type { ProtocolChatMessage, ProtocolSession } from './protocol';
+import type { ProtocolApproval, ProtocolApprovalGrant, ProtocolChatMessage, ProtocolSession } from './protocol';
 import { STRATUM_PROTOCOL_REVISION } from './protocol';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(() => Promise.resolve([])), Channel: class {} }));
@@ -116,6 +116,7 @@ function rig() {
     unlockApprovals: vi.fn(async () => undefined),
     lockApprovals: vi.fn(async () => undefined),
     approve: vi.fn(async () => undefined),
+    revokeGrant: vi.fn(async () => ({})),
     deny: vi.fn(async () => undefined),
     answerQuestions: vi.fn(async () => undefined),
     decidePlan: vi.fn(async () => undefined),
@@ -313,11 +314,12 @@ describe('Desktop sobre stratumd (M12)', () => {
     expect(screen.getByText(/no permite a Desktop conducir/)).toBeTruthy();
   });
 
-  async function waitingRig() {
+  async function waitingRig(approval: Partial<ProtocolApproval> = {}) {
     const r = rig();
     render(<App native={r.native} />);
     await r.emit({ type: 'connection', state: connected() });
-    const waiting = sampleSnapshot({ session: idleSession({ state: 'waiting', currentRunId: 'run_1' }) });
+    const base = sampleSnapshot({ session: idleSession({ state: 'waiting', currentRunId: 'run_1' }) });
+    const waiting = { ...base, approvals: base.approvals.map((a) => ({ ...a, ...approval })) };
     await r.emit({
       type: 'overview',
       overview: { sessions: [waiting.session], approvals: waiting.approvals, questions: [], plans: [] },
@@ -358,6 +360,64 @@ describe('Desktop sobre stratumd (M12)', () => {
       snapshot: sampleSnapshot({ session: idleSession({ state: 'running', currentRunId: 'run_1' }), approvals: [] }),
     });
     expect(screen.queryByText('Necesita tu aprobación')).toBeNull();
+  });
+
+  it('durante un rato: solo si el anfitrión lo ofrece, y se pide con su duración', async () => {
+    const plain = await waitingRig({ forced: false, confirmPhrase: undefined });
+    await plain.emit({ type: 'approver', status: { kind: 'ready', expiresAt: Date.now() + 600_000 } });
+    expect(screen.queryByRole('button', { name: 'Permitir 30 minutos' })).toBeNull();
+    cleanup();
+    for (const blocked of [{ forced: true }, { forced: false, confirmPhrase: 'prod-db' }]) {
+      await waitingRig({ ...blocked, grantable: true });
+      expect(screen.getByRole('button', { name: 'Aprobar' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Permitir 30 minutos' })).toBeNull();
+      cleanup();
+    }
+    const { native, emit } = await waitingRig({ forced: false, confirmPhrase: undefined, grantable: true });
+    await emit({ type: 'approver', status: { kind: 'ready', expiresAt: Date.now() + 600_000 } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Permitir 30 minutos' })));
+    expect(native.approve).toHaveBeenCalledWith(SID, 'call_2', { forSession: false, grantMinutes: 30 });
+    expect(screen.getByText(/Permitir 30 minutos: enviado/)).toBeTruthy();
+  });
+
+  it('los permisos vigentes se ven y se revocan; la fila la quita la foto, no el clic', async () => {
+    const { native, emit } = rig();
+    render(<App native={native} />);
+    await emit({ type: 'connection', state: connected() });
+    const now = Date.now();
+    const grant = {
+      id: 'grt_1',
+      sessionId: SID,
+      tool: 'exec',
+      target: 'local',
+      minutes: 30 as const,
+      grantedAt: now,
+      expiresAt: now + 20 * 60_000 - 5_000,
+      grantedBy: { kind: 'remote' as const, client: 'desktop' as const, at: now },
+    };
+    const photo = (grants: ProtocolApprovalGrant[]) =>
+      sampleSnapshot({ session: idleSession(), run: null, approvals: [], grants });
+    await emit({ type: 'overview', overview: { sessions: [idleSession()], approvals: [], questions: [], plans: [] } });
+    await emit({
+      type: 'snapshot',
+      sessionId: SID,
+      snapshot: photo([grant, { ...grant, id: 'grt_2', tool: 'write_file', expiresAt: now - 1 }]),
+    });
+    const panel = screen.getByRole('region', { name: 'Permisos temporales' });
+    expect(panel.textContent).toContain('exec en local');
+    expect(panel.textContent).toContain('quedan 20 min');
+    expect(panel.textContent).not.toContain('write_file');
+
+    vi.mocked(native.revokeGrant).mockRejectedValueOnce({ kind: 'rejected', code: 'NOT_FOUND', reason: null, message: 'x' });
+    const revoke = () => screen.getByRole('button', { name: 'Revocar el permiso de exec en local' });
+    await act(async () => fireEvent.click(revoke()));
+    expect(native.revokeGrant).toHaveBeenCalledWith(SID, 'grt_1');
+    expect(screen.getByText('Ese permiso ya no existe.')).toBeTruthy();
+    expect(native.resyncSession).toHaveBeenCalledWith(SID);
+    await act(async () => fireEvent.click(revoke()));
+    expect(revoke()).toBeTruthy();
+    await emit({ type: 'snapshot', sessionId: SID, snapshot: photo([]) });
+    expect(screen.queryByRole('region', { name: 'Permisos temporales' })).toBeNull();
   });
 
   it('cancelar la confirmación no es un error; un resultado desconocido se dice y pide una foto', async () => {
