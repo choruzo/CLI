@@ -46,7 +46,7 @@ npm run smoke:clients            # Desktop ↔ Dot ↔ CLI contra un stratumd re
   `ClientProfile::DESKTOP`: `core.hello` como `desktop`, rol `operator`, sigue la foto de conjunto y
   **solo** la sesión que se mira) y reenvía cada evento al webview por `desktop://event`, sin
   interpretarlo. `commands.rs` es la **lista blanca tipada** `desktop_*` (no hay método genérico).
-  `prefs.rs` lee `desktop.*` del `.stratumrc.json` global al arrancar. `settings.rs` (+ `settings_cli.rs`, `settings_gate.rs`) es el editor de Ajustes (ver más abajo). `workspace.rs` y
+  `prefs.rs` lee `desktop.*` del `.stratumrc.json` global al arrancar. `settings.rs` (+ `settings_lists.rs`, `settings_cli.rs`, `settings_gate.rs`) es el editor de Ajustes (ver más abajo). `workspace.rs` y
   `files.rs`: las carpetas de conversación (subidas, descargas, vista previa, exportar); cada
   comando recibe el `cwd` de la sesión y Rust solo toca carpetas de su raíz. `os.rs`
   (atajo, notificaciones, logs), `updates.rs`, `window_state.rs`. Salir suelta el enlace y nada más.
@@ -86,10 +86,12 @@ npm run smoke:clients            # Desktop ↔ Dot ↔ CLI contra un stratumd re
   lo lee y lo escribe llamando a la CLI instalada (`stratum config list|set|unset --global`, el valor por la
   entrada estándar): no duplica el esquema ni toca el JSON, y por el protocolo no pasa nada (el daemon no
   expone la configuración). Una lista cerrada de claves en Rust decide el nivel: **A** libre, **B** (candado:
-  guardas, permisos, providers y claves, memoria remota…) pide la ventana de confirmación nativa, **C** (plugins,
-  MCP, SSH, la caja, canales, comandos y listas) solo desde la CLI. El webview solo ve valores con los secretos
+  guardas, permisos, providers y claves, memoria remota, y todas las listas y mapas) pide la ventana de
+  confirmación nativa, **C** (plugins, MCP, SSH, la caja, canales, comando de pruebas, rutas) solo desde la CLI.
+  Las listas (`settings_lists.rs`) se cambian de elemento en elemento, y las que protegen (comandos vigilados,
+  palabras destructivas, textos que se ocultan) solo se refuerzan: aflojarlas es de `stratum config`. El webview solo ve valores con los secretos
   enmascarados. Con una CLI sin `--global`, Ajustes queda en solo lectura. Tabla completa en
-  `docs/STRATUM_CLIENT_ARCHITECTURE.md` §8.1.
+  `docs/STRATUM_CLIENT_ARCHITECTURE.md` §8.4.
 - **Lo que Desktop no hace**: ver el `STRATUM.md` global y editar lo que ejecuta código (nivel C).
 - **Conversaciones de antes de M12**: `stratum desktop import` (una vez). Desktop avisa si quedan;
   no las lee.
@@ -323,6 +325,11 @@ con la CLI compilada antes de abrir la app (si lo arrancase la app colgaría del
 
 | Suite | Qué cubre |
 |---|---|
+| `approvals` | Desbloquear, aprobar, denegar, preguntas, la frase de un entorno y permitir 10 minutos, con las ventanas nativas |
+| `code` | Modo código: carpeta de proyecto, diff, montaje, `/btw`, `/memory`, `/rewind`, navegador del agente (se salta sin Edge/Chrome) y deshacer un turno |
+| `code-init` | `/init`, `/mcp reload` y el panel de subagentes |
+| `memory` | La memoria del asistente: ver, buscar y olvidar |
+| `settings` | Restablecer, quitar un provider y editar listas y mapas, contra la CLI real |
 | `window` | Posición guardada fuera de todo monitor → visible; maximizar/restaurar; «Cerrar» guarda la posición |
 | `chat` | El primer mensaje abre una sesión del daemon (la CLI la ve igual, origen `desktop`); streaming; controles del run; «Detener» la cancela en el daemon; ficheros de `outputs/`; adjuntar y que el asistente lo lea |
 | `lifecycle` | Cerrar Desktop a mitad de un run → el daemon lo termina; reabrir → la misma sesión desde sus fotos; reiniciar el daemon con Desktop abierto → reconecta y se continúa |
@@ -338,7 +345,14 @@ npm run e2e:build                      # app de depuración con la feature e2e
 npm run e2e                            # Linux: xvfb-run -a npm run e2e
 ```
 
-- **Linux**: `webkit2gtk-driver` (`WebKitWebDriver`) y `xvfb`; `cargo install
+Un cuelgue tiene que fallar y decir dónde: cada fichero tiene un tope de 5 minutos
+(`--test-timeout`, en `package.json`), las llamadas síncronas a la CLI uno de 60 s y el job de la CI
+uno de 30 minutos. Con `STRATUM_E2E_ARTIFACTS` (la CI), el log dice por qué paso va cada arranque
+(`[e2e] …`) y, si 10 s después de cerrar la app el proceso sigue vivo, qué lo retiene; en `lifecycle`
+sale siempre una vez, porque deja la app cerrada a propósito. Las suites van de una en una: dos apps
+a la vez dan fallos falsos.
+
+- **Linux**: `webkit2gtk-driver` (`WebKitWebDriver`), `xvfb` y `openbox` (sin gestor de ventanas, maximizar no hace nada); `cargo install
   tauri-driver --locked`. Es lo que corre la CI (`.github/workflows/desktop-e2e.yml`,
   `ubuntu-22.04`), que sube capturas y logs si algo falla
   (`STRATUM_E2E_ARTIFACTS`).
