@@ -163,6 +163,24 @@ export function cliSessions(home) {
 }
 
 /**
+ * Mata al driver y suelta su salida. Lo que él lanzó (WebKit, D-Bus) puede
+ * seguir vivo con ella abierta, y leerla impediría que acabe el proceso del test.
+ */
+function release(driver) {
+  driver.kill();
+  driver.stdout.destroy();
+  driver.stderr.destroy();
+  driver.unref();
+}
+
+/** Si 10 s después de cerrar el proceso sigue vivo, dice qué lo retiene (no lo alarga: `unref`). */
+let linger;
+function reportLinger() {
+  linger = setTimeout(() => step(`sigue vivo por: ${process.getActiveResourcesInfo().join(', ')}`), 10_000);
+  linger.unref();
+}
+
+/**
  * Arranca la app. `config`: objeto a escribir (con `baseUrl` del mock ya
  * dentro) o una función que recibe la `baseUrl`. `daemon: false` no arranca el
  * daemon (para probar la pantalla sin Stratum). Devuelve la sesión y cómo
@@ -172,6 +190,7 @@ export async function launch({ home = makeHome(), config, env = {}, mock, daemon
   const llm = mock ?? (await startMockLlm());
   const value = typeof config === 'function' ? config(llm.baseUrl) : (config ?? e2eConfig(llm.baseUrl));
   writeConfig(home, value);
+  clearTimeout(linger);
   if (daemon) {
     step('arranca el daemon');
     startDaemon(home);
@@ -198,7 +217,7 @@ export async function launch({ home = makeHome(), config, env = {}, mock, daemon
     // Desktop conecta con el daemon.
     await session.waitForElement('.titlebar', { timeout: 30_000 });
   } catch (err) {
-    driver.kill();
+    release(driver);
     if (!mock) await llm.close();
     throw new Error(`No arrancó la app: ${err.message}\n--- tauri-driver ---\n${driverLog}`);
   }
@@ -217,7 +236,7 @@ export async function launch({ home = makeHome(), config, env = {}, mock, daemon
       step('cierra la app');
       await saveArtifacts(session, home, driverLog);
       await session.close();
-      driver.kill();
+      release(driver);
       await new Promise((r) => setTimeout(r, 800));
       if (!keepHome) {
         step('para el daemon');
@@ -225,6 +244,7 @@ export async function launch({ home = makeHome(), config, env = {}, mock, daemon
       }
       if (!keepMock && !mock) await llm.close();
       if (!keepHome) rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+      reportLinger();
     },
   };
 }
