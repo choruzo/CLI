@@ -162,7 +162,7 @@ function str(v: unknown): string | undefined {
  * (`mcp.readOnlyTools`, solo de la config global)? Se compara con el nombre
  * registrado exacto (`mcpToolName`), también cuando lleva hash o va recortado.
  */
-function isDeclaredReadOnlyMcp(
+export function isDeclaredReadOnlyMcp(
   name: string,
   config?: Partial<Pick<StratumConfig, 'mcp'>>,
 ): boolean {

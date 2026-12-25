@@ -327,6 +327,7 @@ const VETO_LABEL = {
   plan: 'el modo plan',
   steering: 'un mensaje nuevo del usuario',
   plugin: 'un plugin',
+  repeat: 'repetirse demasiado',
 } as const;
 
 const PAUSE_PHASE_LABEL = {

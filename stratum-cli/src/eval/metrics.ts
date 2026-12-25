@@ -400,9 +400,10 @@ export function computeMetrics(records: readonly TraceRecord[], now = 0): RunMet
         // El usuario escribió antes del dispatch: no es una política que
         // bloquee, es el lote que vuelve al modelo. Se cuenta por lote.
         invalidated.add(`${s.turn}:${lastModel}`);
-      } else if (ev === 'veto') vetoes++;
-      else if (ev === 'repeat') {
+      } else if (ev === 'repeat' || (ev === 'veto' && s.data.source === 'repeat')) {
         // Ni aviso del agente ni veto: ya cuenta en `repeatedCalls`, desde los pasos.
+      } else if (ev === 'veto') {
+        vetoes++;
       } else if (ev === 'confirmation') {
         const d = s.data.decision;
         // M17: una llamada cubierta por una concesión no se le preguntó a nadie.

@@ -173,7 +173,9 @@ export type TraceRuntimeEvent =
         | 'toolset'
         | 'plan'
         | 'steering'
-        | 'plugin';
+        | 'plugin'
+        // Lectura idéntica de más (`agent/repeat.ts`): la corta el loop, no una política.
+        | 'repeat';
       tool: string;
       callId: string;
       reason: string;

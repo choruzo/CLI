@@ -3093,7 +3093,11 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
         pidió. Queda en la rama `feat/companion-look-first`. Otro FAIL de esa medición era del
         criterio de la cita, que confundía «el siguiente es el de las 19:45» con recomendarlo; está
         corregido. Los bucles de `qwen4` al razonar (la misma búsqueda más de 20 veces, pese al aviso
-        de llamada repetida) siguen sin resolver.
+        de llamada repetida) los corta el runtime desde el mismo día: la cuarta lectura idéntica no
+        se ejecuta y, si insiste, contesta sin tools (`agent/repeat.ts`). Los dos escenarios que
+        entraban en bucle aciertan 12/12, y el corte actuó en 5 de esas pasadas; los 24, 21/24 en
+        una pasada. **No cubre** repetir la consulta cambiando un argumento (los trenes, minuto a
+        minuto).
       - Sin probar en Linux.
 
     **Partes**:

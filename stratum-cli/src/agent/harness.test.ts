@@ -550,6 +550,113 @@ describe('ReactLoop', () => {
     });
   });
 
+  describe('corte de llamadas repetidas', () => {
+    type Req = import('../providers/base.js').CompletionRequest;
+    const setup = (rounds: ReturnType<typeof makeTextRound>[], config = defaultConfig) => {
+      const ran: string[] = [];
+      const registry = new ToolRegistry();
+      for (const name of ['read_file', 'web_search', 'write_file', 'mcp__bus__next']) {
+        const base = noopTool(name, 'salida');
+        registry.register({
+          ...base,
+          execute: async (input: never, ctx: never) => {
+            ran.push(name);
+            return base.execute(input, ctx);
+          },
+        });
+      }
+      const requests: Req[] = [];
+      const provider = new MockProvider(rounds);
+      const complete = provider.complete.bind(provider);
+      provider.complete = (req: Req) => {
+        requests.push({ ...req, messages: [...req.messages] });
+        return complete(req);
+      };
+      const messages: Message[] = [{ role: 'system', content: 'sys' }];
+      const loop = new ReactLoop(provider, registry, messages, config, 'test-model', 32768);
+      return { loop, ran, requests, messages };
+    };
+    const same = (n: number, name = 'read_file') =>
+      Array.from({ length: n }, (_, i) => makeToolCallRound(`c${i}`, name, { value: 'a' }));
+
+    it('la cuarta lectura idéntica no se ejecuta y el modelo recibe el porqué', async () => {
+      const { loop, ran, requests } = setup([...same(4), makeTextRound('listo')]);
+      const events = await collectEvents(loop.run());
+      expect(ran).toHaveLength(3);
+      const err = events.find((e) => e.type === 'tool_error');
+      expect(err).toMatchObject({ id: 'c3', recoverable: true });
+      // Sin `blocked`: un cliente del protocolo ya instalado no conoce ese origen.
+      expect(err).not.toHaveProperty('blocked', 'repeat');
+      expect(requests.at(-1)?.toolChoice).toBeUndefined();
+      expect(events.at(-1)).toEqual({ type: 'done', stopReason: 'stop' });
+    });
+
+    it('si insiste, la petición siguiente va sin tools y el turno acaba con respuesta', async () => {
+      const { loop, ran, requests, messages } = setup([
+        ...same(5),
+        makeTextRound('esto es lo que sé'),
+      ]);
+      const events = await collectEvents(loop.run());
+      expect(ran).toHaveLength(3);
+      expect(requests).toHaveLength(6);
+      expect(requests.map((r) => r.toolChoice)).toEqual([...Array(5).fill(undefined), 'none']);
+      expect(requests[5]?.tools?.length).toBeGreaterThan(0);
+      expect(messages.at(-2)?.content).toContain('tools are off');
+      expect(events.at(-1)).toEqual({ type: 'done', stopReason: 'stop' });
+    });
+
+    it('un backend que ignora toolChoice: el turno se cierra sin ejecutar nada más', async () => {
+      const { loop, ran, messages } = setup(same(12));
+      const events = await collectEvents(loop.run());
+      expect(ran).toHaveLength(3);
+      expect(messages.filter((m) => m.role === 'tool')).toHaveLength(6);
+      expect(events.at(-2)).toMatchObject({
+        type: 'warning',
+        message: expect.stringMatching(/^repeated_calls:/),
+      });
+      expect(events.at(-1)).toEqual({ type: 'done', stopReason: 'max_iterations' });
+      expectValidToolPairing(messages);
+    });
+
+    it('alternar dos búsquedas también se corta', async () => {
+      const rounds = Array.from({ length: 8 }, (_, i) =>
+        makeToolCallRound(`c${i}`, 'web_search', { value: i % 2 ? 'a' : 'b' }),
+      );
+      const { loop, ran } = setup([...rounds, makeTextRound('fin')]);
+      await collectEvents(loop.run());
+      expect(ran).toHaveLength(6);
+    });
+
+    it('un cambio entre medias pone la cuenta a cero', async () => {
+      const { loop, ran } = setup([
+        ...same(3),
+        makeToolCallRound('w', 'write_file', { value: 'a' }),
+        ...same(3),
+        makeTextRound('fin'),
+      ]);
+      const events = await collectEvents(loop.run());
+      expect(ran).toHaveLength(7);
+      expect(events.some((e) => e.type === 'tool_error')).toBe(false);
+    });
+
+    it('repetir algo que actúa no se corta; una lectura MCP declarada, sí', async () => {
+      const write = setup([...same(6, 'write_file'), makeTextRound('fin')]);
+      await collectEvents(write.loop.run());
+      expect(write.ran).toHaveLength(6);
+
+      const mcp = setup([...same(4, 'mcp__bus__next'), makeTextRound('fin')], {
+        ...defaultConfig,
+        mcp: { ...defaultConfig.mcp, readOnlyTools: { bus: ['next'] } },
+      });
+      await collectEvents(mcp.loop.run());
+      expect(mcp.ran).toHaveLength(3);
+
+      const undeclared = setup([...same(5, 'mcp__bus__next'), makeTextRound('fin')]);
+      await collectEvents(undeclared.loop.run());
+      expect(undeclared.ran).toHaveLength(5);
+    });
+  });
+
   it('injects tool error into history and continues loop (inject & recover)', async () => {
     const registry = new ToolRegistry();
     // Tool that always fails

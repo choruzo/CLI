@@ -241,8 +241,9 @@ describe('stratumd — varios clientes', () => {
     t = await startTestDaemon({ highWaterBytes: 2_000, subscriptionQueue: 16 });
     // Mucho más de lo que absorbe el buffer del canal: 120 salidas de ~8 KB.
     const rounds = [];
+    // Cada una desde otra línea: las lecturas idénticas las corta el loop.
     for (let i = 0; i < 120; i++)
-      rounds.push(makeToolCallRound(`c${i}`, 'read_file', { path: 'big.txt' }));
+      rounds.push(makeToolCallRound(`c${i}`, 'read_file', { path: 'big.txt', offset: i + 1 }));
     rounds.push(textRound(['listo']));
     const cwd = t.project('p', rounds, { agent: { maxIterations: 200 } });
     writeFileSync(

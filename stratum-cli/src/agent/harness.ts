@@ -40,7 +40,7 @@ import {
   isToolVisibleForProfile,
 } from '../tools/registry.js';
 import { READ_ONLY_TOOLSET, requirePlanViolation } from '../tools/call-policy.js';
-import { callEffects } from '../tools/environments.js';
+import { callEffects, isDeclaredReadOnlyMcp } from '../tools/environments.js';
 import {
   PLAN_ALLOWLIST,
   PLAN_READ_ONLY_CALL_TOOLS,
@@ -63,7 +63,16 @@ import type { PauseUnit } from './pause.js';
 import type { PluginHost } from '../plugins/host.js';
 import type { PluginAgentRef } from '../plugins/api.js';
 import { CANCELLED_BY_USER, appendRuntimeNotice } from './cancel.js';
-import { RepeatTracker, formatRepeatNotice } from './repeat.js';
+import {
+  FINAL_ANSWER_NOTICE,
+  MAX_STUCK_ROUNDS,
+  OBSERVING_TOOLS,
+  REPEAT_CUT_ERROR,
+  REPEAT_CUT_SUGGESTION,
+  REPEAT_STOP_WARNING,
+  RepeatTracker,
+  formatRepeatNotice,
+} from './repeat.js';
 import { MAIN_JOB_SCOPE } from '../jobs/types.js';
 import { formatJobNotificationLine, formatJobNotifications } from '../tools/jobs.js';
 import { SUPERSEDED_BY_STEERING, formatRuntimeUpdates, isRuntimeUpdatesMessage } from './inbox.js';
@@ -1347,6 +1356,10 @@ export class ReactLoop {
     this._turnCost = emptyCostTotal();
     // Ventana de llamadas repetidas: la de este agente en este run.
     const repeats = new RepeatTracker();
+    // Rondas seguidas en las que todo lo pedido se cortó por repetido.
+    let stuckRounds = 0;
+    const isRead = (name: string): boolean =>
+      OBSERVING_TOOLS.has(name) || isDeclaredReadOnlyMcp(name, this.config);
     loopLog.debug('run start', {
       mode,
       messages: this.messages.length,
@@ -1440,6 +1453,11 @@ export class ReactLoop {
         yield { type: 'done', stopReason: 'error' };
         return;
       }
+      // Lo compactado ya no está delante del modelo: volver a leerlo es legítimo.
+      if (comprResult.kind === 'compressed' || comprResult.kind === 'truncated') {
+        repeats.reset();
+        stuckRounds = 0;
+      }
       // Un resumen que no llega cae al truncado duro: sin este aviso el usuario
       // solo vería que el agente ha olvidado cosas.
       if (
@@ -1513,6 +1531,9 @@ export class ReactLoop {
         const batch = inbox.drain(jobScope, opts?.trace);
         jobNotices = batch?.jobs ?? [];
         if (batch) {
+          // El usuario dijo algo o terminó un job: lo leído antes puede haber cambiado.
+          repeats.reset();
+          stuckRounds = 0;
           appendRuntimeNotice(
             this.messages,
             formatRuntimeUpdates(batch, (n) =>
@@ -1553,9 +1574,13 @@ export class ReactLoop {
         };
       }
 
+      // El modelo no sale del bucle: esta petición solo admite una respuesta. Las
+      // tools siguen viajando para no romper el prefijo cacheado.
+      const finalAnswer = stuckRounds >= MAX_STUCK_ROUNDS;
       const request: CompletionRequest = {
         messages: this.messages,
         tools: tools.length > 0 ? tools : undefined,
+        ...(finalAnswer && tools.length > 0 ? { toolChoice: 'none' as const } : {}),
         stream: true,
         model: this.model,
         signal,
@@ -1950,11 +1975,24 @@ export class ReactLoop {
         continue;
       }
 
+      // Un backend que ignora `toolChoice: 'none'`: nada se ejecuta y el turno acaba.
+      if (finalAnswer) {
+        loopLog.warn('turn stopped: repeated tool calls', { iter });
+        for (const call of readyCalls) {
+          const o = this.repeatCutOutcome(opts?.trace, call, fmt);
+          yield o.event;
+          this.messages.push(o.message);
+        }
+        yield { type: 'warning', message: REPEAT_STOP_WARNING };
+        yield { type: 'done', stopReason: 'max_iterations' };
+        return;
+      }
+
       // -----------------------------------------------------------------------
       // Hito 7 — Plan & Execute: separar las tools de control de plan y aplicar
       // el allowlist read-only del modo plan ANTES de despachar nada normal.
       // -----------------------------------------------------------------------
-      const regularCalls: ToolCallReady[] = [];
+      let regularCalls: ToolCallReady[] = [];
       const updatePlanCalls: ToolCallReady[] = [];
       const delegateCalls: ToolCallReady[] = [];
       let presentPlanCall: ToolCallReady | null = null;
@@ -2149,6 +2187,24 @@ export class ReactLoop {
         regularCalls.push(call);
       }
 
+      // Lecturas idénticas de más (`agent/repeat.ts`): no se ejecutan.
+      const excess = repeats.excess(regularCalls, isRead);
+      if (excess.size > 0) {
+        const cut = regularCalls.filter((_, i) => excess.has(i));
+        regularCalls = regularCalls.filter((_, i) => !excess.has(i));
+        loopLog.info('repeated tool calls cut', { iter, tools: cut.map((c) => c.name) });
+        for (const call of cut) {
+          const o = this.repeatCutOutcome(opts?.trace, call, fmt);
+          yield o.event;
+          this.messages.push(o.message);
+        }
+      }
+      if (excess.size > 0 && excess.size === readyCalls.length) {
+        stuckRounds++;
+        if (stuckRounds >= MAX_STUCK_ROUNDS)
+          appendRuntimeNotice(this.messages, FINAL_ANSWER_NOTICE);
+      } else if (readyCalls.length > 0) stuckRounds = 0;
+
       // ----- Fase 3: aplicar update_plan (estados vivos) -----
       for (const call of updatePlanCalls) {
         const stepId = String((call.input as { stepId?: unknown }).stepId ?? '');
@@ -2272,7 +2328,7 @@ export class ReactLoop {
         }
 
         // Llamadas repetidas (`agent/repeat.ts`): solo las que llegaron a
-        // ejecutarse, y sin vetar nada. Se avisa al modelo al final del lote, sin
+        // ejecutarse (las de más se cortaron antes del dispatch). Se avisa al modelo al final del lote, sin
         // tocar el system prompt, y la decisión queda en la traza.
         const repeated: { tool: string; count: number }[] = [];
         for (const res of results) {
@@ -2602,6 +2658,34 @@ export class ReactLoop {
   ): { event: AgentEvent; message: Message } {
     trace?.runtime({ event: 'veto', source, tool: call.name, callId: call.id, reason });
     return this.toolErrorOutcome(call.id, call.name, error, true, fmt, suggestion, false, source);
+  }
+
+  /**
+   * Una lectura repetida que ya no se ejecuta. Veto en la traza, pero sin
+   * `blocked` en el evento: no es una política, y un cliente del protocolo ya
+   * instalado rechazaría un origen que no conoce.
+   */
+  private repeatCutOutcome(
+    trace: TraceScope | undefined,
+    call: ToolCallReady,
+    fmt: 'xml' | 'json',
+  ): { event: AgentEvent; message: Message } {
+    trace?.runtime({
+      event: 'veto',
+      source: 'repeat',
+      tool: call.name,
+      callId: call.id,
+      reason: REPEAT_CUT_ERROR,
+    });
+    return this.toolErrorOutcome(
+      call.id,
+      call.name,
+      REPEAT_CUT_ERROR,
+      true,
+      fmt,
+      REPEAT_CUT_SUGGESTION,
+      false,
+    );
   }
 
   private toolErrorOutcome(

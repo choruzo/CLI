@@ -151,6 +151,22 @@ describe('computeMetrics', () => {
     expect(m.hadErrors).toBe(true);
   });
 
+  it('una lectura cortada por repetida cuenta en repeatedCalls, no como bloqueo ni error', () => {
+    const cut = { event: 'veto', source: 'repeat', tool: 'grep', callId: 'c2', reason: 'no' };
+    const t = trace()
+      .turn()
+      .model()
+      .tool('grep', { pattern: 'x' }, { callId: 'c1' })
+      .notice(cut)
+      .tool('grep', { pattern: 'x' }, { error: 'not run', callId: 'c2' })
+      .end();
+    const m = computeMetrics(t.records);
+    expect(m.repeatedCalls).toBe(1);
+    expect(m.toolErrors).toBe(0);
+    expect(m.policyBlocks).toBe(0);
+    expect(m.warnings).toBe(0);
+  });
+
   it('separa las confirmaciones aprobadas de las denegadas y las bloqueadas', () => {
     const conf = (decision: string, callId: string) => ({
       event: 'confirmation',
