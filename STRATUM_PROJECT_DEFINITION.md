@@ -518,6 +518,8 @@ stratum update --check                 # Solo comprueba si hay versión nueva si
 
 ## 9. Hitos del Proyecto (Roadmap)
 
+El [roadmap vigente](CLI-DOC/Roadmap.md) reúne la CLI, Desktop y Dot. Esta sección conserva el plan inicial y sus criterios de entrega.
+
 ### Hito 0 — Scaffolding del proyecto *(~2 días)* ✅
 - [x] Inicializar proyecto TypeScript con tsup
 - [x] CLI entry point con Commander.js
@@ -804,13 +806,12 @@ Segundo bloque de `CLI-DOC/Orientacion-Infraestructura.md` (§3, §5 y §10.5). 
 El roadmap siguió en el plano de control y en Dot, con hitos M0–M20 (anfitrión de sesión, protocolo, daemon `stratumd`, aprobaciones, pausa, traspaso, conversación duradera, Desktop como cliente, la caja, el `companion`, computer use, rutinas, conectores, canales, memoria estructurada y el catálogo de conectores propios del `companion`). Su definición y estado están en `docs/PRD_STRATUM_DOT.md` (M0–M12 en sus secciones propias, M13–M20 en §23.11); las specs vinculantes que tocan el runtime, en §12.19–§12.25 de este documento.
 ---
 
-## 10. Próximos Pasos Inmediatos
+## 10. Continuación del proyecto
 
-1. **Crear repositorio Git** en `D:\Archivos\Javier\Proyectos\CLI\stratum-cli`
-2. **Inicializar package.json** con el stack definido
-3. **Configurar TypeScript + tsup + Vitest**
-4. **Implementar Hito 0**: CLI entry point + config system
-5. **Primer commit**: scaffolding funcional
+Los hitos 0–17 de la CLI están completos. Para cambios compartidos entre clientes,
+consultar la [arquitectura](docs/STRATUM_CLIENT_ARCHITECTURE.md) y el
+[contrato del daemon](docs/protocol.md). Las fases del asistente están en el
+[PRD de Dot, §23](docs/PRD_STRATUM_DOT.md).
 
 ---
 

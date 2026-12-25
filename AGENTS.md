@@ -165,9 +165,9 @@ Antes de implementar cualquier módulo de `src/agent/` o `src/providers/`, leer 
 - Init: comando-plantilla estilo opencode con `INITIALIZE_PROMPT`, compresión conservadora y auto-retry de escritura (12.13)
 - SSH nativo: pool, host keys, auth, jump hosts, límites de salida y auditoría (12.14)
 
-## Hito actual
+## Estado del proyecto
 
-**Hito 9 — SSH Nativo** ✅ completado. Hitos 0, 1, 2, 2.5, 3, 3.5, 4, 4.1, 5, 6, 7 y 8 (8A/8B/8C) completados.
+Consultar [el roadmap vigente](CLI-DOC/Roadmap.md) y [la arquitectura de clientes](docs/STRATUM_CLIENT_ARCHITECTURE.md). Los hitos 0–17 de la CLI están completos. Desktop y Dot son clientes de `stratumd`. La lista que sigue es el registro histórico hasta SSH nativo.
 
 - Hito 0 ✅ Scaffolding (package.json, tsconfig, tsup, Vitest, Commander.js)
 - Hito 1 ✅ Core Agent Loop (ProviderRouter, streaming SSE, ReactLoop, ToolRegistry, tools básicas, UI Ink)

@@ -1,11 +1,18 @@
 # Stratum Dot
 
+En **0.5.0** la navegación se reparte entre *Chat*, *Today*, *Memory*, *Sessions* y
+*System*. Desde el chat puedes grabar una nota de voz, resolver solicitudes y abrir
+otra conversación. *Today* reúne recordatorios, rutinas y vigilantes. *System* agrupa
+el diagnóstico, los conectores, Telegram y las actualizaciones. Las secciones por
+hito describen cómo evolucionó la aplicación. Consulta también el
+[historial de versiones](../stratum-dot/CHANGELOG.md) y el [roadmap](../CLI-DOC/Roadmap.md).
+
 Cockpit de escritorio de Stratum: una ventana pequeña y una bandeja desde las que ver qué
 sesiones hay, en qué están, pausar, reanudar, cancelar o redirigir sus runs, **conversar con
 Stratum** —abrir una sesión en el daemon y hablar con ella— y **contestar lo que una sesión
 espera de una persona**: aprobaciones, preguntas y planes.
 
-> **Estado (M9).** Shell nativo con Tauri v2, conectado a `stratumd` por el Stratum Protocol
+> **Base técnica desde M9.** Shell nativo con Tauri v2, conectado a `stratumd` por el Stratum Protocol
 > v1: descubre el daemon (o lo arranca), observa las sesiones vivas —las del daemon y las que
 > publica la CLI—, sobrevive a sus caídas, da cuatro órdenes (`pause`, `resume`, `cancel`,
 > `steer`), abre sesiones alojadas en el daemon y conversa con ellas (M7, §12) y, desde M8,

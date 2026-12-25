@@ -7,7 +7,7 @@
 [![npm](https://img.shields.io/npm/v/stratum-cli?style=flat-square&color=F5A623&labelColor=111111)](https://www.npmjs.com/package/stratum-cli)
 [![node](https://img.shields.io/badge/node-22+-F5A623?style=flat-square&labelColor=111111&logo=node.js&logoColor=F5A623)](https://nodejs.org)
 [![license](https://img.shields.io/badge/license-Apache--2.0-F5A623?style=flat-square&labelColor=111111)](LICENSE)
-[![status](https://img.shields.io/badge/hito-10%20completado-F5A623?style=flat-square&labelColor=111111)](STRATUM_PROJECT_DEFINITION.md)
+[![Roadmap](https://img.shields.io/badge/roadmap-CLI%20%C2%B7%20Desktop%20%C2%B7%20Dot-F5A623?style=flat-square&labelColor=111111)](CLI-DOC/Roadmap.md)
 
 **Agente CLI extensible · Provider-agnostic · Local-first**
 
@@ -22,6 +22,14 @@ https://taskplatform.pro/
 Stratum es un agente de línea de comandos construido sobre un loop **ReAct** (Reason → Act → Observe) con soporte de **plan-and-execute** y arquitectura **multi-agente**. Funciona con cualquier API OpenAI-compatible: Ollama, llama.cpp, vLLM, LiteLLM y OpenAI nativo.
 
 ## ✦ Capacidades actuales
+
+| Cliente | Para qué sirve |
+|---|---|
+| [CLI](stratum-cli/README.md) | Trabajar en terminal, ejecutar tareas, configurar proveedores, evaluar modelos y administrar el daemon local |
+| [Desktop](stratum-desktop/README.md) | Trabajar con carpetas, adjuntos, proyectos de código, cambios Git y subagentes |
+| [Dot](docs/dot.md) | Hablar con el asistente de la caja, usar notas de voz, Telegram y conectores, gestionar rutinas y aprobar solicitudes |
+
+Desktop y Dot utilizan el daemon de la CLI instalada. Consulta el [roadmap](CLI-DOC/Roadmap.md) y el [protocolo](docs/protocol.md) para ver el alcance de cada cliente.
 
 | Área | Estado | Detalle |
 |---|:---:|---|
@@ -221,6 +229,11 @@ Cada comando que ejecuta el agente, local o remoto, queda registrado en `~/.stra
 
 ```
 stratum chat                            Sesión interactiva
+stratum daemon status                   Estado del daemon local
+stratum doctor                          Diagnóstico del asistente
+stratum ps                              Sesiones vivas
+stratum eval run --repeat 3 <id>        Evalúa tres veces el mismo escenario
+stratum voice status                    Estado de la transcripción local
 stratum chat --resume <id>              Reanuda una sesión guardada
 stratum run "<tarea>"                   Tarea one-shot
 stratum run --plan "<tarea>"            Modo plan-and-execute
@@ -302,7 +315,7 @@ npm run format       # Prettier
 |---|---|
 | `STRATUM_PROJECT_DEFINITION.md` | Visión del producto, roadmap y especificaciones vinculantes (§12 = invariantes) |
 | `STRATUM_UI_SPECIFICATION.md` | Comportamiento esperado de la UI de terminal |
-| `CLAUDE.md` | Guía operativa del repositorio y convenciones de implementación |
+| [AGENTS.md](AGENTS.md) | Guía operativa del repositorio y convenciones de implementación |
 | `CLI-DOC/` | Documentación complementaria |
 
 ---

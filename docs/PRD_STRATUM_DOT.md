@@ -1,5 +1,10 @@
 # PRD — Stratum Dot
 
+> **Actualización del 25 de diciembre de 2026.** El estado de los tres clientes está en
+> [el roadmap](../CLI-DOC/Roadmap.md). El orden de noviembre queda actualizado tras las
+> mediciones de M24. El siguiente trabajo tras la CLI 0.19.0 es M26. M29 sigue en fase
+> de medición. La congelación indicada más abajo corresponde al diseño inicial.
+
 > Cockpit de escritorio del harness Stratum.
 > Estado: **congelado** (2026-10-12). Solo cambia por descubrimientos de implementación,
 > anotados en el hito que los encuentra. **M0–M12 implementados** (M12 completado: Desktop es un cliente hermano de `stratumd`; ver su estado y `docs/STRATUM_CLIENT_ARCHITECTURE.md` §8) (M4 con §22 Q2 abierta como endurecimiento: ver su estado; M6 y M7 con su alcance acotado; M9 ejecutado como endurecimiento de seguridad, autoridad e IPC, con el resto de su alcance original pendiente: ver su estado; M10 redefinido al empezarlo como continuidad de sesión —traspaso de una sesión viva al daemon—: ver su estado; M11 redefinido al empezarlo como conversación duradera y memoria de sesión —la decisión del default de `chat` se aplaza—: ver su estado).

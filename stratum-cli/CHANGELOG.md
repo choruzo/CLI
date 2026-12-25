@@ -6,6 +6,23 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 > Las versiones anteriores a la 0.2.1-beta.0 solo existen como tags de git: la primera publicación en npm fue la 0.2.1-beta.0.
 
+## [0.19.0] — 2026-12-25
+
+Compatible con Desktop 0.12.0 y Dot 0.5.0. Se mantiene la revisión 4 del protocolo.
+
+### Añadido
+- **Evaluaciones del asistente**. 24 escenarios con un daemon temporal, reloj simulado, aprobaciones programadas y servicios de prueba para casa, calendario, correo, tiempo, transporte y despensa. `stratum eval run --repeat <n>` exige acertar todas las repeticiones. El informe y la comparación desglosan resultados por área. Ver la [guía](https://github.com/choruzo/CLI/blob/v0.19.0/stratum-cli/docs/eval.md).
+- **Razonamiento por modelo**. `provider.providers.<alias>.models.<id>.reasoningEffort` permite enviar `reasoning_effort` al proveedor. Se omite por defecto.
+
+### Cambiado
+- El agente bloquea la cuarta lectura idéntica dentro de la ventana de detección. Si el modelo insiste, debe responder sin herramientas. Las consultas con argumentos distintos se cuentan por separado.
+- La aprobación de Home Assistant destaca si la automatización propuesta se creará activada.
+- El asistente puede abrir otra conversación mientras resume la anterior. Hasta que termina, dispone de los últimos mensajes.
+
+### Corregido
+- La extracción de memoria usa `extractionModel` solo con el proveedor predeterminado. Las instrucciones del asistente incluyen cómo corregir y retirar recuerdos.
+- La espera del resumen de la conversación anterior queda fuera del tiempo del agente en las evaluaciones. El criterio de transporte distingue el tren recomendado del siguiente que se menciona como referencia.
+
 ## [0.18.0] — 2026-12-24
 
 Es la versión de la CLI que necesita **Stratum Desktop 0.12.0** (revisión 4 del protocolo). Stratum Dot 0.4.1 y Stratum Desktop 0.11.0 siguen funcionando con ella y avisan de que el daemon es más nuevo.

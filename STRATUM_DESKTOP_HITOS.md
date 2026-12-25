@@ -1,5 +1,10 @@
 # Stratum Desktop — Plan de hitos de implementación
 
+> **Estado a 25 de diciembre de 2026.** D0–D7 completados. El modo Código de D8
+> se entregó en 0.11.0 y se amplió en 0.12.0 con subagentes, `/init` y `/mcp reload`.
+> Las marcas y listas de este plan son históricas. Ver el [historial de entregas](stratum-desktop/CHANGELOG.md)
+> y el [roadmap vigente](CLI-DOC/Roadmap.md).
+
 > **M12 (2026-10-19).** Desktop ya no envuelve el core ni lleva sidecar: es un cliente de
 > `stratumd`, hermano de la CLI y de Stratum Dot (`docs/STRATUM_CLIENT_ARCHITECTURE.md`, que
 > prevalece sobre este documento donde discrepen; `stratum-desktop/README.md`). Lo que aquí se

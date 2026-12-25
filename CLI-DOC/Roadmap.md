@@ -1,12 +1,52 @@
 ---
-date: 2026-08-27
+date: 2026-12-25
 tags: [roadmap, hitos, stratum-cli]
 status: en-progreso
 ---
 
-# Roadmap — Stratum CLI
+# Roadmap de Stratum
 
-## Estado general
+## Estado a 25 de diciembre de 2026
+
+La CLI incluye el daemon local `stratumd`. Desktop y Dot se conectan a él con el
+[mismo protocolo](../docs/protocol.md). Desktop trabaja sobre proyectos y carpetas
+locales. El asistente de Dot trabaja en una caja con su propia memoria.
+
+| Entrega | Alcance |
+|---|---|
+| [CLI 0.19.0](../stratum-cli/CHANGELOG.md) | Evaluaciones del asistente, razonamiento por modelo y control de lecturas repetidas |
+| [Desktop 0.12.0](../stratum-desktop/CHANGELOG.md) | Chat y Código, ajustes de listas y proveedores, permisos temporales, `/init`, `/mcp reload` y panel de subagentes |
+| [Dot 0.5.0](../stratum-dot/CHANGELOG.md) | Preliminar. Chat con aprobaciones, agenda Today, memoria, sesiones, sistema y grabación de notas |
+
+### Próximos trabajos
+
+1. **M26, documentos**. Recibir documentos desde Dot y Telegram en `/exchange` y leer PDF y ofimática dentro de la caja. Es la siguiente prioridad tras la entrega de la CLI.
+2. **M29, asistente doméstico**. Antes de entrenar de nuevo, medir «Calíope» con el reSpeaker, voces reales con permiso y ruido de casa. Quedan el satélite, el reconocimiento de personas y la separación de sus conversaciones, memoria y conectores.
+
+Otros pendientes sin fecha
+
+- **CLI**. [Plugins PL2–PL4](Plugins-Implementacion.md) para herramientas y comandos, paquetes y confianza de proyecto. Antes de cambiar el alojamiento de `chat`, resolver cómo conservar el entorno de la terminal. Sigue abierto el endurecimiento de la identidad del cliente en el daemon (PRD §22, Q1 y Q2).
+- **Evaluaciones**. Repetir las mediciones de M24 en Linux. El corte de lecturas idénticas deja pasar consultas que varían un argumento en cada vuelta. Véase la [guía de evaluación](../stratum-cli/docs/eval.md).
+- **Dot**. Ampliar las pruebas de voz de extremo a extremo y estudiar los eventos de Home Assistant por WebSocket. Hoy los vigilantes comprueban periódicamente las condiciones.
+- **Desktop**. [Propuestas visuales](../stratum-desktop/MEJORAS_VISUALES.md) como tema claro, avisos flotantes y resaltado de sintaxis. El razonamiento por modelo se configura desde la CLI.
+
+### Hitos entregados
+
+| Serie | Alcance |
+|---|---|
+| CLI 0–9 | Terminal, loop, herramientas, memoria, proveedores, planificación, subagentes y SSH. Detalle histórico más abajo |
+| CLI 10–15 | Interfaz, disciplina operativa, skills, riesgo, TDD, cambios, tokens, instrucciones y perfiles |
+| CLI 16–17 | Ejecución unificada, auditoría, redacción, entornos, solo lectura y perfiles de sesión |
+| Desktop D0–D7 y modo Código | Aplicación, ficheros, retención, ajustes, integración con el SO y actualizaciones. M12 retiró el sidecar |
+| M0–M12 | Protocolo, daemon, sesiones entre clientes, aprobación, pausa, continuidad y memoria de sesión |
+| M13–M18 | Caja, asistente, pantalla, rutinas, permisos temporales y Telegram |
+| M19–M22 | Memoria estructurada, conectores, recordatorios, vigilantes y calendario |
+| M23–M25 | Arranque opcional, diagnóstico y avisos, 24 escenarios de evaluación y notas de voz locales en Telegram y Dot |
+| M27–M28 | Consulta y propuestas de automatizaciones en Home Assistant, despensa, recetas y menú con Grocy |
+
+El [PRD de Dot, §23.11](../docs/PRD_STRATUM_DOT.md#2311-hitos) recoge las decisiones, las mediciones y los límites por fase.
+
+## Plan original de la CLI
 
 | Hito | Descripción | Duración est. | Estado |
 |------|-------------|---------------|--------|

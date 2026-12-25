@@ -67,6 +67,23 @@ stratum run --plan "Refactoriza el módulo de autenticación"
 
 ## Configuración
 
+### Razonamiento por modelo
+
+Desde 0.19.0, define `reasoningEffort` en la entrada del modelo si el proveedor
+admite `reasoning_effort`. Sin este ajuste se conserva el comportamiento del servidor.
+Los valores admitidos por Stratum son `none`, `minimal`, `low`, `medium`, `high` y
+`xhigh`. Usa un valor compatible con el modelo. Ejemplo para un proveedor
+`local` ya configurado y un modelo llamado `qwen4`
+
+```bash
+stratum config set provider.providers.local.models.qwen4.reasoningEffort medium --global
+stratum config unset provider.providers.local.models.qwen4.reasoningEffort --global
+```
+
+El primer comando activa el ajuste y el segundo lo retira.
+
+### Archivo de configuración
+
 `stratum init` y `stratum provider add` crean la configuración por ti. También puedes escribir `.stratumrc.json` a mano en la raíz del proyecto:
 
 ```json
@@ -136,6 +153,12 @@ stratum ssh list|trust <alias>          Inventario SSH y host keys
 stratum logs path|tail [n]              Fichero de logs (bug reports)
 stratum auditor [sessionId]             Visor de trayectoria de una sesión
 stratum eval run [--mock] [ids...]      Ejecuta escenarios y los puntúa desde la traza
+stratum eval run --repeat 3 <id>        Exige que pasen las tres repeticiones
+stratum doctor                          Diagnóstico del asistente y sus servicios
+stratum voice status                    Modelo y dispositivo de transcripción
+stratum box status                      Estado de la caja del asistente
+stratum connectors list                 Catálogo y estado de los conectores
+stratum plugin list                     Plugins disponibles
 stratum eval baseline save [nombre]     Guarda una ejecución como referencia con nombre
 stratum eval compare <base> [head]      Regresiones entre dos ejecuciones (exit 1 si las hay)
 stratum stats [--days n]                Estadísticas locales de tus sesiones
