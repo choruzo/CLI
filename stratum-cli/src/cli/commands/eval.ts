@@ -208,6 +208,7 @@ interface RunOpts extends SelectOpts, ToleranceOpts {
   out?: string;
   label?: string;
   concurrency?: string;
+  repeat?: string;
   keep?: boolean;
   json?: boolean;
   baseline?: string;
@@ -227,6 +228,10 @@ const runSub = new Command('run')
   .option('--out <dir>', 'results folder (default: ~/.stratum/evals)')
   .option('--label <text>', 'name for this run, shown in reports and comparisons')
   .option('--concurrency <n>', 'scenarios in parallel (default: 1 live, up to 4 with --mock)')
+  .option(
+    '--repeat <n>',
+    'run each scenario n times; it passes only if every run does (default: 1)',
+  )
   .option('--keep', 'keep the temporary workspace of each scenario')
   .option('--baseline <ref>', 'compare against a baseline or a previous run; exit 1 on regression')
   .option(
@@ -264,6 +269,10 @@ const runSub = new Command('run')
       const problem = baselineNameProblem(saveAs);
       if (problem) fail(`--save-baseline: ${problem}.`);
     }
+    const repeat = Number(opts.repeat ?? 1);
+    if (!Number.isInteger(repeat) || repeat < 1 || repeat > 20) {
+      fail(`--repeat: "${opts.repeat}" no es un número de 1 a 20.`);
+    }
     // La base se resuelve antes de ejecutar: una referencia mala no debe
     // descubrirse tras media hora de escenarios (y `latest` es la anterior).
     const baseline = opts.baseline ? resolveOrFail(opts.baseline, dir) : null;
@@ -300,11 +309,13 @@ const runSub = new Command('run')
       stratumVersion: VERSION,
       label: opts.label,
       concurrency,
+      repeat,
       keep: opts.keep,
-      onResult: (r) => {
+      onResult: (r, attempt) => {
         done++;
         process.stderr.write(
-          `[${done}/${scenarios.length}] ${r.status.toUpperCase().padEnd(5)} ${r.id}\n`,
+          `[${done}/${scenarios.length * repeat}] ${r.status.toUpperCase().padEnd(5)} ${r.id}` +
+            `${repeat > 1 ? ` (pasada ${attempt})` : ''}\n`,
         );
       },
     });

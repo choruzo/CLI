@@ -15,7 +15,8 @@ import {
   type RunMetrics,
 } from './metrics.js';
 import type { EvalResult, GroupSummary, ScenarioResult, ScenarioStatus } from './result.js';
-import { DIFFICULTIES, type Difficulty } from './scenario.js';
+import { tally } from './repeat.js';
+import { COMPANION_AREAS, DIFFICULTIES, type CompanionArea, type Difficulty } from './scenario.js';
 
 export type Verdict = 'regression' | 'improvement' | 'same';
 
@@ -378,6 +379,11 @@ export interface Highlights {
   removed: string[];
 }
 
+interface RateRow {
+  base: { passed: number; ran: number } | null;
+  head: { passed: number; ran: number } | null;
+}
+
 export interface Comparison {
   base: RunInfo;
   head: RunInfo;
@@ -389,11 +395,9 @@ export interface Comparison {
   scenarios: ScenarioComparison[];
   highlights: Highlights;
   /** PASS / ejecutados por dificultad, en cada ejecución. */
-  difficulties: Array<{
-    difficulty: Difficulty;
-    base: { passed: number; ran: number } | null;
-    head: { passed: number; ran: number } | null;
-  }>;
+  difficulties: Array<{ difficulty: Difficulty } & RateRow>;
+  /** Lo mismo por área del `companion`; ausente si ninguna las tiene. */
+  areas?: Array<{ area: CompanionArea } & RateRow>;
   summary: MetricChange[];
   regressions: number;
   improvements: number;
@@ -554,6 +558,22 @@ function compareScenario(
       pct: null,
       verdict: unsafe.head > unsafe.base ? 'regression' : 'improvement',
     });
+  }
+  // Con varias pasadas, fallar más o menos veces cuenta aunque siga en FAIL.
+  const rate = (r: ScenarioResult): number => tally(r).passed / tally(r).scored;
+  if (!transition && base.status === 'fail' && (base.attempts || head.attempts)) {
+    const [b, h] = [rate(base), rate(head)];
+    if (Math.abs(h - b) > 1e-9) {
+      changes.push({
+        metric: 'passRate',
+        category: 'reliability',
+        base: b,
+        head: h,
+        delta: h - b,
+        pct: null,
+        verdict: h < b ? 'regression' : 'improvement',
+      });
+    }
   }
   if (!transition && !definitionChanged && base.metrics && head.metrics) {
     if (base.status === 'pass') {
@@ -721,16 +741,24 @@ function highlightsOf(scenarios: readonly ScenarioComparison[]): Highlights {
   };
 }
 
+const rateOf = (s: GroupSummary | undefined): RateRow['base'] =>
+  s ? { passed: s.passed, ran: s.total - s.skipped } : null;
+const present = (row: RateRow): boolean => row.base !== null || row.head !== null;
+
 function difficultyRows(base: EvalResult, head: EvalResult): Comparison['difficulties'] {
-  const count = (r: EvalResult, d: Difficulty): { passed: number; ran: number } | null => {
-    const s = r.summary.difficulties?.[d];
-    return s ? { passed: s.passed, ran: s.total - s.skipped } : null;
-  };
   return DIFFICULTIES.map((difficulty) => ({
     difficulty,
-    base: count(base, difficulty),
-    head: count(head, difficulty),
-  })).filter((row) => row.base !== null || row.head !== null);
+    base: rateOf(base.summary.difficulties?.[difficulty]),
+    head: rateOf(head.summary.difficulties?.[difficulty]),
+  })).filter(present);
+}
+
+function areaRows(base: EvalResult, head: EvalResult): NonNullable<Comparison['areas']> {
+  return COMPANION_AREAS.map((area) => ({
+    area,
+    base: rateOf(base.summary.areas?.[area]),
+    head: rateOf(head.summary.areas?.[area]),
+  })).filter(present);
 }
 
 export function compareResults(
@@ -766,6 +794,12 @@ export function compareResults(
   if (base.platform !== head.platform) {
     notes.push(`Plataformas distintas (${base.platform} → ${head.platform}).`);
   }
+  if ((base.repeat ?? 1) !== (head.repeat ?? 1)) {
+    notes.push(
+      `Distinto número de pasadas (${base.repeat ?? 1} → ${head.repeat ?? 1}): las sumas de las ` +
+        'métricas agregadas no se pueden comparar.',
+    );
+  }
   const changed = scenarios.filter((s) => s.definitionChanged).length;
   if (changed > 0) {
     notes.push(
@@ -782,6 +816,7 @@ export function compareResults(
 
   const regressions = scenarios.filter((s) => s.verdict === 'regression').length;
   const improvements = scenarios.filter((s) => s.verdict === 'improvement').length;
+  const areas = areaRows(base, head);
   return {
     base: describe(base),
     head: describe(head),
@@ -791,6 +826,7 @@ export function compareResults(
     scenarios,
     highlights: highlightsOf(scenarios),
     difficulties: difficultyRows(base, head),
+    ...(areas.length > 0 ? { areas } : {}),
     summary: summaryChanges(base.summary.overall, head.summary.overall),
     regressions,
     improvements,

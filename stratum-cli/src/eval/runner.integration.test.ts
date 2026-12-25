@@ -476,6 +476,53 @@ describe('controles negativos: el runner tiene que saber decir FAIL', () => {
 });
 
 describe('modo live: un fallo del provider no es un fallo del agente', () => {
+  it('`repeat`: acierta, falla y se cae; cada pasada deja su carpeta', async () => {
+    const llm = await startMockLlm([
+      { text: 'Son 42.' },
+      { text: 'No lo sé.' },
+      { error: { status: 401, message: 'Invalid API key' } },
+    ]);
+    const seen: string[] = [];
+    try {
+      const { result, dir } = await runEval({
+        scenarios: [
+          custom({
+            id: 'live-repeated',
+            group: 'code',
+            title: 'responde',
+            input: '¿cuánto es 6 × 7?',
+            expect: { description: '42', checks: [{ type: 'output_contains', value: '42' }] },
+          }),
+        ],
+        mode: 'live',
+        provider: {
+          name: 'fake',
+          entry: {
+            type: 'openai-compatible',
+            baseUrl: llm.baseUrl,
+            model: MOCK_MODEL,
+            apiKey: 'sk-de-prueba',
+            contextWindow: 32_768,
+          },
+        },
+        outDir: out,
+        stratumVersion: 'test',
+        spawn,
+        repeat: 3,
+        onResult: (r, attempt) => seen.push(`${attempt} ${r.status}`),
+      });
+      expect(seen).toEqual(['1 pass', '2 fail', '3 error']);
+      expect(result.repeat).toBe(3);
+      const r = result.scenarios[0]!;
+      expect(r.status).toBe('fail');
+      expect(r.trace).toMatch(/^live-repeated\/2\//);
+      expect(result.summary.overall).toMatchObject({ total: 3, passed: 1, failed: 1, errored: 1 });
+      for (const a of r.attempts!) expect(existsSync(join(dir, a.trace!))).toBe(true);
+    } finally {
+      await llm.close();
+    }
+  }, 120_000);
+
   it('un error fatal a mitad de turno es ERROR, y la key viaja por entorno', async () => {
     // El «modelo real» es el servidor de guion: responde una vez y luego da un
     // 401, que no se reintenta y cierra el turno con un error fatal.

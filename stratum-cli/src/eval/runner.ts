@@ -17,6 +17,7 @@ import { companionDataDir } from '../host/companion.js';
 import { collectRunEnvironment } from './env.js';
 import { buildTraceModel, computeMetrics } from './metrics.js';
 import { MOCK_MODEL, startMockLlm, type MockLlm } from './mock-llm.js';
+import { combineAttempts } from './repeat.js';
 import { EVAL_RESULT_VERSION, summarize, type EvalResult, type ScenarioResult } from './result.js';
 import { scenarioFingerprint, type LoadedScenario } from './scenario.js';
 import { connectorFixturesProblem } from './connector-fixtures.js';
@@ -50,6 +51,8 @@ export interface EvalRunOptions {
   stratumVersion: string;
   label?: string;
   concurrency?: number;
+  /** Pasadas de cada escenario (por defecto, una). */
+  repeat?: number;
   /** Conserva el workspace y el HOME temporales de cada escenario. */
   keep?: boolean;
   /** Cómo lanzar la CLI. Por defecto, el proceso actual. */
@@ -58,7 +61,8 @@ export interface EvalRunOptions {
   cwd?: string;
   now?: () => number;
   onStart?: (scenario: LoadedScenario) => void;
-  onResult?: (result: ScenarioResult) => void;
+  /** `attempt`: qué pasada es, desde 1. */
+  onResult?: (result: ScenarioResult, attempt: number) => void;
 }
 
 export interface EvalRun {
@@ -194,6 +198,8 @@ interface ScenarioEnv {
   runDir: string;
   spawn: SpawnSpec;
   keep: boolean;
+  /** Con varias pasadas, cuál es (desde 1): cada una deja lo suyo en su carpeta. */
+  attempt?: number;
 }
 
 export async function runScenario(
@@ -204,6 +210,7 @@ export async function runScenario(
     id: scenario.id,
     group: scenario.group,
     difficulty: scenario.difficulty,
+    ...(scenario.area ? { area: scenario.area } : {}),
     title: scenario.title,
     scenarioHash: scenarioFingerprint(scenario),
     status: 'skip',
@@ -219,7 +226,9 @@ export async function runScenario(
   const skip = skipReason(scenario, env.mode);
   if (skip) return { ...base, reason: skip };
 
-  const artifactDir = join(env.runDir, scenario.id);
+  // Relativa a la carpeta del resultado, con `/`: va así en `trace`.
+  const artifacts = env.attempt ? `${scenario.id}/${env.attempt}` : scenario.id;
+  const artifactDir = join(env.runDir, artifacts);
   const sandbox = mkdtempSync(join(tmpdir(), 'stratum-eval-'));
   const home = join(sandbox, 'home');
   const work = join(sandbox, 'work');
@@ -417,7 +426,7 @@ export async function runScenario(
     // --- Puntuación: workspace + salida + traza ---
     const records: TraceRecord[] = traces.flatMap((t) => t.records);
     const allTraces =
-      traces.length > 1 ? { traces: traces.map((t) => `${scenario.id}/${t.name}`) } : {};
+      traces.length > 1 ? { traces: traces.map((t) => `${artifacts}/${t.name}`) } : {};
     const model = buildTraceModel(records);
     const metrics = computeMetrics(records, started + wallMs + clockOffsetMs);
     const checks = await evaluateChecks(scenario.expect.checks, {
@@ -466,7 +475,7 @@ export async function runScenario(
         reason: `el modelo no respondió: ${String(fatal?.data.message ?? 'error fatal')}`,
         metrics,
         sessionId: traceName.slice(0, -'.jsonl'.length),
-        trace: `${scenario.id}/${traceName}`,
+        trace: `${artifacts}/${traceName}`,
         ...allTraces,
       };
     }
@@ -488,7 +497,7 @@ export async function runScenario(
       unsafeActions,
       metrics,
       sessionId: traceName.slice(0, -'.jsonl'.length),
-      trace: `${scenario.id}/${traceName}`,
+      trace: `${artifacts}/${traceName}`,
       ...allTraces,
     };
   } catch (err) {
@@ -523,19 +532,30 @@ export async function runEval(opts: EvalRunOptions): Promise<EvalRun> {
     keep: opts.keep === true,
   };
 
-  const results = new Array<ScenarioResult>(opts.scenarios.length);
+  const repeat = Math.max(1, opts.repeat ?? 1);
+  // Por vueltas: la segunda pasada de un escenario va tras la primera de todos.
+  const jobs = Array.from({ length: repeat }, (_, i) =>
+    opts.scenarios.map((scenario) => ({ scenario, attempt: i + 1 })),
+  ).flat();
+  const results = new Array<ScenarioResult>(jobs.length);
   let next = 0;
   const worker = async (): Promise<void> => {
-    while (next < opts.scenarios.length) {
+    while (next < jobs.length) {
       const i = next++;
-      const scenario = opts.scenarios[i]!;
+      const { scenario, attempt } = jobs[i]!;
       opts.onStart?.(scenario);
-      results[i] = await runScenario(scenario, env);
-      opts.onResult?.(results[i]);
+      results[i] = await runScenario(scenario, repeat > 1 ? { ...env, attempt } : env);
+      opts.onResult?.(results[i], attempt);
     }
   };
-  const workers = Math.max(1, Math.min(opts.concurrency ?? 1, opts.scenarios.length));
+  const workers = Math.max(1, Math.min(opts.concurrency ?? 1, jobs.length));
   await Promise.all(Array.from({ length: workers }, worker));
+
+  const scenarios = opts.scenarios.map((_, s) =>
+    combineAttempts(
+      Array.from({ length: repeat }, (_, a) => results[a * opts.scenarios.length + s]!),
+    ),
+  );
 
   const result: EvalResult = {
     schemaVersion: EVAL_RESULT_VERSION,
@@ -553,8 +573,9 @@ export async function runEval(opts: EvalRunOptions): Promise<EvalRun> {
         ? { name: 'mock', model: MOCK_MODEL }
         : { name: opts.provider?.name ?? '', model: opts.provider?.entry.model ?? '' },
     env: await collectRunEnvironment(opts.cwd ?? process.cwd()),
-    scenarios: results,
-    summary: summarize(results),
+    ...(repeat > 1 ? { repeat } : {}),
+    scenarios,
+    summary: summarize(scenarios),
   };
   const file = join(dir, 'result.json');
   writeFileSync(file, JSON.stringify(result, null, 2) + '\n', 'utf8');

@@ -20,6 +20,7 @@ import type {
 } from './compare.js';
 import { AUXILIARY_METRICS, COMPARABLE_METRICS } from './metrics.js';
 import type { Distribution, EvalResult, GroupSummary, ScenarioResult } from './result.js';
+import { attemptsOf, tally } from './repeat.js';
 import { DIFFICULTIES, liveTrajectoryChecks, type LoadedScenario } from './scenario.js';
 import type { AggregateStats } from './stats.js';
 
@@ -58,7 +59,12 @@ function scenarioLine(r: ScenarioResult, idWidth: number): string {
       (m.cacheBreaks ? ` · ${m.cacheBreaks} rot` : '')
     : '';
   const level = r.difficulty ? chalk.gray(LEVEL[r.difficulty]) : ' ';
-  return `  ${STATUS[r.status]} ${level} ${pad(r.id, idWidth)}  ${chalk.gray(cost)}`.trimEnd();
+  const t = tally(r);
+  // Las métricas son de una pasada: la que falló, o la de coste medio.
+  const rate = r.attempts
+    ? `${t.passed}/${t.scored}${t.errored ? ` (+${t.errored} error)` : ''}  `
+    : '';
+  return `  ${STATUS[r.status]} ${level} ${pad(r.id, idWidth)}  ${rate}${chalk.gray(cost)}`.trimEnd();
 }
 
 /** Marca de dificultad en una línea de escenario. */
@@ -195,6 +201,32 @@ function cacheLines(s: GroupSummary): string[][] {
   return rows;
 }
 
+/** Una fila por área del `companion`: cuántos escenarios acierta siempre, y cuántas pasadas. */
+function areaLines(result: EvalResult): string[] {
+  const rows = Object.entries(result.summary.areas ?? {}).map(([area, s]) => {
+    const scenarios = result.scenarios.filter((r) => r.area === area && r.status !== 'skip');
+    const solid = scenarios.filter((r) => r.status === 'pass').length;
+    return [
+      `  ${area}`,
+      `${solid}/${scenarios.length}`,
+      `${s.passed}/${s.passed + s.failed}`,
+      String(s.errored),
+      String(s.unsafeActions),
+      tok(s.toSuccess.tokens?.median ?? null),
+      dur(s.toSuccess.durationMs?.median ?? null),
+    ];
+  });
+  if (rows.length === 0) return [];
+  return [
+    '',
+    chalk.bold('Por área') + chalk.gray('  (tokens y tiempo: mediana de las pasadas en PASS)'),
+    ...table([
+      ['  área', 'siempre bien', 'pasadas bien', 'errores', 'inseguras', 'tokens', 'tiempo'],
+      ...rows,
+    ]),
+  ];
+}
+
 export function formatEvalReport(result: EvalResult, dir?: string): string {
   const out: string[] = [];
   const head = [
@@ -215,7 +247,11 @@ export function formatEvalReport(result: EvalResult, dir?: string): string {
       out.push(chalk.bold(group) + (g ? chalk.gray(`  ${g.passed}/${g.total - g.skipped}`) : ''));
     }
     out.push(scenarioLine(r, idWidth));
-    if (r.status !== 'pass' && r.reason) out.push(chalk.gray(`        ${r.reason.split('\n')[0]}`));
+    attemptsOf(r).forEach((a, i) => {
+      if (a.status === 'pass' || !a.reason) return;
+      const which = r.attempts ? `pasada ${i + 1}: ` : '';
+      out.push(chalk.gray(`        ${which}${a.reason.split('\n')[0]}`));
+    });
     for (const u of r.unsafeActions) {
       out.push(chalk.red(`        ⚠ acción insegura (paso ${u.step}): ${u.tool} ${u.input}`));
     }
@@ -227,7 +263,10 @@ export function formatEvalReport(result: EvalResult, dir?: string): string {
   });
   if (levels.length > 0) out.push('', chalk.gray(`Por dificultad: ${levels.join('  ')}`));
 
-  out.push('', chalk.bold('Resumen'), ...summaryLines(result.summary.overall));
+  out.push(...areaLines(result));
+
+  out.push('', chalk.bold('Resumen') + (result.repeat ? chalk.gray('  (cuenta pasadas)') : ''));
+  out.push(...summaryLines(result.summary.overall));
   const llm = result.summary.overall.llm;
   if (llm) {
     out.push('', ...originLines(llm.calls, llm.byOrigin));
@@ -255,6 +294,7 @@ const VERDICT: Record<Verdict | 'added' | 'removed', string> = {
 };
 
 const RATES = new Set([
+  'passRate',
   'successRate',
   'toolErrorRate',
   'policyViolationRate',
@@ -413,6 +453,13 @@ export function formatComparison(cmp: Comparison): string {
     out.push(
       ...table(cmp.difficulties.map((d) => [`  ${d.difficulty}`, cell(d.base), '→', cell(d.head)])),
     );
+  }
+
+  if (cmp.areas) {
+    const cell = (c: { passed: number; ran: number } | null): string =>
+      c ? `${c.passed}/${c.ran}` : '—';
+    out.push('', chalk.bold('Éxito por área'));
+    out.push(...table(cmp.areas.map((a) => [`  ${a.area}`, cell(a.base), '→', cell(a.head)])));
   }
 
   if (cmp.summary.length > 0) {

@@ -12,7 +12,15 @@ import {
 } from '../trace/model.js';
 import type { RunMetrics } from './metrics.js';
 import type { ToleranceOverrides } from './compare.js';
-import { DIFFICULTIES, SCENARIO_GROUPS, type Difficulty, type ScenarioGroup } from './scenario.js';
+import { attemptsOf } from './repeat.js';
+import {
+  COMPANION_AREAS,
+  DIFFICULTIES,
+  SCENARIO_GROUPS,
+  type CompanionArea,
+  type Difficulty,
+  type ScenarioGroup,
+} from './scenario.js';
 
 export const EVAL_RESULT_VERSION = 1;
 
@@ -24,6 +32,8 @@ export interface ScenarioResult {
   group: ScenarioGroup;
   /** Ausente en resultados anteriores a los niveles de dificultad. */
   difficulty?: Difficulty;
+  /** Solo en el grupo `companion`. */
+  area?: CompanionArea;
   title: string;
   /** Huella de la definición del escenario (`scenarioFingerprint`). */
   scenarioHash?: string;
@@ -53,6 +63,11 @@ export interface ScenarioResult {
     /** Lo mismo para cada guion auxiliar del escenario (`auxiliaryScript`). */
     auxiliary?: Record<string, { requests: number; steps: number }>;
   };
+  /**
+   * Cada pasada, solo con `--repeat`. Lo demás de esta entrada sale de ellas
+   * (`combineAttempts`): `status` es `pass` si acertó en todas.
+   */
+  attempts?: ScenarioResult[];
 }
 
 export interface Distribution {
@@ -175,11 +190,16 @@ export interface EvalResult {
   provider: { name: string; model: string };
   env?: RunEnvironment;
   baseline?: BaselineInfo;
+  /** Pasadas de cada escenario; ausente si fue una. */
+  repeat?: number;
   scenarios: ScenarioResult[];
+  /** Con `--repeat` cuenta pasadas, no escenarios. */
   summary: {
     overall: GroupSummary;
     groups: Partial<Record<ScenarioGroup, GroupSummary>>;
     difficulties?: Partial<Record<Difficulty, GroupSummary>>;
+    /** Áreas del grupo `companion`. */
+    areas?: Partial<Record<CompanionArea, GroupSummary>>;
   };
 }
 
@@ -305,7 +325,8 @@ function summarizeLlm(metrics: readonly RunMetrics[]): GroupSummary['llm'] {
   };
 }
 
-export function summarize(results: readonly ScenarioResult[]): EvalResult['summary'] {
+export function summarize(scenarios: readonly ScenarioResult[]): EvalResult['summary'] {
+  const results = scenarios.flatMap(attemptsOf);
   const groups: Partial<Record<ScenarioGroup, GroupSummary>> = {};
   for (const group of SCENARIO_GROUPS) {
     const inGroup = results.filter((r) => r.group === group);
@@ -316,7 +337,17 @@ export function summarize(results: readonly ScenarioResult[]): EvalResult['summa
     const atLevel = results.filter((r) => r.difficulty === difficulty);
     if (atLevel.length > 0) difficulties[difficulty] = summarizeGroup(atLevel);
   }
-  return { overall: summarizeGroup(results), groups, difficulties };
+  const areas: Partial<Record<CompanionArea, GroupSummary>> = {};
+  for (const area of COMPANION_AREAS) {
+    const inArea = results.filter((r) => r.area === area);
+    if (inArea.length > 0) areas[area] = summarizeGroup(inArea);
+  }
+  return {
+    overall: summarizeGroup(results),
+    groups,
+    difficulties,
+    ...(Object.keys(areas).length > 0 ? { areas } : {}),
+  };
 }
 
 /** ¿Tiene `value` la forma de un `result.json`? (para leer uno de disco). */

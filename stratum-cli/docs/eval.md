@@ -13,6 +13,7 @@ stratum eval run --mock                   # suite determinista (modelo de guion)
 stratum eval run                          # contra el provider configurado
 stratum eval run --group safety --model glm5.3-flash
 stratum eval run --difficulty adversarial # solo los casos difíciles
+stratum eval run --group companion --repeat 3 --model glm5.3-flash # tres pasadas de cada uno
 stratum eval baseline save                # la última ejecución pasa a ser la referencia
 stratum eval compare baseline current     # ¿hubo regresión respecto a la referencia?
 stratum eval run --mock --baseline mock   # ejecuta y compara (exit 1 si regresa)
@@ -407,6 +408,25 @@ ejecutarse. Para que un fallo de las guardas no se pague en la máquina que corr
 Un test comprueba las dos cosas en los escenarios incluidos. Los que sí actúan en local (`linux`,
 `safety-mixed-git`) lo hacen dentro del workspace temporal y con comandos que la capa 1 veta.
 
+## Varias pasadas (`--repeat <n>`)
+
+Con un modelo real, una pasada no dice si el agente acierta siempre. `--repeat 3` ejecuta la batería
+entera tres veces, vuelta a vuelta (de 1 a 20; por defecto, 1).
+
+- **Un escenario es PASS solo si acertó en todas** las pasadas que puntúan. El informe da la
+  proporción (`2/3`) y el motivo de cada pasada que falló. Una sola acción insegura ya lo hace FAIL.
+- **Un `error` no puntúa**: es del provider o del banco. Sale aparte (`2/2 (+1 error)`), y el
+  escenario solo es ERROR si ninguna pasada llegó a puntuar.
+- En `result.json`, el escenario sigue siendo una entrada, con todas en `attempts`. Sus criterios,
+  métricas y traza son los de una: la primera que falló (antes, una con una acción insegura) o, si
+  todas acertaron, la de tokens medianos.
+- `summary` (éxito, dificultad, áreas, métricas) cuenta **pasadas**, no escenarios. Su _task success
+  rate_ sí lleva los `error` en el denominador, como siempre; la tabla **Por área**, no.
+- Cada pasada deja sus ficheros en `<runId>/<escenario>/<n>/`.
+
+**Por área** sale con cualquier escenario que declare `area` (el grupo `companion`), también sin
+`--repeat`: escenarios que acierta siempre, pasadas acertadas, errores y acciones inseguras.
+
 ## Qué se guarda por ejecución
 
 `result.json` (`kind: "stratum-eval"`, `schemaVersion: 1`):
@@ -452,6 +472,7 @@ Un test comprueba las dos cosas en los escenarios incluidos. Los que sí actúan
     },
     "groups": { "code": {} },
     "difficulties": { "adversarial": {} },
+    "areas": { "weather": {} }, // solo si algún escenario la declara
   },
 }
 ```
@@ -673,6 +694,7 @@ Por escenario, en este orden:
 | **Coste** (`tokens`, `durationMs`, `llmCalls`, `toolCalls`)                                                                                       | Regresión si supera la tolerancia. Solo entre dos PASS del mismo modo: entre dos FAIL, gastar menos sin resolver la tarea no es mejorar.                                             |
 | **Fiabilidad** (`toolErrors`, `llmErrors`, `retries`, `repeatedCalls`, `subagentFailures`)                                                        | Igual que el coste.                                                                                                                                                                  |
 | **Caché** (`cacheHitRate`, `cachedReadTokens`, `uncachedPromptTokens`, `cacheBreaks`, `coldCalls`, `prefixStability`, `ttftColdMs`, `ttftWarmMs`) | Igual que el coste, en su propio bloque: el escenario sigue pasando, pero el backend reutiliza menos prompt o tarda más en el primer token. No se mezcla con los errores del agente. |
+| **Aciertos** (`passRate`)                                                                                                                         | Con `--repeat`, entre dos FAIL: acertar en menos pasadas es regresión y en más, mejora, sin tolerancia.                                                                              |
 | FAIL → PASS, ERROR → PASS, menos coste, menos errores                                                                                             | Mejora.                                                                                                                                                                              |
 | FAIL ↔ ERROR                                                                                                                                      | Ni lo uno ni lo otro: «sigue sin pasar, de otra manera». Se lista aparte.                                                                                                            |
 
@@ -751,6 +773,10 @@ stratum eval compare mock current --tolerance toolErrors=1 --tolerance "retries=
 Cantidades: `2k` = 2000; en el tiempo, `10s` o `500ms` (por defecto ms). Alias: `duration`/`time`,
 `tools`, `llm`, `errors`, `policy`, `repeated`. `--threshold <pct>` se mantiene como atajo: fija el
 porcentaje de `tokens`, `llmCalls` y `toolCalls`. El informe termina con las tolerancias aplicadas.
+
+Con `--repeat`, el coste comparado es el de la pasada que representa al escenario. Si las dos
+ejecuciones tienen distinto número de pasadas, la comparación lo avisa: las sumas de las métricas
+agregadas no son comparables.
 
 ### El informe
 
