@@ -276,6 +276,8 @@ export interface OpenAICompatibleOptions {
   timeouts?: Partial<ProviderTimeouts>;
   /** Qué admite el backend en caché de prompt. Sin ella, la petición no lleva nada extra. */
   cache?: CacheCapabilities;
+  /** `reasoning_effort` declarado para un modelo; sin él, la petición no lo lleva. */
+  reasoningEffort?: (model: string) => string | undefined;
 }
 
 type ContentPart = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } };
@@ -444,6 +446,7 @@ export class OpenAICompatible implements IProvider {
   private readonly timeouts: ProviderTimeouts;
   private readonly origin: string;
   private readonly cache: CacheCapabilities | undefined;
+  private readonly reasoningEffort: OpenAICompatibleOptions['reasoningEffort'];
 
   constructor(
     private readonly baseUrl: string,
@@ -453,6 +456,7 @@ export class OpenAICompatible implements IProvider {
   ) {
     this.timeouts = { ...DEFAULT_PROVIDER_TIMEOUTS, ...options.timeouts };
     this.cache = options.cache;
+    this.reasoningEffort = options.reasoningEffort;
     this.origin = safeOrigin(baseUrl);
   }
 
@@ -483,6 +487,9 @@ export class OpenAICompatible implements IProvider {
     if (req.temperature !== undefined) {
       body['temperature'] = req.temperature;
     }
+    // Por el modelo de la petición, no el activo: `/model` y los subagentes lo cambian.
+    const effort = this.reasoningEffort?.(req.model);
+    if (effort !== undefined) body['reasoning_effort'] = effort;
 
     // El apiKey nunca se registra: solo metadatos no sensibles del request.
     log.debug('request', {

@@ -3078,6 +3078,16 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
         `glm5.3-flash` en 1 de 3. Aprueban porque la persona simulada deniega lo no previsto.
       - *Decidido por el usuario con estos datos*: el Dot de la persona pasa de `qwen4` a
         `deepseek-v4-flash` (acierta como `glm5.3-flash` y es más rápido).
+      - *Mejorar `qwen4`, medido el 2026-12-25* con los 24 escenarios y 14 preguntas nuevas sobre los
+        mismos mundos (no usadas para ajustar). Falla porque responde **sin razonar**: LiteLLM lo
+        sirve así y Stratum no lo pide. Escenarios que acierta siempre: hoy, 16/24 y 5/14; con
+        `reasoning_effort: medium` (puesto por un proxy de pruebas), 19/24 y 11/14; con eso y el
+        bloque «Look first, then answer» del prompt, 22/24 y 13/14. El bloque sin razonamiento no
+        aporta nada (15/24 y 6/14, una pasada). El tiempo mediano por acierto sube de 7 a unos 14 s
+        (con tres escenarios a la vez). Problema nuevo: con razonamiento entra en bucle en
+        transporte, hasta las 50 vueltas; y manda `"True"` como texto donde va un booleano.
+        *Sin decidir*: cómo pedir el razonamiento, y si el bloque se queda; falta medirlo con
+        `deepseek-v4-flash`, que es el que usa Dot.
       - Sin probar en Linux.
 
     **Partes**:

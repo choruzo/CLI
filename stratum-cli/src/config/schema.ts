@@ -86,6 +86,13 @@ const ProviderConfigSchema = z.object({
            * visión, y las tools `screen_*` no se ofrecen.
            */
           vision: ModelVisionSchema.optional(),
+          /**
+           * Cuánto razona el modelo antes de contestar: viaja como
+           * `reasoning_effort` en todas las peticiones a él. Ausente → no se
+           * manda y decide el backend, que en un modelo local suele ser no
+           * razonar. Solo declarado: hay servidores que rechazan el campo.
+           */
+          reasoningEffort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']).optional(),
         })
         .strict(),
     )

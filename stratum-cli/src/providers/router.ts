@@ -27,6 +27,7 @@ function makeClient(cfg: ProviderConfig): IProvider {
   return new OpenAICompatible(cfg.baseUrl, cfg.apiKey, cfg.model, {
     timeouts: cfg.timeouts,
     cache: cacheCapabilitiesOf(cfg),
+    reasoningEffort: (model) => cfg.models?.[model]?.reasoningEffort,
   });
 }
 

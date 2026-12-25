@@ -88,6 +88,7 @@ stratum run --plan "Refactoriza el módulo de autenticación"
 
 > Las variables `${VAR_NAME}` se expanden desde el entorno al cargar la config.
 > `contextWindow` debe reflejar el contexto **real** de tu servidor — un valor incorrecto degrada la calidad de `stratum init`.
+> Si un modelo local contesta sin buscar o se inventa datos, puede que tu servidor lo ejecute sin razonar. Pídelo por modelo, dentro del provider: `"models": { "qwen4": { "reasoningEffort": "medium" } }` (`none`, `minimal`, `low`, `medium`, `high` o `xhigh`). Se envía como `reasoning_effort`; sin declararlo no se manda nada. Tarda más.
 > El ejemplo completo con todas las secciones está en [`.stratumrc.json.example`](https://github.com/choruzo/CLI/blob/main/stratum-cli/.stratumrc.json.example).
 
 ### Hosts remotos (SSH)
