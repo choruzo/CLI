@@ -3077,7 +3077,7 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
         activarla, sin que nadie lo pidiera, lo hicieron `deepseek-v4-flash` en 2 de 6 pasadas y
         `glm5.3-flash` en 1 de 3. Aprueban porque la persona simulada deniega lo no previsto.
       - *Decidido por el usuario con estos datos*: el Dot de la persona pasa de `qwen4` a
-        `glm5.3-flash`.
+        `deepseek-v4-flash` (acierta como `glm5.3-flash` y es más rápido).
       - Sin probar en Linux.
 
     **Partes**:
