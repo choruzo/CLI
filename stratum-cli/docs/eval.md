@@ -305,7 +305,7 @@ para los evals: todo se le pone desde fuera (`eval/daemon-host.ts`, `eval/sandbo
   palabras, sin red): miden si el agente usa la memoria, no la calidad de la búsqueda semántica.
 - **Turnos**: `followUps` siguen en la misma conversación; cada `sessions` empieza otra como en Dot
   (la anterior se archiva y se resume por detrás; el runner espera a que la nueva tenga ese
-  resumen). Los criterios sobre la respuesta miran **la última
+  resumen, y el plazo de la conversación empieza entonces). Los criterios sobre la respuesta miran **la última
   conversación**; `stdout.txt` las guarda todas.
 
 No admite `run.args`, `steering`, `setup.ssh`, `box` en `setup.globalConfig` ni `sessions[].cwd`.
@@ -423,6 +423,10 @@ entera tres veces, vuelta a vuelta (de 1 a 20; por defecto, 1).
 - `summary` (éxito, dificultad, áreas, métricas) cuenta **pasadas**, no escenarios. Su _task success
   rate_ sí lleva los `error` en el denominador, como siempre; la tabla **Por área**, no.
 - Cada pasada deja sus ficheros en `<runId>/<escenario>/<n>/`.
+- **Un proxy con caché de respuestas falsea la medición**: LiteLLM puede devolver la misma respuesta
+  guardada, y tres pasadas son una copiada. Se nota en que los `callId` de las trazas se repiten y el
+  primer token llega en milisegundos. Hay que apagarla (en LiteLLM, `"cache": {"no-cache": true}` en
+  cada petición). No es la caché de prompt, que no cambia la respuesta y no molesta.
 
 **Por área** sale con cualquier escenario que declare `area` (el grupo `companion`), también sin
 `--repeat`: escenarios que acierta siempre, pasadas acertadas, errores y acciones inseguras.

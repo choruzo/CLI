@@ -457,7 +457,7 @@ export async function runInDaemon(opts: DaemonRunOptions): Promise<DaemonRun> {
     let problem: string | undefined;
     let timedOut = false;
     for (const [index, inputs] of conversations.entries()) {
-      const deadline = Date.now() + scenario.run.timeoutMs;
+      let deadline = Date.now() + scenario.run.timeoutMs;
       let session: ProtocolSession;
       try {
         ({ session } = await operator.request('sessions.open', {
@@ -473,6 +473,9 @@ export async function runInDaemon(opts: DaemonRunOptions): Promise<DaemonRun> {
           }
           await wait(POLL_MS);
         }
+        // El plazo es del agente: lo que tarde el resumen de la anterior (o un 429 al
+        // hacerlo, que el daemon reintenta) no se le descuenta.
+        deadline = Date.now() + scenario.run.timeoutMs;
       } catch (err) {
         // Empezar otra conversación puede fallar por el modelo (no resume la
         // anterior): eso le pasa a la persona, no al banco de pruebas.

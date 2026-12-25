@@ -165,9 +165,11 @@ function saveBaselineOrFail(
       `${result.env?.git ? `commit ${result.env.git.commit}${result.env.git.dirty ? ' con cambios sin commit' : ''}` : 'sin commit'}\n` +
       `  ${saved.file}\n`,
   );
-  if (s.errored > 0) {
+  // Con --repeat, `s` cuenta pasadas: un ERROR suelto no impide comparar el escenario.
+  const errored = result.scenarios.filter((r) => r.status === 'error').length;
+  if (errored > 0) {
     process.stderr.write(
-      `  Aviso: ${s.errored} escenario(s) en ERROR. Un baseline con errores del banco de ` +
+      `  Aviso: ${errored} escenario(s) en ERROR. Un baseline con errores del banco de ` +
         'pruebas no deja comparar esos escenarios.\n',
     );
   }
