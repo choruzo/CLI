@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseUpdate } from '../channels/telegram/api.js';
+import { DOCUMENT_LIMIT } from '../box/documents.js';
 import { ProtocolError } from '../ipc/codec.js';
 import type {
   ProtocolEvent,
@@ -84,6 +89,7 @@ function setup(
     open?: () => Promise<CompanionTurns>;
     chats?: number[];
     files?: Map<string, Uint8Array | Error>;
+    exchangeDir?: string;
     /** M25 fase 3 — las notas de voz, si el test las monta. */
     voiceNotes?: VoiceNotesPort;
     voiceFiles?: Map<string, Uint8Array | Error>;
@@ -96,6 +102,7 @@ function setup(
   const typing: number[] = [];
   const images: { chatId: number; name: string; mime: string; caption: string }[] = [];
   const link = new CompanionLink({
+    ...(opts.exchangeDir ? { exchangeDir: opts.exchangeDir } : {}),
     companion: { open: opts.open ?? (async () => turns), currentId: () => turns.sessionId },
     readImage: (id) =>
       id === 'img1' ? { data: new Uint8Array([1, 2, 3]), mime: 'image/jpeg' } : null,
@@ -147,6 +154,62 @@ function ev<T extends ProtocolEvent['type']>(
 
 const run = (over: Partial<ProtocolRun> = {}): ProtocolRun =>
   ({ id: 'r1', kind: 'run', input: 'hola', status: 'running', ...over }) as ProtocolRun;
+
+describe('M26: documentos del chat', () => {
+  const document = (name: string, size = 10) =>
+    parseUpdate({
+      update_id: 1,
+      message: {
+        message_id: 1,
+        date: 1,
+        chat: { id: 42, type: 'private' },
+        caption: 'resume',
+        document: { file_id: 'doc', file_name: name, file_size: size },
+      },
+    })!.message!;
+
+  it('solo pasa la ruta generada y el pie, sin sobrescribir ni exponer el nombre', async () => {
+    const exchangeDir = await mkdtemp(join(tmpdir(), 'stratum-doc-'));
+    try {
+      const data = Buffer.from('%PDF-1.7\nprivate');
+      const { link, turns } = setup({ exchangeDir, files: new Map([['doc', data]]) });
+      await link.input(42, document('../../evil $(echo).PDF'));
+      await link.input(42, document('../../evil $(echo).PDF'));
+      const files = await readdir(exchangeDir);
+      expect(files).toHaveLength(2);
+      for (const name of files) {
+        expect(name).toMatch(/^document-[a-f0-9-]+\.pdf$/);
+        expect(await readFile(join(exchangeDir, name))).toEqual(data);
+        expect([...turns.started, ...turns.steered]).toContain(
+          `[Document: /exchange/${name}]\nresume`,
+        );
+      }
+    } finally {
+      await rm(exchangeDir, { recursive: true });
+    }
+  });
+
+  it('no entrega el pie de documentos rechazados o revocados', async () => {
+    const exchangeDir = await mkdtemp(join(tmpdir(), 'stratum-doc-'));
+    try {
+      const files = new Map([['doc', Buffer.from('not PDF')]]);
+      let key = 'first';
+      const { link, turns, sent } = setup({ exchangeDir, files, pairedKey: () => key });
+      await link.input(42, document('file.pdf'));
+      files.set('doc', Buffer.from('%PDF-1.7'));
+      await link.input(42, document('file.exe'));
+      await link.input(42, document('file.pdf', DOCUMENT_LIMIT + 1));
+      const pending = link.input(42, document('file.pdf'));
+      key = 'second';
+      await pending;
+      expect(sent).toHaveLength(3);
+      expect(turns.started).toEqual([]);
+      expect(await readdir(exchangeDir)).toEqual([]);
+    } finally {
+      await rm(exchangeDir, { recursive: true });
+    }
+  });
+});
 
 describe('CompanionLink: fotos del chat (6E)', () => {
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);

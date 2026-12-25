@@ -24,6 +24,7 @@
 mod ask;
 mod commands;
 mod confirm;
+mod documents;
 mod hold;
 mod notify;
 mod page;
@@ -68,6 +69,7 @@ pub struct DotState {
     pub ask: ask::AskPrompt,
     /// M25 fase 4 — la nota de voz: el micrófono lo abre y lo lee este lado.
     pub voice: voice::VoiceRecorder<LinkHandle>,
+    pub document: documents::PendingDocument,
 }
 
 /// Trae la ventana al frente (desde la bandeja, o al abrir Dot por segunda vez).
@@ -179,6 +181,7 @@ pub fn run() {
             commands::dot_hide,
             commands::dot_quit,
             commands::dot_voice_start,
+            commands::dot_document_share,
             commands::dot_voice_stop,
             commands::dot_voice_cancel,
             commands::dot_voice_level,
@@ -211,6 +214,17 @@ pub fn run() {
                     }
                 }
                 return;
+            }
+            if let WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if window.label() == "main" {
+                    if let Some(state) = window.try_state::<DotState>() {
+                        let payload = match state.document.offer(paths) {
+                            Ok((nonce, name)) => serde_json::json!({"type":"document", "nonce":nonce, "name":name}),
+                            Err(error) => serde_json::json!({"type":"document", "error":error}),
+                        };
+                        let _ = window.app_handle().emit_to("main", DOT_EVENT, payload);
+                    }
+                }
             }
             // M25 fase 4 — perder el foco con una nota en curso la cancela: el
             // micrófono solo se abre con la ventana delante, y así no se queda
@@ -338,6 +352,7 @@ pub fn run() {
                 tray,
                 ask: ask::AskPrompt::default(),
                 voice,
+                document: documents::PendingDocument::default(),
             });
             // Si otra aplicación ya tiene el atajo, se dice en el log y la bandeja sigue sirviendo.
             {

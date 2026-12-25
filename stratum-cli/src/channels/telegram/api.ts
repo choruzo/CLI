@@ -103,6 +103,7 @@ export interface TelegramMessage {
   caption?: string;
   /** La imagen del mensaje (la foto más grande que cabe en el límite), si la hay. */
   image?: TelegramImageRef;
+  document?: TelegramImageRef & { name: string };
   /** M25 fase 3 — la nota de voz del mensaje, si la hay. */
   voice?: TelegramVoiceRef;
   /** Lleva algo que no es texto (foto, fichero, voz…). */
@@ -233,6 +234,7 @@ const messageSchema = z
 const documentSchema = z
   .object({
     file_id: z.string(),
+    file_name: z.string().optional(),
     mime_type: z.string().optional(),
     file_size: z.number().int().optional(),
   })
@@ -320,6 +322,7 @@ function toMessage(m: z.infer<typeof messageSchema>): TelegramMessage {
   const raw = m as Record<string, unknown>;
   const image = imageOf(m);
   const voice = voiceOf(m);
+  const doc = !image && documentSchema.safeParse(m.document);
   return {
     messageId: m.message_id,
     date: m.date,
@@ -328,6 +331,16 @@ function toMessage(m: z.infer<typeof messageSchema>): TelegramMessage {
     ...(m.text !== undefined ? { text: m.text } : {}),
     ...(m.caption !== undefined ? { caption: m.caption } : {}),
     ...(image ? { image } : {}),
+    ...(doc && doc.success
+      ? {
+          document: {
+            fileId: doc.data.file_id,
+            name:
+              doc.data.file_name ?? (doc.data.mime_type === 'application/pdf' ? 'file.pdf' : ''),
+            ...(doc.data.file_size !== undefined ? { size: doc.data.file_size } : {}),
+          },
+        }
+      : {}),
     ...(voice ? { voice } : {}),
     hasMedia: MEDIA_KEYS.some((k) => raw[k] !== undefined),
   };

@@ -65,6 +65,33 @@ export function Assistant({ now, canControl, connected, composerRef, onBack, onO
   // En reposo, la conversación se abre a mano; un run nuevo la trae de vuelta y
   // deja el reposo listo para la próxima vez que se quede callada.
   const [showChat, setShowChat] = useState(false);
+  const document = useUi((s) => s.document);
+  const [sharing, setSharing] = useState(false);
+  async function shareDocument(accept: boolean) {
+    if (!document || sharing) return;
+    if ('error' in document) {
+      useUi.setState({ document: null });
+      return;
+    }
+    if (accept && !companionId) return;
+    setSharing(true);
+    try {
+      const path = await native.shareDocument(document.nonce, accept);
+      const ui = useUi.getState();
+      if (path && companionId && accept) {
+        const draft = ui.drafts[companionId] ?? '';
+        ui.setDraft(companionId, `${draft}${draft ? '\n' : ''}[Document: ${path}]\n`);
+        setShowChat(true);
+      }
+      if (ui.document === document) useUi.setState({ document: null });
+    } catch (error) {
+      if (useUi.getState().document === document) {
+        useUi.setState({ document: accept ? { error: toCommandError(error).message } : null });
+      }
+    } finally {
+      setSharing(false);
+    }
+  }
   const runId = snapshot ? (activeRun(snapshot)?.id ?? null) : null;
   useEffect(() => {
     if (runId) setShowChat(false);
@@ -249,6 +276,26 @@ export function Assistant({ now, canControl, connected, composerRef, onBack, onO
   return (
     <main className={`body assistant chat ${withContext ? 'with-context' : ''}`} data-tab={tab}>
       <div className="assistant-chat">
+        {document ? (
+          <section className="note document-drop" aria-label="Dropped document">
+            {'error' in document ? <p role="alert">{document.error}</p> : (
+              <>
+                <strong><bdi>{document.name}</bdi></strong>
+                <p className="small">Copy to the shared box folder and add to your draft? The copy stays there even if you discard the draft.</p>
+              </>
+            )}
+            <div className="controls">
+              {'nonce' in document ? (
+                <button type="button" className="btn primary" disabled={!companionId || !connected || !canControl || sharing} onClick={() => void shareDocument(true)}>
+                  {sharing ? 'Copying…' : 'Share with box'}
+                </button>
+              ) : null}
+              <button type="button" className="btn" disabled={sharing} onClick={() => void shareDocument(false)}>
+                {'error' in document ? 'Dismiss' : 'Cancel'}
+              </button>
+            </div>
+          </section>
+        ) : null}
         {fresh.panel}
         {snapshot ? null : fresh.action}
         {conversation}

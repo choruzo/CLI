@@ -7,6 +7,46 @@ el diagnóstico, los conectores, Telegram y las actualizaciones. Las secciones p
 hito describen cómo evolucionó la aplicación. Consulta también el
 [historial de versiones](../stratum-dot/CHANGELOG.md) y el [roadmap](../CLI-DOC/Roadmap.md).
 
+### Documentos en el asistente (M26, en desarrollo)
+
+Esta función requiere el código posterior a CLI 0.19.0 y Dot 0.5.0, y la imagen
+de la caja v18. Las versiones publicadas el 25 de diciembre aún no la incluyen.
+
+- **Dot**. Arrastra un archivo a la ventana principal. Revisa el nombre y pulsa
+  *Share with box* para copiarlo a la carpeta compartida. Dot añade la referencia
+  al borrador del asistente. Escribe tu pregunta y envíala. *Cancel* antes de copiar
+  descarta la oferta. Si sueltas otro documento, sustituye al pendiente.
+- **Telegram**. En el chat privado emparejado, envía el documento como archivo
+  y escribe la pregunta en el pie. El envío comparte el archivo y entrega la
+  referencia al asistente directamente. Una foto sigue el flujo de imágenes.
+- **Formatos**. PDF, DOCX, XLSX, PPTX, ODT, ODS y ODP, hasta 10 MiB por archivo.
+  Se extrae texto. El lector no hace OCR, no descifra archivos ni recalcula fórmulas.
+  Las tablas, estilos y diseños complejos pueden perder información.
+- **Privacidad**. La copia permanece en `~/.stratum/companion/exchange` con un
+  nombre generado, incluso si se borra el borrador. Elimina las copias que ya no
+  necesites desde esa carpeta. El texto que consulta el agente puede llegar al
+  proveedor configurado y quedar en el historial o en la traza de herramientas.
+
+El lado nativo recibe la ruta al soltar el archivo. El comando `dot_document_share`
+solo admite el identificador de un uso de la última oferta y la decisión. El
+webview no elige rutas de origen ni destino. El daemon de Telegram comprueba
+el emparejamiento antes y después de descargar. Los dos caminos comprueban
+extensión, tamaño y cabecera básica. El lector dentro de la caja comprueba el
+contenido al abrirlo. Una cabecera válida no garantiza que el documento sea legible.
+
+Dentro de la caja, `stratum-read /exchange/document-….pdf` devuelve hasta 16 000
+caracteres por petición e indica el desplazamiento para continuar. Los documentos
+son datos no confiables. El lector no ejecuta macros, no extrae el ZIP al disco y
+rechaza XML con DTD. El asistente sigue usando `exec` con destino a su caja.
+
+Para probar el lector en PowerShell desde `stratum-cli`, sin montar archivos personales
+
+```powershell
+npm run build
+docker build -t stratum-m26-verify:18 -f box-image/Containerfile box-image
+Get-Content -Raw -Encoding utf8 scripts/test-documents.py | docker run --rm -i --network none --entrypoint python3 stratum-m26-verify:18 -
+```
+
 Cockpit de escritorio de Stratum: una ventana pequeña y una bandeja desde las que ver qué
 sesiones hay, en qué están, pausar, reanudar, cancelar o redirigir sus runs, **conversar con
 Stratum** —abrir una sesión en el daemon y hablar con ella— y **contestar lo que una sesión

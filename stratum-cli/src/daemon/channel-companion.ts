@@ -52,6 +52,7 @@ import {
   watchNotice,
 } from '../channels/telegram/render.js';
 import { VOICE_MAX_SECONDS } from '../voice/transcribe.js';
+import { DOCUMENT_LIMIT, documentFormat, saveDocument } from '../box/documents.js';
 import type { VoiceModelHookInfo, VoiceModelPhase, VoiceNotesPort } from './voice-notes.js';
 
 const log = getLogger('channels');
@@ -109,6 +110,7 @@ export interface MirrorTarget {
 }
 
 export interface CompanionLinkOptions {
+  exchangeDir?: string;
   companion: CompanionPort;
   target: () => MirrorTarget | null;
   /**
@@ -254,6 +256,39 @@ export class CompanionLink {
       return;
     }
     const text = (message.text ?? message.caption)?.trim() ?? '';
+    if (message.document) {
+      const { document } = message;
+      const { exchangeDir, download } = this.opts;
+      const epoch = this.voiceEpoch;
+      const pairing = this.pairingOf(chatId);
+      const live = (): boolean => this.voiceLive(chatId, epoch, pairing);
+      if (!live()) return;
+      const ext = documentFormat(document.name);
+      if (!exchangeDir || !download) {
+        this.reply(chatId, 'Document sharing requires the assistant box.', live);
+        return;
+      }
+      if (!ext || (document.size ?? 0) > DOCUMENT_LIMIT) {
+        this.reply(chatId, 'Send PDF, DOCX, XLSX, PPTX, ODT, ODS or ODP up to 10 MiB.', live);
+        return;
+      }
+      let path: string;
+      try {
+        const bytes = await download(document, DOCUMENT_LIMIT);
+        if (!live()) return;
+        path = await saveDocument(exchangeDir, ext, bytes, live);
+      } catch {
+        if (live())
+          this.reply(
+            chatId,
+            'Could not share this document. Check format and size (10 MiB).',
+            live,
+          );
+        return;
+      }
+      await this.deliver(`[Document: ${path}]${text ? '\n' + text : ''}`, chatId, [], live);
+      return;
+    }
     let images: UserImage[] = [];
     if (message.image && this.opts.download) {
       try {

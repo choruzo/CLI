@@ -380,6 +380,7 @@ export function fakeNative(): FakeNative {
     notifyWatch: vi.fn(async (_title: string, _body: string) => undefined),
     notifyHealth: vi.fn(async (_title: string, _body: string) => undefined),
     voiceStart: vi.fn(async (_sessionId: string) => undefined),
+    shareDocument: vi.fn(async (_nonce: string, accept: boolean) => accept ? '/exchange/document-123.pdf' : null),
     voiceStop: vi.fn(
       async (): Promise<unknown> => ({
         transcript: { text: 'hola', durationSec: 1, capped: false, device: 'cpu' },

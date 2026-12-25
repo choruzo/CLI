@@ -68,6 +68,7 @@ const COMMANDS: &[&str] = &[
     "dot_update_check",
     "dot_update_install",
     "dot_voice_start",
+    "dot_document_share",
     "dot_voice_stop",
     "dot_voice_cancel",
     "dot_voice_level",

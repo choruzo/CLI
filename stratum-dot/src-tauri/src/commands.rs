@@ -996,6 +996,27 @@ pub fn dot_set_attention<R: Runtime>(
         .set_waiting(approvals.saturating_add(questions).saturating_add(plans));
 }
 
+#[tauri::command]
+pub async fn dot_document_share<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, DotState>,
+    nonce: String,
+    accept: bool,
+) -> Result<Option<String>, CommandError> {
+    main_window(&window)?;
+    let failed = || CommandError::new(CommandErrorKind::NotSent, "Drop the document again.");
+    let path = state.document.take(&nonce).ok_or_else(failed)?;
+    if !accept {
+        return Ok(None);
+    }
+    let home = dot_link::discovery::home_dir().ok_or_else(failed)?;
+    tauri::async_runtime::spawn_blocking(move || crate::documents::share(&path, &home))
+        .await
+        .map_err(|_| failed())?
+        .map(Some)
+        .map_err(|reason| CommandError::new(CommandErrorKind::NotSent, reason))
+}
+
 /// M25 fase 4 — empezar a grabar una nota. Solo desde `main` y **solo con la
 /// ventana visible y con el foco**: el webview no recibe el audio, así que lo
 /// único que puede hacer es pedir una nota mientras la persona está delante (y

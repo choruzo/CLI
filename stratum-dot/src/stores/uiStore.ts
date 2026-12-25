@@ -146,6 +146,7 @@ interface UiStore {
    * vista *Asistente* lo envía en cuanto tiene su sesión. Solo en memoria.
    */
   pendingAsk: string | null;
+  document: { nonce: string; name: string } | { error: string } | null;
   /**
    * M14 — la sesión del asistente (`companion`) que dio el daemon al abrirla.
    * Solo en memoria: al volver a abrir Dot se pide otra vez, y el daemon
@@ -205,6 +206,7 @@ export const useUi = create<UiStore>((set) => ({
   centerFrom: 'assistant',
   assistantTab: 'chat',
   pendingAsk: null,
+  document: null,
   companionId: null,
   focusItem: null,
   resolutions: {},

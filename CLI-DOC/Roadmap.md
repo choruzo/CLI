@@ -20,7 +20,7 @@ locales. El asistente de Dot trabaja en una caja con su propia memoria.
 
 ### Próximos trabajos
 
-1. **M26, documentos**. Recibir documentos desde Dot y Telegram en `/exchange` y leer PDF y ofimática dentro de la caja. Es la siguiente prioridad tras la entrega de la CLI.
+1. **M26, documentos**. [Primera implementación en desarrollo](../docs/dot.md#documentos-en-el-asistente-m26-en-desarrollo) para compartir documentos desde Dot y Telegram en `/exchange` y leer PDF y ofimática dentro de la caja. Pendientes las pruebas con los clientes reales y la entrega conjunta.
 2. **M29, asistente doméstico**. Antes de entrenar de nuevo, medir «Calíope» con el reSpeaker, voces reales con permiso y ruido de casa. Quedan el satélite, el reconocimiento de personas y la separación de sus conversaciones, memoria y conectores.
 
 Otros pendientes sin fecha

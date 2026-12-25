@@ -167,6 +167,7 @@ const COMMANDS = [
   'dot_decide_plan',
   'dot_deny',
   'dot_doctor_run',
+  'dot_document_share',
   'dot_focus_session',
   'dot_grants_revoke',
   'dot_hide',
@@ -263,6 +264,16 @@ describe('la frontera con el lado nativo', () => {
       // daemon (`connectors.list`); no es un parámetro de abrir sesión.
       if (file.endsWith(`${sep}confirm.rs`)) text = text.replace(/"readOnly"/g, '');
       expect(/"env"|"resume"\s*:|"readOnly"|"sessionProfile"/.test(text), rel(file)).toBe(false);
+      // Solo un drop nativo concede acceso a un archivo, nunca una ruta del webview.
+      if (file.endsWith(`${sep}documents.rs`)) {
+        expect(text).not.toMatch(/read_dir|#\[tauri::command\]/);
+        expect(text).toContain('.create_new(true)');
+        expect(text).toContain('.join("exchange")');
+        const share = /pub async fn dot_document_share[\s\S]*?\) ->/.exec(commands)?.[0] ?? '';
+        expect(share).toContain('nonce: String');
+        expect(share).not.toMatch(/path|cwd|file|dir/i);
+        continue;
+      }
       // El directorio viaja como texto: Dot no lo abre, no lo lista y no lo comprueba.
       if (!file.endsWith(`${sep}discovery.rs`) && !file.endsWith(`${sep}log.rs`) && !file.endsWith(`${sep}launcher.rs`)) {
         expect(/std::fs::|read_dir|tokio::fs::/.test(text), `${rel(file)} toca el sistema de ficheros`).toBe(false);

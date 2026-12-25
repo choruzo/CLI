@@ -324,6 +324,14 @@ p {
   min-height: 0;
   overflow: hidden;
 }
+.document-drop {
+  overflow-wrap: anywhere;
+  max-height: 45%;
+  overflow: auto;
+}
+.document-drop p {
+  margin: 0.4rem 0;
+}
 .assistant-chat > .detail {
   flex: 1;
   min-height: 0;

@@ -55,6 +55,7 @@ export interface ChannelHostOptions {
    * chat y de dónde sale el espejo. Sin ella, el canal solo empareja.
    */
   companion?: CompanionPort;
+  exchangeDir?: string;
   /**
    * Lo pendiente de todas las sesiones (parte 4): el `ApprovalCenter`. Sin él,
    * el canal no enseña ni resuelve aprobaciones.
@@ -105,6 +106,7 @@ export class ChannelHost {
     this.link = opts.companion
       ? new CompanionLink({
           companion: opts.companion,
+          ...(opts.exchangeDir ? { exchangeDir: opts.exchangeDir } : {}),
           target: () => (this.channel?.state === 'running' ? this.channel : null),
           download: (image, maxBytes) => {
             if (!this.channel) return Promise.reject(channelOff('The Telegram channel stopped.'));

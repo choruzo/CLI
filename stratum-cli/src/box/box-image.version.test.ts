@@ -44,6 +44,8 @@ const IMAGE_FINGERPRINTS: Record<number, string> = {
   16: '333620189ae20cba',
   // M27 fase 2: `ha_proponer_automatizacion` y `ha_borrar_automatizacion` (escritura forzada).
   17: '165030975fbd5cfb',
+  // M26: lector de documentos dentro de la caja.
+  18: '243d7ee2d49ba8c3',
 };
 
 /**
@@ -68,6 +70,7 @@ function imageFingerprint(): string {
   const inputs = [
     join(ROOT, 'box-image', 'Containerfile'),
     join(ROOT, 'box-image', 'entrypoint.sh'),
+    join(ROOT, 'box-image', 'read-document.py'),
     ...files(join(ROOT, 'src', 'connector-servers')),
   ];
   const hash = createHash('sha256');

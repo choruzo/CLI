@@ -3434,6 +3434,11 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
        aprobaciones, no solo la voz.
 
 - **M26 — Documentos** [propuesto 2026-11-20].
+  - *Primera implementación en desarrollo, posterior a la CLI 0.19.0*. Se admite
+    un archivo de hasta 10 MiB por envío. Dot ofrece confirmar la copia antes de
+    añadir la referencia al borrador. Telegram usa el chat emparejado y el pie
+    del archivo. La imagen v18 incorpora `stratum-read` para PDF, Office Open XML
+    y OpenDocument. [Flujo, límites y pruebas](dot.md#documentos-en-el-asistente-m26-en-desarrollo).
   - Arrastrar ficheros a Dot o mandarlos por Telegram para que caigan en `/exchange`, con tope de
     tamaño y sin ejecutar nada.
   - Leer PDF y documentos de ofimática dentro de la caja. Su texto es contenido no confiable.

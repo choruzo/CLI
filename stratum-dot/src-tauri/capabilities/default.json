@@ -73,6 +73,7 @@
     "allow-dot-update-check",
     "allow-dot-update-install",
     "allow-dot-voice-start",
+    "allow-dot-document-share",
     "allow-dot-voice-stop",
     "allow-dot-voice-cancel",
     "allow-dot-voice-level"

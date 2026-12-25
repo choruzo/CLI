@@ -49,6 +49,27 @@ const openBox = () => goTo('System');
 const boxPanel = () => screen.getByRole('complementary', { name: "Assistant's box" });
 
 describe('vista Asistente', () => {
+  it('un documento necesita confirmación y queda en el borrador sin enviar', async () => {
+    const native = connected();
+    act(() => native.push({ type: 'document', name: 'private.pdf', nonce: 'one' }));
+    await waitFor(() => expect(useUi.getState().companionId).toBe(NEW_SID));
+    act(() => {
+      native.push({ type: 'sessions', sessionIds: [NEW_SID] });
+      native.push({ type: 'snapshot', sessionId: NEW_SID, snapshot: hostedIdle({}, { agent: 'companion' }) });
+      useUi.getState().setDraft(NEW_SID, 'Resume');
+    });
+    expect(native.calls.shareDocument).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Share with box' }));
+    await waitFor(() => expect(useUi.getState().drafts[NEW_SID]).toBe('Resume\n[Document: /exchange/document-123.pdf]\n'));
+    expect(native.calls.shareDocument).toHaveBeenCalledWith('one', true);
+    expect(native.calls.startRun).not.toHaveBeenCalled();
+    act(() => native.push({ type: 'document', name: 'other.pdf', nonce: 'two' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(useUi.getState().document).toBeNull());
+    expect(native.calls.shareDocument).toHaveBeenCalledWith('two', false);
+    expect(useUi.getState().drafts[NEW_SID]).toBe('Resume\n[Document: /exchange/document-123.pdf]\n');
+  });
+
   it('pide la sesión del companion (sin directorio) y la pinta cuando el daemon la publica', async () => {
     const native = connected();
     openAssistant();

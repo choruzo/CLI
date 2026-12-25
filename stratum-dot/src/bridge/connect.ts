@@ -53,6 +53,10 @@ export function handleDotEvent(native: NativeBridge, event: DotEvent): void {
       // M23: se pulsó el aviso de degradación. Solo se abre su pestaña.
       if (event.view === 'health') useUi.getState().openHealth();
       break;
+    case 'document':
+      useUi.setState({ document: event });
+      useUi.getState().goHome();
+      break;
     case 'ask':
       // El Dot compacto: el mensaje va al asistente (lo envía su vista al tener su sesión).
       if (typeof event.text === 'string' && event.text.trim()) useUi.getState().askAssistant(event.text);

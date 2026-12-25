@@ -33,7 +33,7 @@ export const TEXT = {
     'This message arrived while Stratum was not running, so it was not passed on. ' +
     'Send it again if it still matters.',
   textOnly:
-    'Only text and images for now: files, voice messages and the like are not passed to the assistant.',
+    'This attachment is unavailable. Send text, a photo, a supported document or an enabled voice note.',
   /** La entrada de una foto que llega sin texto. */
   photoInput: '(photo)',
   tooLarge:

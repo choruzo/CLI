@@ -14,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl wget git jq less nano procps sudo unzip xz-utils \
-      python3 python3-pip python3-venv \
+      python3 python3-pip python3-venv python3-defusedxml poppler-utils \
       xvfb xauth x11-utils xdotool imagemagick \
       chromium fonts-dejavu-core fonts-liberation \
  && rm -rf /var/lib/apt/lists/*
@@ -34,6 +34,8 @@ COPY connectors/ /opt/stratum/connectors/
 RUN chmod -R a+rX,go-w /opt/stratum/connectors
 
 COPY entrypoint.sh /usr/local/bin/stratum-box-entrypoint
+COPY read-document.py /usr/local/bin/stratum-read
+RUN sed -i 's/\r$//' /usr/local/bin/stratum-read && chmod 0755 /usr/local/bin/stratum-read
 RUN chmod 0755 /usr/local/bin/stratum-box-entrypoint
 
 USER stratum

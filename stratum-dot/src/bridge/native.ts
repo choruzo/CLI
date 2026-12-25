@@ -99,7 +99,9 @@ export type DotEvent =
    * Lo que la persona escribió en el Dot compacto (PRD §8.2). Lo entrega el lado
    * nativo tal cual; esta ventana es la que lo envía al asistente.
    */
-  | { type: 'ask'; text: string };
+  | { type: 'ask'; text: string }
+  | { type: 'document'; nonce: string; name: string }
+  | { type: 'document'; error: string };
 
 export interface AppInfo {
   dotVersion: string;
@@ -353,6 +355,7 @@ export interface NativeBridge {
    * al perderlo se cancela. La sesión es la del campo: solo dice dónde se anota.
    */
   voiceStart(sessionId: string): Promise<void>;
+  shareDocument(nonce: string, accept: boolean): Promise<string | null>;
   /**
    * M25 fase 4 — terminar la nota: el daemon la transcribe en local. Devuelve su
    * `result` sin validar (`protocol/results.ts`).
@@ -471,6 +474,7 @@ export const tauriBridge: NativeBridge = {
   notifyWatch: (title, body) => invoke('dot_notify_watch', { title, body }),
   notifyHealth: (title, body) => invoke('dot_notify_health', { title, body }),
   voiceStart: (sessionId) => invoke('dot_voice_start', { sessionId }),
+  shareDocument: (nonce, accept) => invoke('dot_document_share', { nonce, accept }),
   voiceStop: () => invoke<unknown>('dot_voice_stop'),
   voiceLevel: () => invoke<number | null>('dot_voice_level'),
   voiceCancel: () => invoke('dot_voice_cancel'),

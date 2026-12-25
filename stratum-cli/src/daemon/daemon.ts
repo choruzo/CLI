@@ -699,6 +699,7 @@ export class Stratumd {
             dir: opts.dir ?? defaultEndpointDir(),
             // `channels` es solo de la capa global: un repo no enciende el canal.
             enabled: () => loadConfig(opts.home ?? homedir()).channels.telegram.enabled,
+            ...(opts.config.box.enabled ? { exchangeDir: this.box.exchangeDir } : {}),
             now: this.now,
             // M25 fase 3 — las notas de voz, si las hay.
             ...(this.voiceNotes ? { voiceNotes: this.voiceNotes } : {}),

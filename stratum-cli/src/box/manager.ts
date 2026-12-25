@@ -175,7 +175,7 @@ function clip(text: string): string {
 export class BoxManager {
   private readonly run: RuntimeRunner;
   private readonly detect: () => Promise<RuntimeDetection>;
-  private readonly exchangeDir: string;
+  readonly exchangeDir: string;
   private busy = false;
   /** M20 — el último arranque de la caja de conectores falló: por qué. */
   private connectorsError: string | null = null;
