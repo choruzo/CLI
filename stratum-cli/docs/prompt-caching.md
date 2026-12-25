@@ -353,7 +353,7 @@ que las anota en la traza con el mismo `ModelSpan` del loop y su **origen**:
 |---|---|---|
 | `agent` | El loop del agente principal (`ReactLoop`) | Cada iteración de un turno. |
 | `subagent` | El loop de un subagente | Cada iteración de una delegación; el paso cuelga del subagente. |
-| `memory-extraction` | `extractAndStore` (`memory/extractor.ts`) | En segundo plano al cerrar un turno con `stop`, si `memory.autoExtract`. |
+| `memory-extraction` | `extractAndStore` (`memory/extractor.ts`) | En segundo plano al cerrar un turno con `stop`, si `memory.autoExtract`. Con `memory.extractionModel`, ese modelo, pero solo si el provider activo es el por defecto. |
 | `context-compression` | `ContextManager` (`agent/harness.ts`) | Antes de una iteración que supera el umbral, o con `/compact`. |
 | `session-summary` | `SessionStore.save` (`session/store.ts`) | Al salir de `chat`, si la sesión tiene 5 turnos o más. |
 | `session-memory-extraction` | `conversation/extract.ts` | M11: al compactar un trozo de conversación a la memoria de sesión (sesiones del daemon). |

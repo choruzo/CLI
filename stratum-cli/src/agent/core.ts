@@ -91,7 +91,7 @@ import {
   targetOfCall,
   type ResolvedEnvironment,
 } from '../tools/environments.js';
-import { extractAndStore } from '../memory/extractor.js';
+import { extractAndStore, extractionModelFor } from '../memory/extractor.js';
 import { buildMemoryIndex } from '../memory/index-block.js';
 import { redactText } from '../security/redact-output.js';
 import type { TraceScope } from '../trace/recorder.js';
@@ -1140,7 +1140,7 @@ ${this.skillsBlock}`;
       await extractAndStore({
         provider: this.router.getActive(),
         providerName: this.router.providerName,
-        model: this.config.memory.extractionModel ?? this.router.model,
+        model: extractionModelFor(this.config, this.router),
         messages: this.getMessages(),
         memory: this.memoryManager.getDecisionMemory(),
         taxonomy: isEmbeddedPreset(this.preset) ? 'sections' : 'code',

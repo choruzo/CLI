@@ -762,7 +762,10 @@ export const StratumConfigSchema = z.object({
        * del agente (además de la tool `store_decision`). Usa el LLM activo.
        */
       autoExtract: z.boolean().default(true),
-      /** Modelo a usar para la extracción automática. Si se omite, el modelo activo. */
+      /**
+       * Modelo del provider por defecto para la extracción automática. Si se
+       * omite, o con otro provider activo, el modelo de la sesión.
+       */
       extractionModel: z.string().optional(),
       /**
        * Umbral de similitud coseno (0–1) para considerar dos decisiones

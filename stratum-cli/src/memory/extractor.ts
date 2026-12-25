@@ -1,3 +1,4 @@
+import type { StratumConfig } from '../config/schema.js';
 import type { IProvider } from '../providers/base.js';
 import type { Message } from '../agent/types.js';
 import type { DecisionMemory, RecallResult } from './decision-memory.js';
@@ -148,6 +149,20 @@ function toDecisionInput(
 
 function messageText(m: Message): string {
   return typeof m.content === 'string' ? m.content.trim() : '';
+}
+
+/**
+ * Modelo de la extracción automática. `memory.extractionModel` no dice de qué
+ * provider es, así que se entiende del provider por defecto: con otro activo
+ * (`--provider`, `/provider`, un fallback) pedirlo allí daría un error y el
+ * recuerdo se perdería sin aviso. Entonces extrae el modelo de la sesión.
+ */
+export function extractionModelFor(
+  config: Pick<StratumConfig, 'memory' | 'provider'>,
+  active: { providerName: string; model: string },
+): string {
+  const configured = config.memory.extractionModel;
+  return configured && active.providerName === config.provider?.default ? configured : active.model;
 }
 
 export interface ExtractOptions {
