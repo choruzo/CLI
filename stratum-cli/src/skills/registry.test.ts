@@ -280,6 +280,18 @@ describe('SkillRegistry — de serie, presets y ámbitos (contrato builtin)', ()
       expect(e!.presets).toEqual(presets);
     }
   });
+
+  it('las skills de memoria enseñan a corregirla, y no dicen que no se pueda', () => {
+    for (const area of ['project', 'global', 'companion']) {
+      const text = readFileSync(
+        join(bundledSkillsDir()!, `stratum-${area}-memory`, 'SKILL.md'),
+        'utf8',
+      );
+      expect(text, area).toContain('`correct_memory`');
+      expect(text, area).toContain('`retire_memory`');
+      expect(text, area).not.toMatch(/no puedes (editar|borrar)/i);
+    }
+  });
 });
 
 describe('SkillRegistry.setExtra (M20)', () => {
