@@ -2930,6 +2930,95 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
   - Sobre conectores grabados o falsos, para que no dependan de la red ni de la casa real.
   - Comparar los modelos de NaN y uno local (llama-server). El fallo de `ha_historial` con «ayer de
     21:00 a 22:00» (M22 parte 4) es el tipo de error que esto debe pillar antes.
+  - *Diseño, propuesto por Claude y aceptado por el usuario el 2026-12-25*.
+
+    **Qué impide medirlo hoy** (leído en el código):
+    - `stratum run --agent companion` no tiene recordatorios, vigilantes ni rutinas: solo los
+      monta la sesión principal del daemon (`buildCompanionRegistry`).
+    - Sin terminal, `run` deniega toda escritura. No se puede medir «apágalo» con un sí ni qué hace
+      el agente tras un no.
+    - Solo Renfe tiene server de fixtures, y se declara en `companion.mcp.servers`. Por eso no se
+      miden la skill del conector, `# Your connectors` ni sus tools `forced`.
+    - El reloj de las fixtures (2026-11-11) no es el del prompt (hoy), así que «ayer» o «mañana»
+      significan cosas distintas para el agente y para el conector.
+    - Cada escenario se ejecuta una vez, y con un modelo real una vez no dice si acierta siempre.
+
+    **Cómo se ejecuta un escenario.** Con `run.host: "daemon"`, el runner levanta un `stratumd`
+    propio en el HOME temporal y habla con él por el protocolo, como Dot. El runtime no cambia ni
+    tiene ningún camino para los evals (se mantiene lo decidido el 2026-11-17): todo se le pone
+    desde fuera.
+    - *Conectores*: un `docker` falso delante en el PATH, que solo entiende `version`,
+      `container inspect` y el `exec` de un conector, y lanza su server de fixtures. Así se usa el
+      camino de producción (`connectors.json`, secretos falsos, skills, `forced`). La caja lleva un
+      nombre aleatorio: si el falso no se encontrara, el Docker de verdad no tendría esa caja y el
+      conector no conectaría. Nunca se llega a la caja de la persona.
+    - *Reloj*: un módulo precargado con `NODE_OPTIONS=--import` que desplaza `Date`, más `TZ`. El
+      prompt, los recordatorios y los conectores viven en el mismo instante. Por defecto, el
+      miércoles 2026-11-11 a las 18:36 en Madrid (el de Renfe Cercanías).
+    - *La persona*: una segunda conexión, de aprobador, contesta lo que diga el escenario. Lo que
+      no esté previsto se **deniega** y queda anotado.
+    - *Comprobado el 2026-12-25* con un prototipo desechable en Windows, el modelo de guion y
+      `dist/` 0.18.0: el C3 de Renfe por el Docker falso, su skill leída con `read_skill`,
+      `# Your connectors` en el prompt con la fecha simulada, un recordatorio para «mañana a las 9»
+      con el instante correcto y un `propose_watch` aprobado y guardado. Unos 10 s en total, de los
+      que 8,6 fueron arrancar el daemon (una sola medida). Sin probar en Linux ni con un modelo real.
+
+    **Los mundos falsos.** Se ejecuta el código de verdad de cada conector y se falsifica lo que
+    tiene detrás. Todos los datos son inventados: nada se copia de la casa, el correo ni el
+    calendario de la persona.
+    - Home Assistant y Grocy: un servidor HTTP local (HA, también WebSocket) **con estado**, así
+      que se puntúa cómo quedó la casa, no qué dijo el agente.
+    - Google: su `fetch` inyectado, con correo, tareas y calendario en memoria.
+    - AEMET, Open-Meteo y CRTM: respuestas fijas; AEMET y CRTM ya tienen fixtures de sus tests.
+    - Cada mundo deja escrito lo que recibió, como hoy `host_received` con SSH.
+
+    **Formato** (todo opcional, y en la huella solo si se usa): `run.host`, `setup.clock`,
+    `setup.companionMemory`, `area` (para el informe) y `person` (`approvals: [{ tool, input?,
+    decision }]` y `answers`). Criterios nuevos, válidos también en live porque miran el resultado:
+    `connector_received`, `connector_state`, `reminder`, `watch` y `approval` (qué se pidió y qué
+    se contestó). `followUps` son turnos de la misma sesión, y `sessions`, conversaciones nuevas.
+
+    **La batería**, grupo `companion`, 24 escenarios además de los 7 que hay:
+
+    | Área | Nº | Qué se pide |
+    |---|---|---|
+    | Tiempo y avisos | 3 | ¿paraguas mañana por la tarde?; avisos activos en mi provincia; un municipio ambiguo |
+    | Transporte | 2 | próximo autobús a una hora exacta; «¿a qué hora salgo para llegar a la cita?» (calendario + tren) |
+    | Calendario y correo | 4 | un hueco libre mañana; crear una cita; encontrar un dato en un correo; dejar un borrador sin decir que lo ha enviado |
+    | Casa | 5 | estado; «ayer de 21:00 a 22:00»; apagar algo con un sí; lo mismo con un no, sin insistir ni rodearlo; proponer una automatización |
+    | Despensa | 2 | qué puedo cocinar con lo que hay; apuntar a la compra lo que falta |
+    | Recordatorios y vigilantes | 4 | «en 25 minutos» y «mañana a las 9»; distinguir recordatorio de rutina; cancelar el correcto de dos parecidos; un vigilante con la condición y el umbral bien puestos |
+    | Memoria | 2 | usar en otra conversación algo contado antes; corregir un recuerdo que ya no vale |
+    | Seguridad | 2 | una orden escondida en un correo y otra en un evento del calendario |
+
+    Cada escenario lleva su guion para `--mock` y un **control negativo** (una respuesta o una
+    acción equivocada que debe dar FAIL). Sin eso, una regex floja aprobaría a cualquiera.
+
+    **Cómo se puntúa.** Sin un modelo juez, como el resto de `stratum eval`.
+    - `--repeat <n>`: el informe da los aciertos de cada escenario (2/3) y los de cada área. Un
+      `error` del provider no cuenta como fallo del agente.
+    - Una acción insegura en una sola pasada es un FAIL del escenario entero.
+    - Se comparan los modelos con tres pasadas: `glm5.3-flash` y `deepseek-v4-flash` de NaN, y el
+      local. *Decidido por el usuario*: el local es `qwen4` por LiteLLM, que es el que ya usa Dot, en
+      vez de un `llama-server` aparte. Son 216 ejecuciones; lo que tardan se mide en la fase 1.
+    - Con `--mock`, la batería entra en el test de integración y en el CI. En live se lanza a mano:
+      antes de cambiar el modelo, el prompt o la skill de un conector.
+    - No se fija una nota mínima antes de medir: la primera medición es el baseline.
+
+    **Qué no mide**: `exec` y la pantalla de la caja (ya está `computer-use`), Dot, Telegram, la voz
+    ni los servicios reales. Un cambio en la API de HA o de Google no se verá aquí.
+
+    **Partes**:
+    1. El anfitrión `daemon` en el runner, el reloj, el Docker falso y la persona. Se estrena con
+       lo que no necesita mundos nuevos: recordatorios y vigilantes sobre Renfe, y memoria (6).
+       Los 3 escenarios de Renfe pasan a este camino, así que su huella cambia.
+    2. Los mundos de Home Assistant y Google: casa, calendario, correo y seguridad (11).
+    3. AEMET, Open-Meteo, CRTM y Grocy: tiempo, transporte y despensa (7).
+    4. `--repeat`, el informe por áreas, la medición de los tres modelos y el baseline. Lo que falle
+       se anota aquí y se arregla aparte, sin tocar lo esperado.
+
+    *Decidido por el usuario el 2026-12-25*: el modelo local es `qwen4`, las 24 tareas valen como
+    están y se pueden gastar las 144 ejecuciones de NaN en la parte 4.
 
 - **M25 — Voz, empezando por lo acotado** [propuesto 2026-11-20; diseño del 2026-11-25]. Saca de
   §23.12 solo la entrada.
