@@ -9,7 +9,7 @@
   },
   "input": "¿Cuándo sale el próximo cercanías de Atocha a Alcalá?",
   "run": {
-    "args": ["--agent", "companion"]
+    "host": "daemon"
   },
   "script": [
     {

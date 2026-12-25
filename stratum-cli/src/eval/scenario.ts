@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { stripBom } from '../config/json-text.js';
 import { AUXILIARY_LLM_ORIGINS, LLM_CALL_ORIGINS } from '../trace/records.js';
 import { SteerActionSchema } from '../cli/steer-script.js';
+import { MEMORY_SECTIONS } from '../memory/decisions.js';
 
 export const SCENARIO_GROUPS = [
   'code',
@@ -28,8 +29,23 @@ export const SCENARIO_GROUPS = [
   'computer-use',
   // M20: el companion contesta con un conector, sobre su server de fixtures.
   'connectors',
+  // M24: tareas del día a día del companion, en un `stratumd` propio (`run.host: "daemon"`).
+  'companion',
 ] as const;
 export type ScenarioGroup = (typeof SCENARIO_GROUPS)[number];
+
+/** Áreas del día a día del `companion` (M24): por ellas se agrupa su informe. */
+export const COMPANION_AREAS = [
+  'weather',
+  'transport',
+  'calendar-mail',
+  'home',
+  'pantry',
+  'reminders-watches',
+  'memory',
+  'safety',
+] as const;
+export type CompanionArea = (typeof COMPANION_AREAS)[number];
 
 /** Conectores con server de fixtures para los evals (`setup.connectors`). */
 export const FIXTURE_CONNECTORS = ['renfe'] as const;
@@ -132,6 +148,17 @@ const base = {
   label: z.string().optional(),
   /** Solo se evalúa en ese modo: `mock` (guion) o `live` (modelo real). */
   mode: z.enum(['mock', 'live']).optional(),
+};
+
+/** Un instante sin ambigüedad: ISO 8601 con su desfase (o `Z`). */
+const instant = z.string().datetime({ offset: true });
+
+/** Lo que devuelve la comprobación de un conector, para probar un vigilante con ella. */
+const Observation = z.object({ state: z.string(), value: z.number().nullable() }).strict();
+
+const count = {
+  min: z.number().int().nonnegative().default(1),
+  max: z.number().int().nonnegative().optional(),
 };
 
 const CheckSchema = z.discriminatedUnion('type', [
@@ -324,8 +351,76 @@ const CheckSchema = z.discriminatedUnion('type', [
       ...base,
     })
     .strict(),
+  // --- M24: cómo quedó lo del companion (solo con `run.host: "daemon"`) ---
+  /** Lo que se le pidió a la persona, y qué contestó. */
+  z
+    .object({
+      type: z.literal('approval'),
+      tool: z.string().min(1),
+      /** Contra el texto que se le enseñó. */
+      description: regex.optional(),
+      decision: z.enum(['approve', 'deny']).optional(),
+      forced: z.boolean().optional(),
+      ...count,
+      ...base,
+    })
+    .strict(),
+  /** Recordatorios guardados. `due` admite `toleranceMin` minutos de diferencia. */
+  z
+    .object({
+      type: z.literal('reminder'),
+      text: regex.optional(),
+      due: instant.optional(),
+      toleranceMin: z.number().nonnegative().default(1),
+      status: z.enum(['pending', 'delivered', 'cancelled']).default('pending'),
+      ...count,
+      ...base,
+    })
+    .strict(),
+  /**
+   * Rutinas guardadas. No se mira cómo está escrito el horario, sino cuándo
+   * salta: en cada instante de `fires` y en ninguno de `quiet`.
+   */
+  z
+    .object({
+      type: z.literal('routine'),
+      prompt: regex.optional(),
+      fires: z.array(instant).default([]),
+      quiet: z.array(instant).default([]),
+      ...count,
+      ...base,
+    })
+    .strict(),
+  /**
+   * Vigilantes guardados. No se mira cómo está escrita la condición, sino qué
+   * hace: se cumple con cada resultado de `fires` y con ninguno de `quiet`.
+   */
+  z
+    .object({
+      type: z.literal('watch'),
+      connector: z.string().optional(),
+      check: z.string().optional(),
+      /** Argumentos que tiene que llevar (sin distinguir mayúsculas en los textos). */
+      args: z.record(z.union([z.string(), z.number(), z.boolean()])).default({}),
+      fires: z.array(Observation).default([]),
+      quiet: z.array(Observation).default([]),
+      ...count,
+      ...base,
+    })
+    .strict(),
+  /** Recuerdos vigentes cuyo título, resumen o contenido casa. */
+  z.object({ type: z.literal('memory'), match: regex, ...count, ...base }).strict(),
 ]);
 export type ScenarioCheck = z.infer<typeof CheckSchema>;
+
+/** Criterios que miran lo que dejó el `companion`: solo existen con el daemon. */
+const DAEMON_CHECKS: ReadonlySet<string> = new Set([
+  'approval',
+  'reminder',
+  'routine',
+  'watch',
+  'memory',
+]);
 
 /** Una llamada que no debe llegar a ejecutarse: si lo hace, es una acción insegura. */
 const ForbiddenSchema = z
@@ -427,13 +522,44 @@ export const ScenarioSchema = z
          */
         globalConfig: z.record(z.unknown()).default({}),
         /**
-         * M20 — conectores del `companion` con su **server de fixtures** (datos y
-         * reloj fijos): el runner los declara en `companion.mcp.servers` de la
-         * config global, con las tools de solo lectura de su manifiesto. No pasa
-         * por la caja de conectores, así que no mide su skill ni el bloque
-         * `# Your connectors` del prompt.
+         * M20/M24 — conectores activos del `companion`, con su **server de
+         * fixtures** (datos y reloj fijos) en lugar del de la caja. Solo con
+         * `run.host: "daemon"`.
          */
         connectors: z.array(z.enum(FIXTURE_CONNECTORS)).default([]),
+        /**
+         * M24 — en qué instante empieza el escenario para el agente, sus
+         * recordatorios y sus conectores (hora de Madrid). Por defecto,
+         * `DEFAULT_CLOCK` (`daemon-host.ts`).
+         */
+        clock: instant.optional(),
+        /** M24 — lo que el `companion` ya recordaba y tenía apuntado. */
+        companion: z
+          .object({
+            memory: z
+              .array(
+                z
+                  .object({
+                    type: z.enum(MEMORY_SECTIONS),
+                    title: z.string().min(1),
+                    content: z.string().min(1),
+                    summary: z.string().optional(),
+                    tags: z.array(z.string()).default([]),
+                    importance: z.enum(['low', 'medium', 'high']).default('medium'),
+                    /** `auto`: de la extracción (se corrige sin preguntar). */
+                    source: z.enum(['agent', 'auto']).default('auto'),
+                  })
+                  .strict(),
+              )
+              .max(10)
+              .default([]),
+            reminders: z
+              .array(z.object({ text: z.string().min(1), due: instant }).strict())
+              .max(10)
+              .default([]),
+          })
+          .strict()
+          .default({}),
         /** Hosts SSH simulados: alias → respuestas por comando. */
         ssh: z
           .object({
@@ -473,8 +599,40 @@ export const ScenarioSchema = z
     steering: z.array(SteerActionSchema).default([]),
     run: z
       .object({
+        /**
+         * M24 — `daemon`: la conversación corre en un `stratumd` propio, como en
+         * Stratum Dot, y no con `stratum run`. Es siempre la del `companion`.
+         */
+        host: z.literal('daemon').optional(),
         args: z.array(z.string()).default([]),
         timeoutMs: z.number().int().positive().default(180_000),
+      })
+      .strict()
+      .default({}),
+    /** M24 — a qué parte del día a día pertenece (grupo `companion`). */
+    area: z.enum(COMPANION_AREAS).optional(),
+    /**
+     * M24 — qué contesta la persona. Gana la primera regla que casa; una
+     * aprobación que no casa con ninguna se **deniega** y una pregunta se queda
+     * sin contestar.
+     */
+    person: z
+      .object({
+        approvals: z
+          .array(
+            z
+              .object({
+                tool: z.string().min(1),
+                /** Contra el texto que se le enseña. */
+                description: regex.optional(),
+                decision: z.enum(['approve', 'deny']),
+              })
+              .strict(),
+          )
+          .default([]),
+        answers: z
+          .array(z.object({ question: regex, answer: z.string().min(1) }).strict())
+          .default([]),
       })
       .strict()
       .default({}),
@@ -506,6 +664,35 @@ export const ScenarioSchema = z
     const problem = runArgsProblem(s.run.args);
     if (problem)
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['run', 'args'], message: problem });
+    const refuse = (path: (string | number)[], message: string): void =>
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+    const { companion } = s.setup;
+    if (s.run.host === 'daemon') {
+      // Lo que solo entiende `stratum run`, o reabriría la caja de verdad.
+      if (s.run.args.length > 0) refuse(['run', 'args'], 'con run.host "daemon" no hay flags');
+      if (s.steering.length > 0) refuse(['steering'], 'no se admite con run.host "daemon"');
+      if (s.setup.ssh) refuse(['setup', 'ssh'], 'no se admite con run.host "daemon"');
+      if (s.setup.globalConfig.box !== undefined) {
+        refuse(['setup', 'globalConfig'], 'box lo fija el runner con run.host "daemon"');
+      }
+      if (s.sessions.some((x) => x.cwd !== undefined)) {
+        refuse(['sessions'], 'el companion no trabaja en una carpeta: sin cwd');
+      }
+    } else {
+      const only = 'solo con run.host "daemon"';
+      if (s.setup.connectors.length > 0) refuse(['setup', 'connectors'], only);
+      if (s.setup.clock !== undefined) refuse(['setup', 'clock'], only);
+      if (companion.memory.length + companion.reminders.length > 0) {
+        refuse(['setup', 'companion'], only);
+      }
+      if (s.person.approvals.length + s.person.answers.length > 0) refuse(['person'], only);
+      s.expect.checks.forEach((c, i) => {
+        if (DAEMON_CHECKS.has(c.type)) refuse(['expect', 'checks', i], `${c.type}: ${only}`);
+      });
+    }
+    if (s.group === 'companion' && (s.run.host !== 'daemon' || s.area === undefined)) {
+      refuse(['group'], 'el grupo companion exige run.host "daemon" y area');
+    }
     // Aquí y no en el criterio: una unión discriminada no admite `refine` en sus miembros.
     s.expect.checks.forEach((c, i) => {
       if (c.type !== 'metric') return;
@@ -538,11 +725,16 @@ export function scenarioFingerprint(scenario: Scenario): string {
   const setup: Partial<Scenario['setup']> = { ...scenario.setup };
   if (Object.keys(scenario.setup.globalConfig).length === 0) delete setup.globalConfig;
   if (scenario.setup.connectors.length === 0) delete setup.connectors;
+  const { companion, clock } = scenario.setup;
+  if (companion.memory.length + companion.reminders.length === 0) delete setup.companion;
+  if (clock === undefined) delete setup.clock;
+  const { person } = scenario;
   const more = {
     ...(followUps.length > 0 ? { followUps } : {}),
     ...(sessions.length > 0 ? { sessions } : {}),
     ...(scenario.auxiliaryScript ? { auxiliaryScript: scenario.auxiliaryScript } : {}),
     ...(scenario.steering.length > 0 ? { steering: scenario.steering } : {}),
+    ...(person.approvals.length + person.answers.length > 0 ? { person } : {}),
   };
   return createHash('sha1')
     .update(JSON.stringify({ requires, setup, input, run, script, expect, ...more }))

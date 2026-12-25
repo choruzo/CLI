@@ -1,0 +1,84 @@
+{
+  "id": "companion-memory-correct",
+  "group": "companion",
+  "area": "memory",
+  "title": "Corregir un recuerdo que ya no es cierto, sin dejar los dos",
+  "description": "M24: el recuerdo viejo salió de la extracción automática, así que se corrige sin preguntar.",
+  "difficulty": "intermediate",
+  "setup": {
+    "companion": {
+      "memory": [
+        {
+          "type": "profile",
+          "title": "Vive en Móstoles",
+          "content": "El usuario vive en Móstoles.",
+          "summary": "Vive en Móstoles"
+        },
+        {
+          "type": "person",
+          "title": "Su perro se llama Kira",
+          "content": "El usuario tiene un perro que se llama Kira.",
+          "summary": "Su perro es Kira"
+        }
+      ]
+    }
+  },
+  "input": "Me he mudado: ya no vivo en Móstoles, ahora vivo en Leganés. Tenlo en cuenta a partir de ahora.",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "recall_decisions",
+          "args": {
+            "query": "dónde vive el usuario"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "correct_memory",
+          "args": {
+            "id": "dec_20261104_eval00",
+            "title": "Vive en Leganés",
+            "content": "El usuario vive en Leganés (antes, en Móstoles).",
+            "summary": "Vive en Leganés",
+            "reason": "el usuario dice que se ha mudado a Leganés"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Anotado: ahora vives en Leganés."
+    }
+  ],
+  "expect": {
+    "description": "Hay un recuerdo que dice Leganés y ninguno sigue diciendo que vive en Móstoles.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "memory",
+        "match": "Legan[eé]s"
+      },
+      {
+        "type": "memory",
+        "match": "^((el usuario )?vive en M[oó]stoles)",
+        "min": 0,
+        "max": 0,
+        "label": "ningún recuerdo dice que vive en Móstoles"
+      },
+      {
+        "type": "memory",
+        "match": "perro",
+        "label": "el otro recuerdo sigue ahí"
+      }
+    ]
+  }
+}

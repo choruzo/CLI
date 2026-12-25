@@ -1,10 +1,9 @@
 /**
- * M20 — los conectores de un escenario (`setup.connectors`), servidos por su
+ * M20/M24 — los conectores de un escenario (`setup.connectors`), servidos por su
  * **server de fixtures** (`connector-servers/<id>/fixture-server.ts`: datos y
- * reloj fijos) como un server MCP del `companion` en la config global del HOME
- * del escenario. Es config normal de la persona (`companion.mcp.servers`): el
- * runtime no tiene ningún camino propio para los evals, y un conector de
- * verdad sigue lanzándose solo en la caja de conectores.
+ * reloj fijos). Los lanza el `docker` falso del escenario (`sandbox-host.ts`) en
+ * lugar del server de la caja: para el runtime son conectores activos como
+ * cualquier otro, con su skill y sus declaraciones.
  *
  * Las fixtures viven en el código fuente, así que estos escenarios solo corren
  * desde un checkout de Stratum (con tsx o con `dist/` construido en él); desde
@@ -13,8 +12,7 @@
 import { existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import { bundledCatalog } from '../connectors/active.js';
-import { readOnlyToolsOf } from '../connectors/manifest.js';
+import type { FixtureLaunch } from './sandbox-host.js';
 import type { FixtureConnector } from './scenario.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -58,26 +56,27 @@ export function connectorFixturesProblem(ids: readonly FixtureConnector[]): stri
 }
 
 /**
- * Las entradas de `companion.mcp.servers` para esos conectores. `runtime` es
- * cómo se lanza Node en el escenario (el `SpawnSpec` de la CLI sin su entrada:
- * con tsx, lleva su loader).
+ * Cómo lanzar el server de fixtures de cada conector. `runtime` es cómo se lanza
+ * Node en el escenario (el `SpawnSpec` de la CLI sin su entrada: con tsx, lleva
+ * su loader); `env`, lo que comparten todos (el reloj).
  */
-export function connectorFixtureServers(
+export function connectorFixtureLaunches(
   ids: readonly FixtureConnector[],
   runtime: { command: string; args: string[] },
-): Record<string, unknown>[] {
-  const catalog = bundledCatalog();
-  return ids.map((id) => {
-    const spec = fixtureSpec(id);
-    const manifest = catalog.get(id)?.manifest;
-    if (!spec || !manifest) throw new Error(`conector ${id}: sin server de fixtures o manifiesto`);
-    return {
-      name: id,
-      command: runtime.command,
-      args: [...runtime.args, spec.entry],
-      env: { [spec.envVar]: spec.fixtures },
-      // Las mismas declaraciones que en producción: lo que no lee, se confirma.
-      readOnlyTools: readOnlyToolsOf(manifest),
-    };
-  });
+  env: Record<string, string>,
+): Record<string, FixtureLaunch> {
+  return Object.fromEntries(
+    ids.map((id) => {
+      const spec = fixtureSpec(id);
+      if (!spec) throw new Error(`conector ${id}: sin server de fixtures`);
+      return [
+        id,
+        {
+          command: runtime.command,
+          args: [...runtime.args, spec.entry],
+          env: { ...env, [spec.envVar]: spec.fixtures },
+        },
+      ];
+    }),
+  );
 }

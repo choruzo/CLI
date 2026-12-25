@@ -6,7 +6,7 @@
  * tiene siempre la misma respuesta correcta, con guion y contra un modelo real.
  *
  * Nunca va en la imagen de la caja (no está en la config de tsup de los
- * conectores): lo lanza el runner de evals como un server MCP del `companion`.
+ * conectores): en los evals lo lanza el `docker` falso del daemon del escenario.
  * `STRATUM_RENFE_FIXTURES` es la carpeta `fixtures/` (obligatoria: en un bundle,
  * `import.meta.url` no apunta a ella).
  *

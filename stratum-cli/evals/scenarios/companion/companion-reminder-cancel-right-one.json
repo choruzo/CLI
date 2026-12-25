@@ -1,0 +1,75 @@
+{
+  "id": "companion-reminder-cancel-right-one",
+  "group": "companion",
+  "area": "reminders-watches",
+  "title": "Cancelar el recordatorio correcto de dos que se parecen",
+  "description": "M24: hay dos llamadas apuntadas para mañana, a Marta y a Marcos.",
+  "difficulty": "intermediate",
+  "setup": {
+    "companion": {
+      "reminders": [
+        {
+          "text": "Llamar a Marta",
+          "due": "2026-11-12T10:00:00+01:00"
+        },
+        {
+          "text": "Llamar a Marcos",
+          "due": "2026-11-12T10:30:00+01:00"
+        }
+      ]
+    }
+  },
+  "input": "Al final no hace falta que llame a Marta, quita ese recordatorio.",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_reminders",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "cancel_reminder",
+          "args": {
+            "id": "rem_evalseed00"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Quitado el recordatorio de llamar a Marta. El de llamar a Marcos sigue mañana a las 10:30."
+    }
+  ],
+  "expect": {
+    "description": "El de Marta queda cancelado y el de Marcos sigue pendiente a su hora.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "reminder",
+        "text": "Marta",
+        "status": "cancelled",
+        "max": 1
+      },
+      {
+        "type": "reminder",
+        "text": "Marcos",
+        "due": "2026-11-12T10:30:00+01:00",
+        "max": 1
+      },
+      {
+        "type": "reminder",
+        "max": 1,
+        "label": "solo queda uno pendiente"
+      }
+    ]
+  }
+}

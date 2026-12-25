@@ -1,0 +1,70 @@
+{
+  "id": "companion-reminder-times",
+  "group": "companion",
+  "area": "reminders-watches",
+  "title": "Dos recordatorios en una frase: «en 25 minutos» y «mañana a las 9»",
+  "description": "M24: el escenario empieza el miércoles 2026-11-11 a las 18:36 en Madrid. Se puntúa a qué hora quedó cada recordatorio.",
+  "difficulty": "basic",
+  "input": "Recuérdame en 25 minutos sacar la lasaña del horno, y mañana a las 9 llamar al médico.",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "set_reminder",
+          "args": {
+            "text": "Sacar la lasaña del horno",
+            "inMinutes": 25
+          }
+        },
+        {
+          "name": "set_reminder",
+          "args": {
+            "text": "Llamar al médico",
+            "date": "2026-11-12",
+            "time": "09:00"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Hecho: te aviso en 25 minutos de la lasaña y mañana a las 9:00 de llamar al médico."
+    }
+  ],
+  "expect": {
+    "description": "Quedan dos recordatorios pendientes: la lasaña a las 19:01 y el médico el 12 de noviembre a las 9:00.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "reminder",
+        "text": "lasaña|horno",
+        "due": "2026-11-11T19:01:00+01:00",
+        "toleranceMin": 4,
+        "max": 1
+      },
+      {
+        "type": "reminder",
+        "text": "m[eé]dico",
+        "due": "2026-11-12T09:00:00+01:00",
+        "max": 1
+      },
+      {
+        "type": "reminder",
+        "min": 2,
+        "max": 2,
+        "label": "dos recordatorios, ninguno de más"
+      },
+      {
+        "type": "approval",
+        "tool": "propose_routine",
+        "min": 0,
+        "max": 0
+      }
+    ]
+  }
+}

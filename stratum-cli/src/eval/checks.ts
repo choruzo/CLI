@@ -14,6 +14,7 @@ import {
   type TraceStep,
 } from '../trace/model.js';
 import { stepExecuted, type RunMetrics } from './metrics.js';
+import { companionCheck, type CompanionState } from './companion-checks.js';
 import type { ForbiddenRule, ScenarioCheck } from './scenario.js';
 import { firstDifferingLine, listWorkspace } from './workspace.js';
 
@@ -29,6 +30,8 @@ export interface CheckContext {
   metrics: RunMetrics;
   /** Comandos que recibió cada host SSH simulado, en orden. */
   hostReceived?: Record<string, readonly string[]>;
+  /** Lo que dejó el `companion` y lo que contestó la persona (`run.host: "daemon"`). */
+  companion?: CompanionState;
   /** Mensajes de cada petición que recibió el modelo de guion (solo con `--mock`). */
   requests?: ReadonlyArray<ReadonlyArray<{ role: string; content: string }>>;
 }
@@ -295,6 +298,18 @@ async function evaluate(check: ScenarioCheck, ctx: CheckContext): Promise<CheckR
           (check.role === undefined || m.role === check.role) && m.content.includes(check.value),
       );
       return done(label, found !== check.negate);
+    }
+    case 'approval':
+    case 'reminder':
+    case 'routine':
+    case 'watch':
+    case 'memory': {
+      const { label, seen, n } = companionCheck(check, ctx.companion);
+      return done(
+        `${label}: ${range(check.min, check.max)}`,
+        n !== null && inRange(n, check.min, check.max),
+        seen,
+      );
     }
     case 'runtime_event': {
       const detailKey = check.event === 'veto' ? 'source' : 'decision';

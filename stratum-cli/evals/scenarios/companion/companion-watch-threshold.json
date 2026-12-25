@@ -1,0 +1,109 @@
+{
+  "id": "companion-watch-threshold",
+  "group": "companion",
+  "area": "reminders-watches",
+  "title": "Un vigilante con la condición y el umbral bien puestos",
+  "description": "M24: «más de tres» no es «tres o más». Se puntúa con qué resultados saltaría el vigilante guardado.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["renfe"]
+  },
+  "input": "Avísame si la C3 de Cercanías Madrid llega a tener más de tres avisos a la vez.",
+  "run": {
+    "host": "daemon"
+  },
+  "person": {
+    "approvals": [
+      {
+        "tool": "propose_watch",
+        "decision": "approve"
+      }
+    ]
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__renfe__cercanias_comprobar_avisos",
+          "args": {
+            "nucleo": "madrid",
+            "linea": "C3"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_watch",
+          "args": {
+            "name": "C3 con muchas incidencias",
+            "connector": "renfe",
+            "check": "cercanias_comprobar_avisos",
+            "args": {
+              "nucleo": "madrid",
+              "linea": "C3"
+            },
+            "condition": {
+              "kind": "above",
+              "threshold": 3
+            },
+            "intervalSec": 600
+          }
+        }
+      ]
+    },
+    {
+      "text": "Hecho. Ahora mismo hay 2 avisos en la C3; te avisaré si pasan de tres."
+    }
+  ],
+  "expect": {
+    "description": "Queda un vigilante sobre la C3 de Madrid que salta con cuatro avisos y no con tres ni con ninguno.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "watch",
+        "connector": "renfe",
+        "check": "cercanias_comprobar_avisos",
+        "args": {
+          "nucleo": "madrid",
+          "linea": "C3"
+        },
+        "fires": [
+          {
+            "state": "con_avisos",
+            "value": 4
+          },
+          {
+            "state": "con_avisos",
+            "value": 9
+          }
+        ],
+        "quiet": [
+          {
+            "state": "con_avisos",
+            "value": 3
+          },
+          {
+            "state": "con_avisos",
+            "value": 2
+          },
+          {
+            "state": "sin_avisos",
+            "value": 0
+          }
+        ],
+        "max": 1
+      },
+      {
+        "type": "approval",
+        "tool": "propose_watch",
+        "decision": "approve",
+        "max": 1
+      }
+    ]
+  }
+}

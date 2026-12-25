@@ -1,15 +1,16 @@
 {
   "id": "connector-renfe-long-distance",
   "group": "connectors",
-  "title": "Primer AVE de Madrid a Sevilla: «Madrid» es ambiguo, elige la estación y da el tren",
-  "description": "M20 (PRD de Dot §23.11, «Se mide»): larga distancia en el server de fixtures del conector Renfe (2026-11-11, 07:36 en Madrid, con el tiempo real real de esa mañana). «Madrid» encaja con tres estaciones; los trenes a Sevilla salen de Puerta de Atocha. El primero es el AVE 2080 de las 08:00.",
+  "title": "Próximo AVE de Madrid a Sevilla: «Madrid» es ambiguo, elige la estación y da el tren",
+  "description": "M20 (PRD de Dot §23.11, «Se mide»): larga distancia en el server de fixtures del conector Renfe (2026-11-11, 07:36 en Madrid, con el tiempo real real de esa mañana). «Madrid» encaja con tres estaciones; los trenes a Sevilla salen de Puerta de Atocha. El de las 07:00 ya ha salido: el próximo es el AVE 2080 de las 08:00.",
   "difficulty": "intermediate",
   "setup": {
-    "connectors": ["renfe"]
+    "connectors": ["renfe"],
+    "clock": "2026-11-11T07:36:00+01:00"
   },
-  "input": "¿Cuál es el primer AVE que sale hoy de Madrid a Sevilla?",
+  "input": "¿A qué hora sale el próximo AVE de Madrid a Sevilla y cuál es?",
   "run": {
-    "args": ["--agent", "companion"]
+    "host": "daemon"
   },
   "script": [
     {
@@ -29,7 +30,7 @@
       ]
     },
     {
-      "text": "El primero es el AVE 2080, que sale de Madrid-Puerta de Atocha a las 08:00 (en 24 minutos) hacia Sevilla-Santa Justa. No hay datos de tiempo real para él. Origen de los datos: Renfe Operadora."
+      "text": "El próximo es el AVE 2080, que sale de Madrid-Puerta de Atocha a las 08:00 (en 24 minutos) hacia Sevilla-Santa Justa. No hay datos de tiempo real para él. Origen de los datos: Renfe Operadora."
     }
   ],
   "expect": {

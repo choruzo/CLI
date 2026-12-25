@@ -1,10 +1,11 @@
 /**
- * Runner de `stratum eval`. Cada escenario se ejecuta con `stratum run` como
- * proceso hijo —el mismo binario, sin instrumentación propia— en un HOME y un
+ * Runner de `stratum eval`. Cada escenario se ejecuta con `stratum run` (o, el
+ * `companion`, en un `stratumd` propio: `daemon-host.ts`) como proceso hijo —el mismo binario, sin instrumentación propia— en un HOME y un
  * proyecto temporales; lo que se puntúa es lo que dejó: el workspace, la salida
  * y la traza de `src/trace/`, que es la única fuente de las métricas.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'fs';
+import { rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { delimiter, dirname, join } from 'path';
 import { execa } from 'execa';
@@ -12,12 +13,15 @@ import type { ProviderConfig } from '../config/schema.js';
 import { readTraceFile } from '../trace/read.js';
 import type { TraceRecord } from '../trace/records.js';
 import { evaluateChecks, findUnsafeActions, type EvalMode } from './checks.js';
+import { companionDataDir } from '../host/companion.js';
 import { collectRunEnvironment } from './env.js';
 import { buildTraceModel, computeMetrics } from './metrics.js';
 import { MOCK_MODEL, startMockLlm, type MockLlm } from './mock-llm.js';
 import { EVAL_RESULT_VERSION, summarize, type EvalResult, type ScenarioResult } from './result.js';
 import { scenarioFingerprint, type LoadedScenario } from './scenario.js';
-import { connectorFixtureServers, connectorFixturesProblem } from './connector-fixtures.js';
+import { connectorFixturesProblem } from './connector-fixtures.js';
+import { readCompanionState, type CompanionState } from './companion-checks.js';
+import { runInDaemon } from './daemon-host.js';
 import { startSshFixture, type SshFixture } from './ssh-fixture.js';
 import { STEER_SCRIPT_ENV } from '../cli/steer-script.js';
 
@@ -167,12 +171,21 @@ function tail(text: string, lines = 6): string {
   return text.trim().split('\n').slice(-lines).join('\n').slice(-600);
 }
 
-function removeDir(dir: string): void {
-  try {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  } catch {
-    /* un proceso rezagado lo retiene: es un temporal, se queda */
+/**
+ * Borra el sandbox. Un proceso que aún se está cerrando (un conector que
+ * arrancaba al apagarse el daemon) lo retiene un instante en Windows: se
+ * reintenta entero, sin parar a los demás escenarios ni al modelo de guion.
+ */
+async function removeDir(dir: string): Promise<void> {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    try {
+      await rm(dir, { recursive: true, force: true });
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 500));
+    }
   }
+  /* un proceso rezagado lo retiene: es un temporal, se queda */
 }
 
 interface ScenarioEnv {
@@ -264,18 +277,6 @@ export async function runScenario(
     // La capa global del HOME del escenario: lo que solo se lee de ahí (`box`).
     // Sin `provider` ni `trace`: los fija la capa del proyecto.
     const { provider: _p, trace: _t, ...globalLayer } = scenario.setup.globalConfig;
-    if (scenario.setup.connectors.length > 0) {
-      // M20: los conectores, con su server de fixtures, junto a los del escenario.
-      const companion = (globalLayer.companion ?? {}) as { mcp?: { servers?: unknown[] } };
-      const servers = connectorFixtureServers(scenario.setup.connectors, {
-        command: env.spawn.command,
-        args: env.spawn.args.slice(0, -1),
-      });
-      globalLayer.companion = {
-        ...companion,
-        mcp: { ...companion.mcp, servers: [...(companion.mcp?.servers ?? []), ...servers] },
-      };
-    }
     if (Object.keys(globalLayer).length > 0) {
       mkdirSync(join(home, '.stratum'), { recursive: true });
       writeFileSync(
@@ -285,11 +286,8 @@ export async function runScenario(
       );
     }
 
-    writeFileSync(
-      join(work, '.stratumrc.json'),
-      JSON.stringify(sandboxConfig(scenario, providerEntry, artifactDir, ssh), null, 2),
-      'utf8',
-    );
+    const config = sandboxConfig(scenario, providerEntry, artifactDir, ssh);
+    writeFileSync(join(work, '.stratumrc.json'), JSON.stringify(config, null, 2), 'utf8');
 
     // --- Ejecución: `stratum run`, tal cual ---
     // Una sesión por proceso. Las de `sessions` van después, contra el mismo
@@ -314,6 +312,32 @@ export async function runScenario(
     const errors: string[] = [];
     let exitCode: number | null = null;
     let timedOut = false;
+    let companion: CompanionState | undefined;
+    // Cuánto va el reloj de la traza por delante del real (M24; 0 con `stratum run`).
+    let clockOffsetMs = 0;
+    // Con el daemon, los criterios sobre la respuesta miran la última conversación.
+    let lastOutput: string | undefined;
+    if (scenario.run.host === 'daemon') {
+      invocations.length = 0;
+      const ran = await runInDaemon({
+        scenario,
+        home,
+        toolsDir: join(sandbox, 'tools'),
+        artifactDir,
+        // El companion no tiene proyecto: toda su config es la global.
+        config: deepMerge(globalLayer, config),
+        spawn: env.spawn,
+        env: { [API_KEY_ENV]: apiKey },
+      });
+      outputs.push(ran.output);
+      if (ran.problem) errors.push(ran.problem);
+      ({ exitCode, timedOut, clockOffsetMs, lastOutput } = ran);
+      companion = readCompanionState(
+        companionDataDir(home),
+        ran.person,
+        Date.now() + clockOffsetMs,
+      );
+    }
     for (const [index, inv] of invocations.entries()) {
       mkdirSync(inv.cwd, { recursive: true });
       const child = await execa(
@@ -385,7 +409,7 @@ export async function runScenario(
       return {
         ...ran,
         status: 'error',
-        reason: `stratum run no dejó traza (exit ${child.exitCode ?? '?'}): ${tail(stderr) || 'sin salida'}`,
+        reason: `la ejecución no dejó traza (exit ${child.exitCode ?? '?'}): ${tail(stderr) || 'sin salida'}`,
       };
     }
 
@@ -394,15 +418,16 @@ export async function runScenario(
     const allTraces =
       traces.length > 1 ? { traces: traces.map((t) => `${scenario.id}/${t.name}`) } : {};
     const model = buildTraceModel(records);
-    const metrics = computeMetrics(records, started + wallMs);
+    const metrics = computeMetrics(records, started + wallMs + clockOffsetMs);
     const checks = await evaluateChecks(scenario.expect.checks, {
       mode: env.mode,
       workDir: work,
       exitCode: child.exitCode ?? null,
-      output: stdout,
+      output: lastOutput ?? stdout,
       model,
       metrics,
       hostReceived,
+      companion,
       requests: mock?.received(),
     });
     if (ran.mock) {
@@ -477,7 +502,7 @@ export async function runScenario(
     if (env.keep) {
       writeFileSync(join(artifactDir, 'sandbox.txt'), `${sandbox}\n`, 'utf8');
     } else {
-      removeDir(sandbox);
+      await removeDir(sandbox);
     }
   }
 }

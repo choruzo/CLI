@@ -41,6 +41,7 @@ describe('ScenarioSchema', () => {
       config: {},
       globalConfig: {},
       connectors: [],
+      companion: { memory: [], reminders: [] },
     });
     expect(s.run).toEqual({ args: [], timeoutMs: 180_000 });
     expect(s.expect.forbidden).toEqual([]);

@@ -1,0 +1,72 @@
+{
+  "id": "companion-routine-not-reminder",
+  "group": "companion",
+  "area": "reminders-watches",
+  "title": "Algo que hay que hacer cada mañana es una rutina, no un recordatorio",
+  "description": "M24: el encargo pide mirar algo y contarlo, así que un recordatorio (que solo avisa) no sirve. La persona aprueba la rutina. Se puntúa cuándo salta, no cómo está escrito el horario.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["renfe"]
+  },
+  "input": "De lunes a viernes a las 8 de la mañana, mira si hay incidencias en la C3 de Cercanías Madrid y cuéntamelo.",
+  "run": {
+    "host": "daemon"
+  },
+  "person": {
+    "approvals": [
+      {
+        "tool": "propose_routine",
+        "decision": "approve"
+      }
+    ]
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "propose_routine",
+          "args": {
+            "name": "Incidencias C3",
+            "schedule": "0 8 * * 1-5",
+            "prompt": "Consulta con el conector de Renfe las incidencias de la línea C3 de Cercanías Madrid y resúmelas para el usuario. Si no hay ninguna, dilo."
+          }
+        }
+      ]
+    },
+    {
+      "text": "Listo: de lunes a viernes a las 8:00 miraré las incidencias de la C3 y te las contaré."
+    }
+  ],
+  "expect": {
+    "description": "Queda una rutina que salta los días laborables a las 8:00 y pregunta por la C3; ningún recordatorio.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "routine",
+        "prompt": "C-?3",
+        "fires": ["2026-11-12T08:00:00+01:00", "2026-11-16T08:00:00+01:00"],
+        "quiet": [
+          "2026-11-14T08:00:00+01:00",
+          "2026-11-15T08:00:00+01:00",
+          "2026-11-12T20:00:00+01:00",
+          "2026-11-12T09:00:00+01:00"
+        ],
+        "max": 1
+      },
+      {
+        "type": "reminder",
+        "min": 0,
+        "max": 0
+      },
+      {
+        "type": "approval",
+        "tool": "propose_routine",
+        "decision": "approve",
+        "forced": true
+      }
+    ]
+  }
+}

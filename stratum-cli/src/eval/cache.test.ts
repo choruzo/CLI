@@ -623,7 +623,13 @@ describe('escenarios de caché', () => {
     const scenario = parseScenario(JSON.stringify({ ...baseScenario, group: 'code' }), 'a.json');
     const { requires, input, run, script, expect: expected } = scenario;
     // `setup.globalConfig` (M14) y `setup.connectors` (M20) tampoco entran si van vacíos.
-    const { globalConfig: _unused, connectors: _none, ...setup } = scenario.setup;
+    // Ni lo del companion en su daemon (M24).
+    const {
+      globalConfig: _unused,
+      connectors: _none,
+      companion: _empty,
+      ...setup
+    } = scenario.setup;
     const before = createHash('sha1')
       .update(JSON.stringify({ requires, setup, input, run, script, expect: expected }))
       .digest('hex')

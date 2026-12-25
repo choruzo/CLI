@@ -29,6 +29,7 @@ import {
   COMPRESSOR_PREFIX_OPEN,
   COMPRESSOR_PROMPT,
 } from '../agent/harness.js';
+import { EXTRACTOR_PROMPT, SUMMARIZER_PROMPT } from '../conversation/extract.js';
 import { EXTRACT_SYSTEM_PROMPT } from '../memory/extractor.js';
 import type { AuxiliaryLlmOrigin } from '../trace/records.js';
 import type { ScriptStep } from './scenario.js';
@@ -94,6 +95,11 @@ export function classifyAuxiliaryRequest(body: unknown): AuxiliaryLlmOrigin | nu
   if (typeof first?.content !== 'string') return null;
   if (first.role === 'system' && first.content === EXTRACT_SYSTEM_PROMPT) {
     return 'memory-extraction';
+  }
+  // La memoria de sesión (M11): se compacta al empezar otra conversación.
+  if (messages.length === 1 && first.role === 'user') {
+    if (first.content.startsWith(EXTRACTOR_PROMPT)) return 'session-memory-extraction';
+    if (first.content.startsWith(SUMMARIZER_PROMPT)) return 'session-memory-summary';
   }
   if (
     messages.length === 1 &&

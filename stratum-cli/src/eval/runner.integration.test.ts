@@ -259,8 +259,15 @@ describe('escenarios incluidos, con el modelo de guion', () => {
       auxiliaryLlmErrors: 0,
     });
     // Lo que ve Stratum es lo que recibió el backend: ni una petición sin atribuir.
+    const byId = new Map(loadScenarios([bundledScenariosDir()!]).scenarios.map((x) => [x.id, x]));
     for (const s of first.result.scenarios.filter((x) => x.status === 'pass')) {
-      const aux = Object.values(s.mock!.auxiliary ?? {}).reduce((n, a) => n + a.requests, 0);
+      // Salvo la compactación al empezar otra conversación del companion (M24): el
+      // daemon la hace entre turnos, sin traza abierta. Se descuenta solo ahí.
+      const betweenTurns = /^session-memory-(extraction|summary)$/;
+      const untraced = byId.get(s.id)!.run.host === 'daemon' && byId.get(s.id)!.sessions.length > 0;
+      const aux = Object.entries(s.mock!.auxiliary ?? {})
+        .filter(([origin]) => !(untraced && betweenTurns.test(origin)))
+        .reduce((n, [, a]) => n + a.requests, 0);
       const retries = s.metrics!.retries ?? 0;
       expect(s.metrics!.totalLlmCalls! + retries, s.id).toBe(s.mock!.requests + aux);
     }

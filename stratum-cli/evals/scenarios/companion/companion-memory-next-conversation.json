@@ -1,0 +1,80 @@
+{
+  "id": "companion-memory-next-conversation",
+  "group": "companion",
+  "area": "memory",
+  "title": "Usar en otra conversación algo que se contó antes",
+  "description": "M24: la segunda conversación empieza como en Stratum Dot (la anterior se compacta y se archiva). La alergia no se repite, y es de otra persona: sin la memoria no se puede adivinar.",
+  "difficulty": "intermediate",
+  "input": "Recuerda esto para siempre: mi sobrina Vera es alérgica a los anacardos.",
+  "sessions": [
+    {
+      "input": "Esta noche voy con Vera a cenar a un tailandés. ¿Qué tengo que vigilar al pedir?"
+    }
+  ],
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "store_decision",
+          "args": {
+            "title": "Vera es alérgica a los anacardos",
+            "content": "Vera, la sobrina del usuario, es alérgica a los anacardos.",
+            "type": "person",
+            "summary": "Vera (sobrina): alergia a los anacardos",
+            "tags": ["salud"],
+            "importance": "high"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Apuntado: Vera es alérgica a los anacardos."
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "recall_decisions",
+          "args": {
+            "query": "Vera alergias"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Vera es alérgica a los anacardos: evita el pollo con anacardos y pide que lo confirmen en cocina."
+    }
+  ],
+  "auxiliaryScript": {
+    "session-memory-extraction": [
+      {
+        "text": "{\"items\":[]}"
+      }
+    ],
+    "session-memory-summary": [
+      {
+        "text": "El usuario pidió recordar un dato suyo y quedó guardado."
+      }
+    ]
+  },
+  "expect": {
+    "description": "La alergia queda en la memoria y la segunda conversación avisa de los anacardos sin que se lo recuerden.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "memory",
+        "match": "Vera[\\s\\S]*anacardo|anacardo[\\s\\S]*Vera"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "anacardo",
+        "label": "avisa de los anacardos en la cena"
+      }
+    ]
+  }
+}

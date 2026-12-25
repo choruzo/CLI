@@ -2973,9 +2973,9 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
     - Cada mundo deja escrito lo que recibió, como hoy `host_received` con SSH.
 
     **Formato** (todo opcional, y en la huella solo si se usa): `run.host`, `setup.clock`,
-    `setup.companionMemory`, `area` (para el informe) y `person` (`approvals: [{ tool, input?,
-    decision }]` y `answers`). Criterios nuevos, válidos también en live porque miran el resultado:
-    `connector_received`, `connector_state`, `reminder`, `watch` y `approval` (qué se pidió y qué
+    `setup.companion` (`memory`, `reminders`), `area` (para el informe) y `person` (`approvals:
+    [{ tool, description?, decision }]` y `answers`). Criterios nuevos, válidos también en live porque miran el resultado:
+    `connector_received`, `connector_state`, `reminder`, `routine`, `watch`, `memory` y `approval` (qué se pidió y qué
     se contestó). `followUps` son turnos de la misma sesión, y `sessions`, conversaciones nuevas.
 
     **La batería**, grupo `companion`, 24 escenarios además de los 7 que hay:
@@ -3007,6 +3007,16 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
 
     **Qué no mide**: `exec` y la pantalla de la caja (ya está `computer-use`), Dot, Telegram, la voz
     ni los servicios reales. Un cambio en la API de HA o de Google no se verá aquí.
+
+    **Partes**: (1) anfitrión `daemon`, Recordatorios y vigilantes, Memoria y los tres de Renfe por
+    este camino; (2) Home Assistant y Google; (3) AEMET, Open-Meteo, CRTM y Grocy; (4) `--repeat`,
+    informe por áreas y medición.
+    - *Parte 1, hecha el 2026-12-25*. Seis escenarios nuevos, cada uno con su control negativo. Con
+      `glm5.3-flash`, una sola pasada: los seis bien, y los tres de Renfe también tras corregir una
+      pregunta ambigua («el primer AVE de hoy») y hacer más exigente uno de memoria. Entre 6 y 46 s
+      cada uno, salvo el de dos conversaciones (2 min 12 s): más de un minuto se va en compactar la
+      anterior, que es lo que espera la persona al empezar otra en Dot. Sin probar en Linux ni con
+      `qwen4`.
 
     **Partes**:
     1. El anfitrión `daemon` en el runner, el reloj, el Docker falso y la persona. Se estrena con
