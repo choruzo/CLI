@@ -93,11 +93,16 @@ export const FORCED_DESCRIPTION_MAX = 1_900;
 
 /**
  * M27 — lo que enseña la confirmación de una tool forzada de un conector: la
- * tool y sus argumentos **enteros**, en YAML. Nunca el resumen de 120.
+ * tool y sus argumentos **enteros**, en YAML. Nunca el resumen de 120. `notice`,
+ * lo que hay que ver antes que nada, va delante de ellos.
  */
-export function describeForcedMcpCall(displayName: string, input: unknown): string {
+export function describeForcedMcpCall(
+  displayName: string,
+  input: unknown,
+  notice: string | null = null,
+): string {
   return `${displayName} (confirmación forzada):
-${toYaml(input ?? {})}`;
+${notice ? `${notice}\n` : ''}${toYaml(input ?? {})}`;
 }
 
 /**
@@ -110,7 +115,12 @@ ${toYaml(input ?? {})}`;
 export function buildMcpTool(
   serverClient: McpServerClient,
   mcpTool: McpToolInfo,
-  opts: { confirmMutating?: boolean; forced?: boolean } = {},
+  opts: {
+    confirmMutating?: boolean;
+    forced?: boolean;
+    /** Con `forced`: lo que la confirmación destaca de esta llamada. */
+    notice?: (input: unknown) => string | null;
+  } = {},
 ): ToolDefinition {
   const registeredName = mcpToolName(serverClient.name, mcpTool.name);
   const displayName = `${serverClient.name}/${mcpTool.name}`;
@@ -121,6 +131,8 @@ export function buildMcpTool(
     ? `${mcpTool.description}\n\n(MCP tool "${displayName}")`.trim()
     : mcpTool.description;
   const timeoutMs = serverClient.toolTimeout;
+  const describeForced = (input: unknown): string =>
+    describeForcedMcpCall(displayName, input, opts.notice?.(input) ?? null);
 
   return {
     name: registeredName,
@@ -148,9 +160,9 @@ export function buildMcpTool(
       ? {
           destructive: true,
           confirmAlways: () => true,
-          describeConfirmation: (input: unknown) => describeForcedMcpCall(displayName, input),
+          describeConfirmation: describeForced,
           preflight: (input: unknown): ToolResult | null => {
-            const text = describeForcedMcpCall(displayName, input);
+            const text = describeForced(input);
             if (text.length <= FORCED_DESCRIPTION_MAX) return null;
             return {
               ok: false,

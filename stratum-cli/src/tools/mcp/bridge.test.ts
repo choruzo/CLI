@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { forcedNoticeOf } from '../../connectors/notices.js';
 import { z } from 'zod';
 import {
   sanitizeSegment,
@@ -380,7 +381,11 @@ describe('buildMcpTool — confirmación forzada (M27)', () => {
     const tool = buildMcpTool(
       client,
       { ...sampleTool, name: 'ha_proponer_automatizacion' },
-      { confirmMutating: true, forced: true },
+      {
+        confirmMutating: true,
+        forced: true,
+        notice: (input) => forcedNoticeOf('home-assistant')!('ha_proponer_automatizacion', input),
+      },
     );
     const reg = new ToolRegistry();
     reg.register(tool);
@@ -427,6 +432,16 @@ describe('buildMcpTool — confirmación forzada (M27)', () => {
     expect(text).toContain('config:\n  alias: Luz del pasillo\n  triggers:\n    - trigger: state');
     expect(text).toContain('entity_id: light.pasillo');
     expect(t.client.callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it('una automatización que nace activada se destaca antes de los argumentos', async () => {
+    const t = setupForced();
+    await t.dispatch({ ...proposal, habilitada: true });
+    await t.dispatch(proposal);
+    const [on, off] = t.asked.map((a) => a.description.split('\n'));
+    expect(on![1]).toMatch(/ya ACTIVADA/);
+    expect(on!.join('\n')).toContain('habilitada: true');
+    expect(off!.join('\n')).not.toMatch(/ACTIVADA/);
   });
 
   it('denegar no la ejecuta', async () => {

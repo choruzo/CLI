@@ -15,6 +15,7 @@ import { defaultEndpointDir } from '../client/discovery.js';
 import type { DynamicMcpServer } from '../tools/mcp/manager.js';
 import type { SkillEntry } from '../skills/registry.js';
 import { loadConnectorCatalog, type CatalogEntry, type ConnectorCatalog } from './catalog.js';
+import { forcedNoticeOf } from './notices.js';
 import { forcedToolsOf, readOnlyToolsOf } from './manifest.js';
 import { readConnectorSecrets, secretValuesFor, secretsStatusOf } from './secrets.js';
 import { connectorsFile, readConnectorsFile } from './store.js';
@@ -109,7 +110,9 @@ export async function resolveActiveConnectors(
   const forcedById = new Map(entries.map(({ manifest }) => [manifest.id, forcedToolsOf(manifest)]));
   out.servers = launched.launches.map((l) => {
     const forced = forcedById.get(l.config.name) ?? [];
-    return forced.length > 0 ? { ...l, forcedTools: forced } : l;
+    if (forced.length === 0) return l;
+    const notice = forcedNoticeOf(l.config.name);
+    return { ...l, forcedTools: forced, ...(notice ? { forcedNotice: notice } : {}) };
   });
   for (const { manifest, skill } of entries) {
     const ro = readOnlyToolsOf(manifest);

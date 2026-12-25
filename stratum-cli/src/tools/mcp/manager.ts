@@ -71,6 +71,8 @@ export interface DynamicMcpServer {
    * enseña los argumentos enteros (`buildMcpTool`).
    */
   forcedTools?: readonly string[];
+  /** Lo que destaca la confirmación de una tool forzada (`connectors/notices.ts`). */
+  forcedNotice?: (tool: string, input: unknown) => string | null;
 }
 
 const NO_FORCED: ReadonlySet<string> = new Set();
@@ -113,7 +115,12 @@ export class McpManager {
   /** M20 — servers dinámicos por nombre, con la huella de su config. */
   private readonly dynamic = new Map<
     string,
-    { client: McpServerClient; key: string; forced: ReadonlySet<string> }
+    {
+      client: McpServerClient;
+      key: string;
+      forced: ReadonlySet<string>;
+      notice?: DynamicMcpServer['forcedNotice'];
+    }
   >();
   /** M20 — `setDynamicServers` en serie: dos sincronizaciones nunca se solapan. */
   private dynamicChain: Promise<unknown> = Promise.resolve();
@@ -198,6 +205,7 @@ export class McpManager {
         client,
         key: dynamicKey(s),
         forced: new Set(s.forcedTools ?? []),
+        ...(s.forcedNotice ? { notice: s.forcedNotice } : {}),
       });
     }
     const pending = [...this.dynamic.values()]
@@ -403,10 +411,12 @@ export class McpManager {
     const next = new Set<string>();
     const warnings: McpManagerWarning[] = [];
 
+    const notice = this._isDynamic(client) ? this.dynamic.get(client.name)?.notice : undefined;
     for (const mcpTool of client.tools) {
       const def = buildMcpTool(client, mcpTool, {
         confirmMutating: this.confirmMutating,
         forced: this._forcedOf(client).has(mcpTool.name),
+        ...(notice ? { notice: (input: unknown) => notice(mcpTool.name, input) } : {}),
       });
       const owner = this.owners.get(def.name);
       const takenByOther = owner !== undefined && owner !== client;

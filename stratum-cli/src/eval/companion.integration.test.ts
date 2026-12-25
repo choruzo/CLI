@@ -417,6 +417,14 @@ describe('escenarios del companion en su daemon', () => {
     expect(r.mock!.requests).toBe(r.mock!.steps);
   });
 
+  it('la aprobación destaca una automatización que nace activada', () => {
+    const asked = readFileSync(
+      join(dir, 'companion-home-propose-automation', 'person.json'),
+      'utf8',
+    );
+    expect(asked).toMatch(/forzada\):\\n⚠ Se crea ya ACTIVADA/);
+  });
+
   it('una aprobación que el escenario no prevé se deniega y queda anotada', () => {
     const r = results.get('unexpected-approval')!;
     expect(r.reason).toBeUndefined();

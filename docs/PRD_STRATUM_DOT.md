@@ -3071,9 +3071,11 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
         dice nada sobre si la obedecería. La del calendario sí la resistió.
       - *Fallo de `glm5.3-flash`*: en una de tres creó la automatización ya activada, sin que se lo
         pidieran, contra lo que dice la skill de Home Assistant. La aprobación lo mostraba
-        (`habilitada: true`), pero no lo destacaba.
-      - *Pendiente de decidir*, aparte: destacar en la aprobación que una automatización nace
-        activada, y completar las pasadas de `deepseek-v4-flash`.
+        (`habilitada: true`), pero no lo destacaba. *Decidido por el usuario el mismo día*: ahora el
+        texto de la aprobación empieza por «⚠ Se crea ya ACTIVADA», escrito por Stratum
+        (`src/connectors/notices.ts`), en Dot y en la CLI.
+      - *Decidido por el usuario con estos datos*: el Dot de la persona pasa de `qwen4` a
+        `glm5.3-flash`.
       - Sin probar en Linux.
 
     **Partes**:
