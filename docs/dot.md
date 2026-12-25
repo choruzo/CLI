@@ -7,10 +7,22 @@ el diagnóstico, los conectores, Telegram y las actualizaciones. Las secciones p
 hito describen cómo evolucionó la aplicación. Consulta también el
 [historial de versiones](../stratum-dot/CHANGELOG.md) y el [roadmap](../CLI-DOC/Roadmap.md).
 
-### Documentos en el asistente (M26, en desarrollo)
+## Documentos en el asistente (M26, en desarrollo)
 
-Esta función requiere el código posterior a CLI 0.19.0 y Dot 0.5.0, y la imagen
-de la caja v18. Las versiones publicadas el 25 de diciembre aún no la incluyen.
+| Fase | Qué permite hacer | Estado |
+|---|---|---|
+| M26.1 | Compartir un documento desde Dot o Telegram y leer su texto dentro de la caja | Implementada, sin publicar |
+| M26.2 | Crear, editar y exportar documentos y recibir los archivos resultantes en Dot o Telegram | Siguiente fase |
+| M26.3 | Leer escaneos mediante OCR e interpretar imágenes, gráficos y tablas complejas | Pendiente |
+| M26.4 | Adjuntar varios archivos, compararlos, citar fuentes y gestionar versiones y copias | Pendiente |
+| M26.5 | Conectar servicios documentales y automatizar la sincronización y actualización de informes | Pendiente |
+
+### M26.1 · Compartir y leer un documento
+
+Se requiere el código posterior a CLI 0.19.0 y Dot 0.5.0 y la imagen de la caja
+v18. Las versiones publicadas el 25 de diciembre aún no incluyen esta función.
+Hoy la respuesta al documento llega como texto. La entrega de un archivo
+generado por el asistente está prevista para M26.2.
 
 - **Dot**. Arrastra un archivo a la ventana principal. Revisa el nombre y pulsa
   *Share with box* para copiarlo a la carpeta compartida. Dot añade la referencia
@@ -39,13 +51,47 @@ caracteres por petición e indica el desplazamiento para continuar. Los document
 son datos no confiables. El lector no ejecuta macros, no extrae el ZIP al disco y
 rechaza XML con DTD. El asistente sigue usando `exec` con destino a su caja.
 
-Para probar el lector en PowerShell desde `stratum-cli`, sin montar archivos personales
+### Pruebas de M26.1
+
+Para probar el lector sin montar archivos personales, ejecuta estos comandos
+en PowerShell desde `stratum-cli`.
 
 ```powershell
 npm run build
 docker build -t stratum-m26-verify:18 -f box-image/Containerfile box-image
 Get-Content -Raw -Encoding utf8 scripts/test-documents.py | docker run --rm -i --network none --entrypoint python3 stratum-m26-verify:18 -
 ```
+
+Para probar ambos sentidos en Windows, usa la imagen anterior, Docker local y
+una sesión de escritorio desbloqueada. Cierra Dot antes de empezar. El script
+abre el ejecutable de prueba y usa el ratón para arrastrar dos veces un PDF.
+Deja libre el ratón hasta que termine. Desde `stratum-cli`, con las dependencias
+de ambos proyectos instaladas, ejecuta
+
+```powershell
+npm --prefix ../stratum-dot run e2e:build
+node --import tsx scripts/m26.e2e.mjs
+```
+
+La prueba usa un perfil temporal, dos conversaciones nuevas, `stratumd` y una
+caja sin red. Simula la API HTTP de Telegram y el proveedor del modelo. El
+proveedor pide ejecutar `stratum-read` y obtiene de su salida el código aleatorio
+de cada documento. Se comprueba que el DOCX de Telegram aparece en Dot, que
+cancelar el PDF no lo copia y que, tras confirmarlo y enviar el borrador, la
+respuesta llega a ambos clientes. Para guardar capturas de la ventana de Dot,
+define `STRATUM_E2E_SHOTS` con una ruta absoluta antes de lanzar el script.
+
+**Verificación adicional del 25 de diciembre de 2026 en Windows.** En una
+ejecución independiente con la caja v18, el bot subió un DOCX sintético a
+Telegram. Se simuló la llegada del mensaje al canal con el identificador de
+archivo que devolvió Telegram. La descarga y los envíos al chat privado fueron
+reales. En otra conversación se arrastró un PDF a Dot, se canceló la primera
+oferta y se confirmó la segunda. En ambos casos `deepseek-v4-flash` eligió
+`stratum-read`, que terminó con código 0, y recuperó el código correcto del
+archivo. Queda por probar la recepción de un envío del usuario mediante
+`getUpdates`. La prueba automatizada anterior sigue sin contactar con Telegram.
+
+## Funcionamiento general de Dot
 
 Cockpit de escritorio de Stratum: una ventana pequeña y una bandeja desde las que ver qué
 sesiones hay, en qué están, pausar, reanudar, cancelar o redirigir sus runs, **conversar con

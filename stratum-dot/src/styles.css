@@ -1043,12 +1043,17 @@ p {
 }
 .msg.tool {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: 0.15rem 0.5rem;
   font-size: 0.85rem;
 }
-.msg.tool > :not(.mono):not(.tool-desc) {
+.msg.tool > :not(.tool-desc) {
   flex: none;
+  max-width: 100%;
+}
+.msg.tool > .tool-desc {
+  flex: 1 1 14rem;
 }
 .box-screen {
   margin: 0;

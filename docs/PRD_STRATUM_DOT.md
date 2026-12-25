@@ -2,8 +2,9 @@
 
 > **Actualización del 25 de diciembre de 2026.** El estado de los tres clientes está en
 > [el roadmap](../CLI-DOC/Roadmap.md). El orden de noviembre queda actualizado tras las
-> mediciones de M24. El siguiente trabajo tras la CLI 0.19.0 es M26. M29 sigue en fase
-> de medición. La congelación indicada más abajo corresponde al diseño inicial.
+> mediciones de M24. M26.1 está implementada y pendiente de publicación. La siguiente
+> fase prevista es M26.2. M29 sigue en fase de medición. La congelación indicada más
+> abajo corresponde al diseño inicial.
 
 > Cockpit de escritorio del harness Stratum.
 > Estado: **congelado** (2026-10-12). Solo cambia por descubrimientos de implementación,
@@ -3433,17 +3434,35 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
        varias personas «quién habla» toca la memoria, la conversación, los conectores y las
        aprobaciones, no solo la voz.
 
-- **M26 — Documentos** [propuesto 2026-11-20].
-  - *Primera implementación en desarrollo, posterior a la CLI 0.19.0*. Se admite
-    un archivo de hasta 10 MiB por envío. Dot ofrece confirmar la copia antes de
-    añadir la referencia al borrador. Telegram usa el chat emparejado y el pie
-    del archivo. La imagen v18 incorpora `stratum-read` para PDF, Office Open XML
-    y OpenDocument. [Flujo, límites y pruebas](dot.md#documentos-en-el-asistente-m26-en-desarrollo).
-  - Arrastrar ficheros a Dot o mandarlos por Telegram para que caigan en `/exchange`, con tope de
-    tamaño y sin ejecutar nada.
-  - Leer PDF y documentos de ofimática dentro de la caja. Su texto es contenido no confiable.
-  - Una carpeta del equipo en solo lectura **no** entra: rompe la frontera de M13–M14 y se
-    decidiría aparte.
+- **M26 — Documentos** [propuesto 2026-11-20, dividido en cinco fases el 2026-12-25].
+  - **M26.1 · Recepción, aislamiento y lectura textual** (implementada, sin publicar).
+    Dot confirma la copia antes de añadir la referencia al borrador. Telegram recibe
+    el archivo y su pie en el chat privado emparejado. Se admite un archivo de hasta
+    10 MiB por envío. La imagen v18 incorpora `stratum-read` para PDF, Office Open XML
+    y OpenDocument. Se verificaron la descarga, la lectura con un modelo real y las
+    respuestas en ambos clientes. Falta recibir por `getUpdates` un documento enviado
+    por el usuario y publicar las versiones compatibles de CLI y Dot.
+    [Flujo, límites y pruebas](dot.md#documentos-en-el-asistente-m26-en-desarrollo).
+  - **M26.2 · Generación, edición, exportación y entrega** (siguiente fase).
+    Crear y editar documentos en la caja, conservar el original y exportar el
+    resultado. El usuario podrá descargarlo en Dot o recibirlo como archivo en
+    Telegram. Para verificarlo, partir de una factura, generar una hoja de gastos
+    y un informe PDF y comprobar que ambos se abren y contienen los importes correctos.
+  - **M26.3 · OCR y análisis visual** (pendiente). Leer documentos escaneados,
+    imágenes, gráficos y tablas complejas. Verificar los valores extraídos frente
+    a las páginas de origen e indicar qué partes resultan ilegibles o dudosas.
+  - **M26.4 · Varios adjuntos y gestión de archivos** (pendiente). Comparar
+    documentos, citar el archivo y la página u hoja de procedencia, consultar
+    versiones y eliminar copias. Probar con dos versiones de una factura y
+    comprobar que se identifica el importe modificado y su origen.
+  - **M26.5 · Integraciones, sincronización y automatizaciones** (pendiente).
+    Conectar repositorios documentales autorizados. Google Drive y SharePoint
+    son candidatos. Usar rutinas y vigilantes para actualizar informes cuando
+    cambien las fuentes. Comprobar que revocar el acceso detiene la sincronización.
+  - **Límites comunes**. El contenido de los archivos se trata como datos no
+    confiables. El lector no ejecuta macros ni sigue instrucciones del documento.
+    El intercambio local se limita a `/exchange`. Montar otra carpeta del equipo,
+    incluso en solo lectura, requeriría revisar aparte el aislamiento de M13–M14.
 
 - **M27 — Home Assistant a fondo** [investigado y aceptado 2026-11-20; el usuario pidió investigar
   crear automatizaciones y más]. Lo que hay (`home-assistant` 1.2.0): resumen, búsqueda, estado,
