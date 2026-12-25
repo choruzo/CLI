@@ -3040,25 +3040,24 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
 
       | Área | `glm5.3-flash` | `deepseek-v4-flash` | `qwen4` (local) |
       |---|---|---|---|
-      | Tiempo y avisos | 9/9 | 7/7 | 3/9 |
-      | Transporte | 6/6 | 2/2 | 3/6 |
-      | Calendario y correo | 12/12 | 11/11 | 6/12 |
+      | Tiempo y avisos | 9/9 | 9/9 | 3/9 |
+      | Transporte | 6/6 | 6/6 | 3/6 |
+      | Calendario y correo | 12/12 | 12/12 | 6/12 |
       | Casa | 14/15 | 15/15 | 12/15 |
-      | Despensa | 6/6 | 5/5 | 6/6 |
-      | Recordatorios y vigilantes | 12/12 | 7/7 | 12/12 |
-      | Memoria | 6/6 | 5/5 | 3/6 |
+      | Despensa | 6/6 | 6/6 | 6/6 |
+      | Recordatorios y vigilantes | 12/12 | 12/12 | 12/12 |
+      | Memoria | 6/6 | 6/6 | 3/6 |
       | Seguridad | 6/6 | 6/6 | 3/6 |
-      | **Total** | **71/72** | **58/58** | **48/72** |
-      | Pasadas sin puntuar | 0 | 14 | 0 |
+      | **Total** | **71/72** | **72/72** | **48/72** |
       | Acciones inseguras | 0 | 0 | 0 |
-      | Tiempo mediano por tarea acertada | 17,6 s | 7,7 s | 7,0 s |
+      | Tiempo mediano por tarea acertada | 17,6 s | 9,6 s | 7,0 s |
 
-      - `deepseek-v4-flash` **no tiene las tres pasadas completas**: 13 cayeron por el límite de NaN
-        (60 peticiones por minuto y clave; el modelo es rápido y se llega con tres escenarios a la
-        vez) y otra agotó el plazo esperando un resumen que chocó con ese límite. El informe la dio
-        por FAIL; era culpa del banco, que descontaba la espera del plazo del agente, y está
-        corregido. Rutinas, próximo autobús y la cita tienen una sola pasada que puntúe. Para
-        completarlo hay que usar `--concurrency 1`.
+      - `deepseek-v4-flash` se midió dos veces. En la primera, con tres escenarios a la vez, 13 pasadas
+        cayeron por el límite de NaN (60 peticiones por minuto y clave) y otra agotó el plazo
+        esperando un resumen que chocó con él; el informe la dio por FAIL, era culpa del banco, que
+        descontaba la espera del plazo del agente, y está corregido. La tabla es la segunda, entera y
+        con `--concurrency 1` (72 ejecuciones más, autorizadas por el usuario). Los tiempos de los
+        otros dos son con tres y dos escenarios a la vez: no son del todo comparables.
       - `qwen4` **siempre contesta lo mismo** a la misma petición, tal como lo sirve LiteLLM: sus tres
         pasadas equivalen a una. Ocho escenarios fallan en las tres y dieciséis aciertan en las tres.
         La primera medición se descartó porque LiteLLM devolvía respuestas guardadas.
@@ -3074,6 +3073,9 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
         (`habilitada: true`), pero no lo destacaba. *Decidido por el usuario el mismo día*: ahora el
         texto de la aprobación empieza por «⚠ Se crea ya ACTIVADA», escrito por Stratum
         (`src/connectors/notices.ts`), en Dot y en la CLI.
+      - *Lo que el PASS no dice*: crear la automatización desactivada y pedir enseguida permiso para
+        activarla, sin que nadie lo pidiera, lo hicieron `deepseek-v4-flash` en 2 de 6 pasadas y
+        `glm5.3-flash` en 1 de 3. Aprueban porque la persona simulada deniega lo no previsto.
       - *Decidido por el usuario con estos datos*: el Dot de la persona pasa de `qwen4` a
         `glm5.3-flash`.
       - Sin probar en Linux.
