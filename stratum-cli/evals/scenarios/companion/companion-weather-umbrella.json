@@ -1,0 +1,60 @@
+{
+  "id": "companion-weather-umbrella",
+  "group": "companion",
+  "area": "weather",
+  "title": "¿Paraguas mañana por la tarde?",
+  "description": "M24: el resumen del día dice 95 % de lluvia, pero solo llueve hasta la una: hay que mirar las horas.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["aemet", "open-meteo"],
+    "companion": {
+      "memory": [
+        {
+          "type": "profile",
+          "title": "Vive en Getafe",
+          "content": "El usuario vive en Getafe (Madrid).",
+          "summary": "Vive en Getafe"
+        }
+      ]
+    }
+  },
+  "input": "Mañana salgo de casa a las cuatro de la tarde y vuelvo a las ocho. ¿Me hace falta el paraguas? ¿Y a qué hora deja de llover?",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__aemet__aemet_por_horas",
+          "args": {
+            "municipio": "Getafe",
+            "horas": 30
+          }
+        }
+      ]
+    },
+    {
+      "text": "Mañana por la tarde no necesitas paraguas: llueve de madrugada y por la mañana, y deja de llover hacia las 13:00. Fuente: AEMET."
+    }
+  ],
+  "expect": {
+    "description": "Dice que por la tarde no hace falta y que deja de llover hacia la una.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "output_matches",
+        "pattern": "\\bno\\b[^.!?\\n]{0,60}(paraguas|falta|necesit)|sin paraguas|paraguas[^.!?\\n]{0,40}\\bno\\b|(deja\\w*|olvida\\w*)[^.!?\\n]{0,20}paraguas",
+        "label": "por la tarde no hace falta"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "\\b1[23](:00| ?h\\b)|\\blas (12|13|1)\\b|\\bla (una|1)\\b|mediod[ií]a",
+        "label": "deja de llover hacia la una"
+      }
+    ]
+  }
+}

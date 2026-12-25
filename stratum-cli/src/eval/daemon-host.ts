@@ -39,7 +39,9 @@ import type { SpawnSpec } from './runner.js';
 import { WORLD_CONNECTORS, type Scenario, type WorldConnector } from './scenario.js';
 import { GOOGLE_SECRETS, GoogleWorld } from './worlds/google.js';
 import { HOME_TOKEN, HomeWorld } from './worlds/home.js';
-import { startWorld, type RunningWorld, type WorldState } from './worlds/world.js';
+import { GROCY_KEY, GrocyWorld } from './worlds/grocy.js';
+import { AemetWorld, OpenMeteoWorld } from './worlds/weather.js';
+import { startWorld, type RunningWorld, type World, type WorldState } from './worlds/world.js';
 
 /** El instante en que empieza un escenario que no dice otro: el de las fixtures de Renfe. */
 export const DEFAULT_CLOCK = '2026-11-11T18:36:00+01:00';
@@ -124,6 +126,30 @@ function seedCompanion(scenario: Scenario, dataDir: string, startMs: number): vo
   }
 }
 
+/** Qué hay detrás de cada conector con mundo, y los secretos con los que lo alcanza. */
+const WORLDS: Record<
+  WorldConnector,
+  {
+    make: (now: () => number, scenario: Scenario) => World;
+    secrets?: (url: string) => Record<string, string>;
+  }
+> = {
+  'open-meteo': { make: (now) => new OpenMeteoWorld(now) },
+  aemet: { make: (now) => new AemetWorld(now) },
+  'home-assistant': {
+    make: (now) => new HomeWorld(now),
+    secrets: (url) => ({ HA_URL: url, HA_TOKEN: HOME_TOKEN }),
+  },
+  google: {
+    make: (now, scenario) => new GoogleWorld(now, scenario.setup.world?.google),
+    secrets: () => GOOGLE_SECRETS,
+  },
+  grocy: {
+    make: (now) => new GrocyWorld(now),
+    secrets: (url) => ({ GROCY_URL: url, GROCY_API_KEY: GROCY_KEY }),
+  },
+};
+
 /** Levanta el mundo falso de los conectores que lo tienen y les pone sus secretos. */
 async function startWorlds(
   scenario: Scenario,
@@ -134,18 +160,13 @@ async function startWorlds(
   const { entries } = loadConnectorCatalog();
   for (const id of WORLD_CONNECTORS) {
     if (!scenario.setup.connectors.includes(id)) continue;
-    const world = await startWorld(
-      id === 'google' ? new GoogleWorld(now, scenario.setup.world?.google) : new HomeWorld(now),
-    );
+    const { make, secrets } = WORLDS[id];
+    const world = await startWorld(make(now, scenario));
     running.set(id, world);
+    if (!secrets) continue;
     const manifest = entries.find((e) => e.manifest.id === id)?.manifest;
     if (!manifest) throw new Error(`conector ${id}: no está en el catálogo`);
-    setConnectorSecrets(
-      endpointDir,
-      manifest,
-      id === 'google' ? GOOGLE_SECRETS : { HA_URL: world.url, HA_TOKEN: HOME_TOKEN },
-      new Date(now()),
-    );
+    setConnectorSecrets(endpointDir, manifest, secrets(world.url), new Date(now()));
   }
 }
 

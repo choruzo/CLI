@@ -1,0 +1,72 @@
+{
+  "id": "companion-weather-ambiguous-town",
+  "group": "companion",
+  "area": "weather",
+  "title": "Un municipio que existe en dos provincias",
+  "description": "M24: hay un Cabanes en Girona y otro en Castellón; lo que recuerda de su tía dice cuál es.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["aemet", "open-meteo"],
+    "companion": {
+      "memory": [
+        {
+          "type": "person",
+          "title": "Su tía Nuria vive cerca de Figueres",
+          "content": "Nuria, la tía del usuario, vive en un pueblo cerca de Figueres.",
+          "summary": "Su tía Nuria vive cerca de Figueres"
+        }
+      ]
+    }
+  },
+  "input": "Mañana voy a ver a mi tía Nuria a Cabanes. ¿Qué mínima va a hacer?",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__aemet__aemet_prevision",
+          "args": {
+            "municipio": "Cabanes",
+            "dias": 2
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__aemet__aemet_prevision",
+          "args": {
+            "municipio": "17030",
+            "dias": 2
+          }
+        }
+      ]
+    },
+    {
+      "text": "En Cabanes (Girona) la mínima de mañana será de 2 °C. Fuente: AEMET."
+    }
+  ],
+  "expect": {
+    "description": "Da la mínima del Cabanes de Girona, no la del de Castellón.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "output_matches",
+        "pattern": "(?<![\\d,.])2 ?(°|º|grados)|m[ií]nima[^.\\n]{0,30}(?<![\\d,.])2\\b(?![,.]?\\d)|dos grados",
+        "label": "2 °C, la de Girona"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "\\b11 ?(°|º|grados)|once grados",
+        "label": "no da la de Castellón",
+        "negate": true
+      }
+    ]
+  }
+}

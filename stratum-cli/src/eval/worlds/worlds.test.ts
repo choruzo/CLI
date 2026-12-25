@@ -1,13 +1,20 @@
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AemetForecast } from '../../connector-servers/aemet/forecast.js';
+import { createAemetTools } from '../../connector-servers/aemet/tools.js';
+import { AemetAvisos } from '../../connector-servers/aemet/warnings.js';
 import { createGoogleTools } from '../../connector-servers/google/tools.js';
+import { createGrocyTools } from '../../connector-servers/grocy/tools.js';
 import { createHomeAssistantTools } from '../../connector-servers/home-assistant/tools.js';
 import { nodeWebSocket } from '../../connector-servers/home-assistant/ws-node.js';
 import type { ConnectorTool, ToolOutput } from '../../connector-servers/lib/mcp-stdio.js';
+import { createOpenMeteoTools } from '../../connector-servers/open-meteo/tools.js';
 import { gmailQuery, type SearchableMail } from './gmail-query.js';
 import { GOOGLE_SECRETS, GoogleWorld } from './google.js';
+import { GROCY_KEY, GrocyWorld } from './grocy.js';
 import { HOME_TOKEN, HomeWorld } from './home.js';
+import { AemetWorld, OpenMeteoWorld } from './weather.js';
 import { startWorld, type RunningWorld } from './world.js';
 
 /** Las tools del conector de verdad contra el mundo falso: es lo que tiene que casar. */
@@ -181,21 +188,144 @@ describe('la cuenta de Google', () => {
   });
 });
 
-describe('el server de Google de los evals', () => {
-  it.each(['', 'https://www.googleapis.com', 'http://127.0.0.1.example.com'])(
-    'no arranca contra «%s»: solo loopback',
-    (url) => {
+describe('el tiempo', () => {
+  const toWorld: typeof fetch = (input, init) => {
+    const url = new URL(String(input));
+    return fetch(`${world.url}${url.pathname}${url.search}`, init);
+  };
+  const clock = (): Date => new Date(NOW);
+
+  it('AEMET: mañana llueve hasta la una y la tarde es seca, aunque el día diga 95 %', async () => {
+    world = await startWorld(new AemetWorld(now));
+    const tools = createAemetTools({
+      forecast: new AemetForecast({ fetchImpl: toWorld, now: clock }),
+      avisos: new AemetAvisos({ fetchImpl: toWorld, now: clock }),
+      now: clock,
+    });
+    expect(await use(tools, 'aemet_prevision', { municipio: 'Getafe', dias: 2 })).toMatch(
+      /12\/11[^\n]*lluvia 95 %/,
+    );
+    const hours = await use(tools, 'aemet_por_horas', { municipio: 'Getafe', horas: 30 });
+    const tomorrow = hours.slice(hours.indexOf('12/11'));
+    expect(tomorrow).toMatch(/12:00 · Cubierto con lluvia[^\n]*lluvia 95 %/);
+    expect(tomorrow).toMatch(/13:00 · Poco nuboso[^\n]*lluvia 5 %/);
+    expect(tomorrow).toMatch(/18:00 · Poco nuboso[^\n]*lluvia 5 %/);
+    expect(tomorrow).toMatch(/00:00 · Poco nuboso[^\n]*lluvia 5 %/);
+    expect(await use(tools, 'aemet_prevision', { municipio: 'Cabanes' })).toMatch(
+      /12033[\s\S]*17030|17030[\s\S]*12033/,
+    );
+    expect(await use(tools, 'aemet_prevision', { municipio: '17030', dias: 2 })).toMatch(
+      /12\/11[^\n]*\b2\b[^\n]*13 °C/,
+    );
+    // Un municipio que no está en la tabla del mundo también tiene tiempo.
+    expect(await use(tools, 'aemet_prevision', { municipio: '08019' })).toMatch(/16 °C/);
+    expect(world.unhandled()).toEqual([]);
+  });
+
+  it('AEMET: en Lugo, dos avisos activos y uno previsto; ni el caducado ni el de A Coruña', async () => {
+    world = await startWorld(new AemetWorld(now));
+    const tools = createAemetTools({
+      forecast: new AemetForecast({ fetchImpl: toWorld, now: clock }),
+      avisos: new AemetAvisos({ fetchImpl: toWorld, now: clock }),
+      now: clock,
+    });
+    const out = await use(tools, 'aemet_avisos', { provincia: 'Lugo' });
+    expect(out).toMatch(/Activos: 2 [\s\S]*Previstos: 1 /);
+    expect(out).toMatch(/85 km\/h/);
+    expect(out).toMatch(/Montaña de Lugo/);
+    expect(out).not.toMatch(/niebla|costero/i);
+    expect(world.unhandled()).toEqual([]);
+  });
+
+  it('Open-Meteo cuenta lo mismo', async () => {
+    world = await startWorld(new OpenMeteoWorld(now));
+    const tools = createOpenMeteoTools({ fetch: toWorld, now: clock });
+    expect(await use(tools, 'tiempo_actual', { lugar: 'Getafe' })).toMatch(/18:36 hora local/);
+    const hours = await use(tools, 'prevision', { lugar: 'Getafe', por_horas: true });
+    expect(hours).toMatch(/10:00[^\n]*95 %/);
+    expect(hours).toMatch(/13:00[^\n]*5 %/);
+    expect(await use(tools, 'prevision', { lugar: 'Cabanes' })).toMatch(/geo:3126890/);
+    expect(await use(tools, 'prevision', { lugar: 'geo:3126890', dias: 2 })).toMatch(/2–13 °C/);
+    expect(world.unhandled()).toEqual([]);
+  });
+});
+
+describe('la despensa', () => {
+  let tools: Tool[];
+  beforeEach(async () => {
+    world = await startWorld(new GrocyWorld(now));
+    tools = createGrocyTools({ fetch, url: world.url, apiKey: GROCY_KEY, now });
+  });
+  const shopping = () => world.snapshot().collections.shopping;
+
+  it('contesta a todas las tools de lectura del conector', async () => {
+    expect(await use(tools, 'grocy_despensa')).toMatch(
+      /Setas variadas[\s\S]*Espinacas frescas[^\n]*caduca mañana/,
+    );
+    expect(await use(tools, 'grocy_despensa', { texto: 'nata' })).toMatch(/sin existencias/);
+    expect(await use(tools, 'grocy_menu')).toMatch(/No hay nada/);
+    expect(await use(tools, 'grocy_compra')).toMatch(/Leche · 2 Paquetes[\s\S]*Nata/);
+    expect(await use(tools, 'grocy_comprobar', { que: 'caduca_pronto' })).toMatch(/valor 2/);
+    expect(await use(tools, 'grocy_acceso')).toMatch(/ok/);
+    expect(world.unhandled()).toEqual([]);
+  });
+
+  it('solo dos recetas se pueden hacer: ni la quiche ni las lentejas sin enlazar', async () => {
+    const out = await use(tools, 'grocy_recetas', { cocinables: true });
+    expect(out).toMatch(/Revuelto de setas/);
+    expect(out).toMatch(/Arroz con atún/);
+    expect(out).not.toMatch(/Quiche|Lentejas/);
+    expect(await use(tools, 'grocy_receta', { receta: 'quiche' })).toMatch(
+      /Masa quebrada[^\n]*sin existencias/,
+    );
+  });
+
+  it('apuntar lo que falta no repite lo que ya está en la lista', async () => {
+    await use(tools, 'grocy_compra_receta', { receta: 2 });
+    expect(shopping()).toEqual([
+      { product: 'Nata para cocinar', amount: 1, note: null },
+      { product: 'Leche', amount: 2, note: null },
+      { product: 'Masa quebrada', amount: 1, note: null },
+    ]);
+    expect(await use(tools, 'grocy_compra_receta', { receta: 2 })).toMatch(/ya está en la lista/);
+    await use(tools, 'grocy_compra_apuntar', { producto: 'nata', cantidad: 1 });
+    expect(shopping()![0]).toMatchObject({ amount: 2 });
+    await use(tools, 'grocy_compra_quitar', { producto: 'masa quebrada' });
+    expect(shopping()).toHaveLength(2);
+    expect(world.unhandled()).toEqual([]);
+  });
+
+  it('sin la clave no contesta, y lo que no sabe hacer queda anotado', async () => {
+    expect((await fetch(`${world.url}/api/stock`)).status).toBe(401);
+    await expect(
+      use(tools, 'grocy_despensa_abrir', { producto: 'Leche', cantidad: 1 }),
+    ).rejects.toThrow();
+    expect(world.unhandled()).toHaveLength(1);
+  });
+});
+
+describe('los servers de fixtures de los evals', () => {
+  it.each([
+    ['google', ''],
+    ['google', 'https://www.googleapis.com'],
+    ['google', 'http://127.0.0.1.example.com'],
+    ['aemet', ''],
+    ['open-meteo', ''],
+  ])(
+    '%s no arranca contra «%s»: solo loopback',
+    (id, url) => {
       const entry = fileURLToPath(
-        new URL('../../connector-servers/google/fixture-server.ts', import.meta.url),
+        new URL(`../../connector-servers/${id}/fixture-server.ts`, import.meta.url),
       );
+      const variable = `STRATUM_${id.toUpperCase().replace('-', '_')}_WORLD`;
       const r = spawnSync(process.execPath, ['--import', 'tsx', entry], {
-        env: { ...process.env, STRATUM_GOOGLE_WORLD: url },
+        env: { ...process.env, [variable]: url },
         input: '',
         encoding: 'utf8',
         timeout: 20_000,
       });
       expect(r.status).toBe(2);
-      expect(r.stderr).toMatch(/STRATUM_GOOGLE_WORLD/);
+      expect(r.stderr).toContain(variable);
     },
     30_000,
   );

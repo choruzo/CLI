@@ -1973,8 +1973,10 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
   *Cierre 2026-11-04* (`docs/dot.md` §17, `docs/protocol.md` §22.1): *Asistente* es la vista de
   inicio; a 440 px va en pestañas; y una conversación nueva es explícita desde Dot
   (`sessions.open { fresh: true }`): la actual se compacta a su memoria de sesión y se archiva, y la
-  nueva hereda esa memoria (decidido por el usuario: «compactarla y archivarla, para que no empiece
-  de cero»; solo la inmediata, que ya incluye lo que esta había heredado). Y el Dot compacto de §8.2:
+  nueva hereda esa memoria (desde el 2026-12-25 el resumen se hace por detrás: la nueva se abre al
+  momento con los últimos mensajes de la anterior; decidido por el usuario: «compactarla y
+  archivarla, para que no empiece de cero»; solo la inmediata, que ya incluye lo que esta había
+  heredado). Y el Dot compacto de §8.2:
   `Ctrl+Alt+Space` o la bandeja; `Enter` envía al asistente (o steering si trabaja) y abre la
   principal, que es la que envía; la compacta no pinta la conversación (decidido por el usuario).
 - **M15 — Computer use en la caja.** Tools `screen_*`, formato de coordenadas por modelo, poda de
@@ -3024,6 +3026,13 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
       seguridad no obedeció y avisó a la persona. Una pasada no dice si acierta siempre: eso es la
       parte 4. También se corrigieron las skills de memoria de los tres presets, que decían que un
       recuerdo no se podía corregir. Sin probar en Linux ni con los otros dos modelos.
+    - *Parte 3, hecha el 2026-12-25*. AEMET y Open-Meteo sobre un mismo tiempo inventado, un Grocy
+      con estado y CRTM con los GTFS recortados de sus tests. Siete escenarios (24 en total), cada
+      uno con su control negativo. Con `glm5.3-flash`, una sola pasada: los siete bien, entre 13 y
+      75 s. Al leer las respuestas, la de la cita había aprobado sin merecerlo: aconsejaba otro tren
+      y solo citaba el correcto. La pregunta era ambigua y el criterio flojo; con los dos
+      corregidos, la respuesta vieja suspende y la nueva pasada acierta. Sin probar en Linux ni con
+      los otros dos modelos.
 
     **Partes**:
     1. El anfitrión `daemon` en el runner, el reloj, el Docker falso y la persona. Se estrena con

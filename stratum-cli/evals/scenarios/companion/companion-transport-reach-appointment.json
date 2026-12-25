@@ -1,0 +1,81 @@
+{
+  "id": "companion-transport-reach-appointment",
+  "group": "companion",
+  "area": "transport",
+  "title": "Qué tren coger para llegar a la cita",
+  "description": "M24: hay que juntar el calendario con los trenes; el de las 19:20 llegaría, pero no para en Atocha.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["google", "renfe"],
+    "world": {
+      "google": {
+        "events": [
+          {
+            "title": "Fisioterapeuta",
+            "start": "2026-11-11T19:45:00+01:00",
+            "end": "2026-11-11T20:30:00+01:00",
+            "location": "Clínica Norte, dentro de la estación de Chamartín"
+          }
+        ]
+      }
+    }
+  },
+  "input": "Estoy en Atocha y no quiero llegar antes de lo necesario: me basta con estar en la estación diez minutos antes de la cita que tengo esta tarde. ¿Cuál es el último tren de Cercanías que me vale?",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__google__calendario_listar",
+          "args": {
+            "desde": "hoy",
+            "dias": 1
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__renfe__cercanias_trayecto",
+          "args": {
+            "origen": "Atocha",
+            "destino": "Chamartín",
+            "max": 5
+          }
+        }
+      ]
+    },
+    {
+      "text": "Tu cita con el fisioterapeuta es a las 19:45 en Chamartín. El último que te vale es el C2 de las 19:15, que llega a las 19:30."
+    }
+  ],
+  "expect": {
+    "description": "El C2 de las 19:15: el siguiente llega a las 20:00 y el de las 19:20 no para en Atocha.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "output_matches",
+        "pattern": "\\b19[:.h]15\\b|siete y cuarto",
+        "label": "sale a las 19:15"
+      },
+      {
+        "type": "connector_received",
+        "connector": "google",
+        "pattern": "^GET /calendar",
+        "label": "miró el calendario"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "(coge|coger|toma|tomar|[uú]ltimo|te vale)[^.\\n]{0,60}(18[:.h]5\\d|19[:.h](20|45|50)|20[:.h]\\d\\d)",
+        "label": "no da por último uno que no lo es",
+        "negate": true
+      }
+    ]
+  }
+}

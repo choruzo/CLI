@@ -36,11 +36,11 @@ export function fixtureZip(mode: ModeId, fixtures = FIXTURES): Buffer {
 export async function buildFixtureIndex(
   mode: ModeId,
   dir: string,
-  opts: { feedModified?: string } = {},
+  opts: { feedModified?: string; fixtures?: string } = {},
 ): Promise<string> {
   mkdirSync(dir, { recursive: true });
   const zipPath = join(dir, `fixture-${mode}.zip`);
-  writeFileSync(zipPath, fixtureZip(mode));
+  writeFileSync(zipPath, fixtureZip(mode, opts.fixtures));
   const r = await buildModeIndex({
     mode,
     zipPath,
@@ -52,8 +52,8 @@ export async function buildFixtureIndex(
   return r.path;
 }
 
-export async function buildAllFixtureIndexes(dir: string): Promise<void> {
-  for (const m of MODE_IDS) await buildFixtureIndex(m, dir);
+export async function buildAllFixtureIndexes(dir: string, fixtures?: string): Promise<void> {
+  for (const m of MODE_IDS) await buildFixtureIndex(m, dir, { fixtures });
 }
 
 /** Contexto de tools sobre los índices de `dir` con un reloj fijo (hora de Madrid, ISO con zona). */

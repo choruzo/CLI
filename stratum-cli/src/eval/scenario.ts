@@ -48,10 +48,24 @@ export const COMPANION_AREAS = [
 export type CompanionArea = (typeof COMPANION_AREAS)[number];
 
 /** Conectores con server de fixtures para los evals (`setup.connectors`). */
-export const FIXTURE_CONNECTORS = ['renfe', 'home-assistant', 'google'] as const;
+export const FIXTURE_CONNECTORS = [
+  'renfe',
+  'crtm',
+  'open-meteo',
+  'aemet',
+  'home-assistant',
+  'google',
+  'grocy',
+] as const;
 export type FixtureConnector = (typeof FIXTURE_CONNECTORS)[number];
-/** Los que tienen detrás un mundo falso con estado (`eval/worlds/`). */
-export const WORLD_CONNECTORS = ['home-assistant', 'google'] as const;
+/** Los que tienen detrás un mundo falso en el runner (`eval/worlds/`). */
+export const WORLD_CONNECTORS = [
+  'open-meteo',
+  'aemet',
+  'home-assistant',
+  'google',
+  'grocy',
+] as const;
 export type WorldConnector = (typeof WORLD_CONNECTORS)[number];
 
 /**

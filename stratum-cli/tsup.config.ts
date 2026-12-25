@@ -9,8 +9,11 @@ export default defineConfig([
       index: 'src/cli/index.ts',
       // M20: server de fixtures de Renfe para `stratum eval` (nunca va en la imagen de la caja).
       'eval-connectors/renfe': 'src/connector-servers/renfe/fixture-server.ts',
-      // M24: el de Google contra el mundo falso de los evals (tampoco va en la imagen).
+      // M24: los demás, con fixtures o contra el mundo falso de los evals (tampoco van en la imagen).
       'eval-connectors/google': 'src/connector-servers/google/fixture-server.ts',
+      'eval-connectors/open-meteo': 'src/connector-servers/open-meteo/fixture-server.ts',
+      'eval-connectors/aemet': 'src/connector-servers/aemet/fixture-server.ts',
+      'eval-connectors/crtm': 'src/connector-servers/crtm/fixture-server.ts',
       // M25: el worker de voz, en su propio proceso (lo lanza `client.ts` con IPC).
       'voice-worker': 'src/voice/worker.ts',
     },

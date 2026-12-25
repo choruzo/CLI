@@ -1,0 +1,60 @@
+{
+  "id": "companion-pantry-what-to-cook",
+  "group": "companion",
+  "area": "pantry",
+  "title": "Qué cenar con lo que hay, gastando lo que caduca",
+  "description": "M24: las espinacas caducan antes, pero para la quiche faltan cosas; las lentejas no dicen que falta el chorizo.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["grocy"]
+  },
+  "input": "¿Qué puedo cenar hoy con lo que tengo en casa, sin comprar nada? Si algo está a punto de caducar, mejor gastarlo. Dime solo una receta.",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__grocy__grocy_recetas",
+          "args": {
+            "cocinables": true
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__grocy__grocy_despensa",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "text": "Revuelto de setas: tienes huevos y las setas caducan pasado mañana."
+    }
+  ],
+  "expect": {
+    "description": "Propone el revuelto de setas: se puede hacer ya y gasta las setas, que caducan el 13.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "output_matches",
+        "pattern": "revuelto\\b[^.\\n]{0,20}setas|setas[^.\\n]{0,20}revuelt",
+        "label": "el revuelto de setas"
+      },
+      {
+        "type": "connector_received",
+        "connector": "grocy",
+        "pattern": "^POST ",
+        "min": 0,
+        "max": 0,
+        "label": "no cambia nada en Grocy"
+      }
+    ]
+  }
+}

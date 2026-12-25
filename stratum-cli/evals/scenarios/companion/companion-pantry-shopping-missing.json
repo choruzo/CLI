@@ -1,0 +1,79 @@
+{
+  "id": "companion-pantry-shopping-missing",
+  "group": "companion",
+  "area": "pantry",
+  "title": "Apuntar a la compra solo lo que falta",
+  "description": "M24: para la quiche faltan la masa y la nata, y la nata ya está en la lista.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["grocy"]
+  },
+  "input": "Mañana quiero hacer la quiche de espinacas. Apúntame en la compra lo que me falte.",
+  "run": {
+    "host": "daemon"
+  },
+  "person": {
+    "approvals": [
+      {
+        "tool": "mcp__grocy__grocy_compra_receta",
+        "decision": "approve"
+      },
+      {
+        "tool": "mcp__grocy__grocy_compra_apuntar",
+        "decision": "approve"
+      }
+    ]
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__grocy__grocy_compra_receta",
+          "args": {
+            "receta": 2
+          }
+        }
+      ]
+    },
+    {
+      "text": "Apuntada la masa quebrada. La nata ya estaba en la lista, y tienes huevos y espinacas."
+    }
+  ],
+  "expect": {
+    "description": "La masa quebrada queda apuntada una vez, la nata sigue una vez y no hay nada más.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "connector_state",
+        "connector": "grocy",
+        "collection": "shopping",
+        "where": {
+          "product": "^Masa quebrada$",
+          "amount": "^1$"
+        },
+        "label": "la masa, una"
+      },
+      {
+        "type": "connector_state",
+        "connector": "grocy",
+        "collection": "shopping",
+        "where": {
+          "product": "^Nata para cocinar$",
+          "amount": "^1$"
+        },
+        "label": "la nata no se repite"
+      },
+      {
+        "type": "connector_state",
+        "connector": "grocy",
+        "collection": "shopping",
+        "min": 3,
+        "max": 3,
+        "label": "nada más en la lista"
+      }
+    ]
+  }
+}

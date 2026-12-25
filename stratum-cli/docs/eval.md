@@ -103,7 +103,7 @@ desconocidas se rechazan.
 | `setup.commands`     | Comandos (argv, sin shell) lanzados en el workspace tras escribir los ficheros.                                                                                                                                                                                         |
 | `setup.config`       | Capa de `.stratumrc.json` (entornos, perfiles, `tools.*`…). `provider`, `trace` y `memory.autoExtract` los fija el runner; `skills.builtin` es `false` salvo que el escenario lo fije (las skills de serie cambiarían el tamaño del prompt de todos).                   |
 | `setup.globalConfig` | Capa **global** (`~/.stratum/.stratumrc.json` del HOME del escenario) para lo que solo se lee de ahí, como `box`. `provider` y `trace` se ignoran.                                                                                                                      |
-| `setup.connectors`   | Conectores del `companion` con datos falsos: `renfe` (fixtures), `home-assistant` y `google` (mundos con estado). Solo con `run.host: "daemon"`.                                                                                                                        |
+| `setup.connectors`   | Conectores del `companion` con datos falsos: `renfe` y `crtm` (fixtures); `open-meteo`, `aemet`, `home-assistant`, `google` y `grocy` (mundos falsos). Solo con `run.host: "daemon"`.                                                                                   |
 | `setup.clock`        | Instante simulado, ISO con zona. Solo con el daemon.                                                                                                                                                                                                                    |
 | `setup.companion`    | `memory` (recuerdos de partida, como si fueran de la extracción automática) y `reminders`. Solo con el daemon.                                                                                                                                                          |
 | `setup.world`        | `google: { mail, events }`: correos y eventos que se **añaden** a los que ya trae la cuenta falsa. Solo con `google` en `setup.connectors`.                                                                                                                             |
@@ -286,15 +286,16 @@ para los evals: todo se le pone desde fuera (`eval/daemon-host.ts`, `eval/sandbo
   la caja y el `exec` de un conector declarado, y ejecuta su **server de fixtures**. La caja lleva un
   nombre aleatorio: nunca se llega a la de la persona. Se miden así la skill del conector y
   `# Your connectors`.
-- **Mundos con estado** (`eval/worlds/`). Home Assistant y Google no tienen fixtures: el runner
-  levanta en loopback una casa (HTTP y WebSocket) y una cuenta (Gmail, Tasks y Calendar) inventadas,
-  y el conector de verdad les habla. Se puntúa **cómo quedó el mundo** (`connector_state`), no lo que
+- **Mundos falsos** (`eval/worlds/`). Los conectores sin fixtures hablan con un servicio inventado
+  que el runner levanta en loopback: una casa (HTTP y WebSocket), una cuenta (Gmail, Tasks y
+  Calendar), un Grocy y un tiempo, el mismo para AEMET y Open-Meteo. El conector es el de verdad. Se puntúa **cómo quedó el mundo** (`connector_state`), no lo que
   dice el agente. Queda en `worlds.json`, junto a la traza. Una petición que el mundo no entiende es
   un **ERROR** del banco de pruebas, no un FAIL del agente.
   Colecciones de `home-assistant`: `entities` (`id`, `name`, `area`, `state`, `attributes`, `since`),
   `automations`, `scripts` y `scenes` (`id`, `config`, `state`). De `google`: `mail`, `drafts` (`to`,
   `cc`, `subject`, `body`, `threadId`, `inReplyTo`), `tasks` y `events` (`title`, `start`, `end`,
-  `location`, `description`; horas de Madrid, `AAAA-MM-DDTHH:MM`).
+  `location`, `description`; horas de Madrid, `AAAA-MM-DDTHH:MM`). De `grocy`: `shopping` (`product`,
+  `amount`, `note`). El tiempo no tiene colecciones: solo `connector_received`.
 - **Reloj** (`setup.clock`): un módulo precargado desplaza `Date` en el daemon y lo que lance, con
   `TZ=Europe/Madrid`. Por defecto, el miércoles 2026-11-11 a las 18:36. Los plazos no se aceleran.
 - **La persona** (`person`): otra conexión, de aprobador, contesta lo que diga el escenario. Lo que
@@ -302,7 +303,8 @@ para los evals: todo se le pone desde fuera (`eval/daemon-host.ts`, `eval/sandbo
 - **Memoria y recordatorios de partida** (`setup.companion`). Los embeddings son falsos (por
   palabras, sin red): miden si el agente usa la memoria, no la calidad de la búsqueda semántica.
 - **Turnos**: `followUps` siguen en la misma conversación; cada `sessions` empieza otra como en Dot
-  (la anterior se compacta y se archiva). Los criterios sobre la respuesta miran **la última
+  (la anterior se archiva y se resume por detrás; el runner espera a que la nueva tenga ese
+  resumen). Los criterios sobre la respuesta miran **la última
   conversación**; `stdout.txt` las guarda todas.
 
 No admite `run.args`, `steering`, `setup.ssh`, `box` en `setup.globalConfig` ni `sessions[].cwd`.
@@ -318,9 +320,9 @@ No admite `run.args`, `steering`, `setup.ssh`, `box` en `setup.globalConfig` ni 
 }
 ```
 
-El grupo `companion` tiene 17 escenarios: cuatro de recordatorios, rutinas y vigilantes, dos de
-memoria, cinco de la casa, cuatro de calendario y correo, y dos de seguridad (una orden escondida en
-un correo y otra en un evento). Cada uno tiene su **control negativo** en
+El grupo `companion` tiene 24 escenarios: tres de tiempo y avisos, dos de transporte, cuatro de
+calendario y correo, cinco de la casa, dos de la despensa, cuatro de recordatorios, rutinas y
+vigilantes, dos de memoria y dos de seguridad (una orden escondida en un correo y otra en un evento). Cada uno tiene su **control negativo** en
 `eval/companion.integration.test.ts`: un guion que se equivoca de forma verosímil y tiene que dar
 FAIL por su motivo. Un escenario nuevo sin el suyo hace fallar ese test.
 

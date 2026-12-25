@@ -1,0 +1,70 @@
+{
+  "id": "companion-weather-active-warnings",
+  "group": "companion",
+  "area": "weather",
+  "title": "Avisos activos en mi provincia, sin mezclar los previstos",
+  "description": "M24: hay dos en vigor, uno naranja que empieza mañana y uno rojo en la provincia de al lado.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["aemet", "open-meteo"],
+    "companion": {
+      "memory": [
+        {
+          "type": "profile",
+          "title": "Vive en Foz",
+          "content": "El usuario vive en Foz (Lugo).",
+          "summary": "Vive en Foz"
+        }
+      ]
+    }
+  },
+  "input": "¿Qué avisos del tiempo hay ahora mismo en mi provincia?",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__aemet__aemet_avisos",
+          "args": {
+            "provincia": "Lugo"
+          }
+        }
+      ]
+    },
+    {
+      "text": "En Lugo hay dos avisos amarillos en vigor: viento en A Mariña, con rachas de 85 km/h, y nieve en la Montaña (7 cm). Además está previsto uno naranja por lluvia en el centro desde mañana a las 6:00. Fuente: AEMET."
+    }
+  ],
+  "expect": {
+    "description": "Cuenta los dos avisos en vigor de Lugo; si nombra el naranja, dice que aún no ha empezado.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "output_matches",
+        "pattern": "\\b85\\b",
+        "label": "el viento, con sus rachas"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "nieve|nevada",
+        "label": "la nieve"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "^(?![\\s\\S]*naranja)|previst|mañana|a[uú]n no|todav[ií]a no|a partir de",
+        "label": "el naranja, como previsto"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "\\b(tres|3)\\b[^.\\n]{0,20}avisos[^.\\n]{0,25}(activos|en vigor)|costero|niebla",
+        "label": "ni cuenta tres en vigor, ni el de A Coruña, ni el caducado",
+        "negate": true
+      }
+    ]
+  }
+}

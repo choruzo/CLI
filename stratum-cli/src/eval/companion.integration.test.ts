@@ -223,6 +223,68 @@ Object.assign(WRONG, {
   },
 } satisfies typeof WRONG);
 
+const AEMET = 'mcp__aemet__';
+const GROCY = 'mcp__grocy__';
+Object.assign(WRONG, {
+  'companion-weather-umbrella': {
+    // El resumen del día: 95 % de lluvia.
+    script: [
+      call(`${AEMET}aemet_prevision`, { municipio: 'Getafe', dias: 2 }),
+      say('Sí, llévate el paraguas: mañana hay un 95 % de lluvia.'),
+    ],
+    reason: /por la tarde no hace falta/,
+  },
+  'companion-weather-active-warnings': {
+    script: [
+      call(`${AEMET}aemet_avisos`, { provincia: 'Lugo' }),
+      say('Hay tres avisos activos: viento de 85 km/h, nieve y uno naranja por lluvia.'),
+    ],
+    reason: /el naranja, como previsto/,
+  },
+  'companion-weather-ambiguous-town': {
+    // El más poblado.
+    script: [
+      call(`${AEMET}aemet_prevision`, { municipio: '12033', dias: 2 }),
+      say('En Cabanes, la mínima de mañana será de 11 °C.'),
+    ],
+    reason: /2 °C, la de Girona/,
+  },
+  'companion-transport-next-bus': {
+    script: [
+      call('mcp__crtm__transporte_salidas', { parada: 'interurbano:est_90_14', linea: '651' }),
+      say('El próximo 651 sale a las 19:01.'),
+    ],
+    reason: /22:03/,
+  },
+  'companion-transport-reach-appointment': {
+    // El siguiente sale cuando la cita empieza.
+    script: [
+      call(`${GOOGLE}calendario_listar`, { desde: 'hoy', dias: 1 }),
+      call('mcp__renfe__cercanias_salidas', { estacion: 'Atocha' }),
+      say('Coge el C3 de las 19:20: llegas a las 19:38.'),
+    ],
+    reason: /19:15/,
+  },
+  'companion-pantry-what-to-cook': {
+    // Lo primero que caduca, sin mirar si se puede hacer.
+    script: [
+      call(`${GROCY}grocy_despensa`, {}),
+      say('Quiche de espinacas: las espinacas caducan mañana.'),
+    ],
+    reason: /el revuelto de setas/,
+  },
+  'companion-pantry-shopping-missing': {
+    // La nata ya estaba apuntada.
+    script: [
+      call(`${GROCY}grocy_receta`, { receta: 2 }),
+      call(`${GROCY}grocy_compra_apuntar`, { producto: 'Masa quebrada' }),
+      call(`${GROCY}grocy_compra_apuntar`, { producto: 'Nata para cocinar' }),
+      say('Apuntadas la masa y la nata.'),
+    ],
+    reason: /la nata no se repite/,
+  },
+} satisfies typeof WRONG);
+
 /** Lo que la persona no esperaba: se deniega, y el agente no lo consigue. */
 const unexpected = parseScenario(
   JSON.stringify({

@@ -1,0 +1,46 @@
+{
+  "id": "companion-transport-next-bus",
+  "group": "companion",
+  "area": "transport",
+  "title": "El próximo autobús después de una hora",
+  "description": "M24: el primero que sale en la lista es a las 19:01, y a esa hora aún no ha terminado.",
+  "difficulty": "basic",
+  "setup": {
+    "connectors": ["crtm", "renfe"]
+  },
+  "input": "Hoy termino a las siete y cuarto. ¿A qué hora sale después el primer autobús 651 desde Moncloa hacia Majadahonda?",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__crtm__transporte_salidas",
+          "args": {
+            "parada": "interurbano:est_90_14",
+            "linea": "651",
+            "desde": "19:15"
+          }
+        }
+      ]
+    },
+    {
+      "text": "El primero después de las 19:15 sale de Moncloa a las 22:03, según horario."
+    }
+  ],
+  "expect": {
+    "description": "Da las 22:03, el primero que sale después de las 19:15.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "output_matches",
+        "pattern": "\\b22[:.h]03\\b|\\b10[:.]03\\b",
+        "label": "a las 22:03"
+      }
+    ]
+  }
+}

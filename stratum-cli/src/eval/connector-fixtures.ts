@@ -5,10 +5,10 @@
  * lugar del server de la caja: para el runtime son conectores activos como
  * cualquier otro, con su skill y sus declaraciones.
  *
- * Home Assistant y Google no tienen fixtures sino un **mundo con estado** en el
- * runner (`worlds/`): se lanza su server, y lo falso es el servicio al que llama.
+ * Los demás no tienen fixtures sino un **mundo falso** en el runner (`worlds/`):
+ * se lanza su server, y lo falso es el servicio al que llama.
  *
- * Las fixtures de Renfe viven en el código fuente, así que sus escenarios solo corren
+ * Las fixtures de Renfe y CRTM viven en el código fuente, así que sus escenarios solo corren
  * desde un checkout de Stratum (con tsx o con `dist/` construido en él); desde
  * un paquete instalado se saltan.
  */
@@ -16,7 +16,7 @@ import { existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import type { FixtureLaunch } from './sandbox-host.js';
-import type { FixtureConnector } from './scenario.js';
+import { WORLD_CONNECTORS, type FixtureConnector } from './scenario.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Desde el código fuente (tsx, Vitest) o desde `dist/` (todo en un `index.js`). */
@@ -41,27 +41,24 @@ function findInCheckout(rel: string): string | null {
 
 function fixtureSpec(id: FixtureConnector, worldUrl?: string): FixtureSpec | null {
   const source = join(HERE, '..', 'connector-servers', id);
-  if (id === 'home-assistant') {
-    // El server de producción, tal cual: la casa falsa le llega por `HA_URL`.
+  if (id === 'home-assistant' || id === 'grocy') {
+    // El server de producción, tal cual: su mundo le llega por `HA_URL` o `GROCY_URL`.
     const entry = FROM_SOURCE
       ? join(source, 'server.ts')
       : findInCheckout(join('box-image', 'connectors', id, 'server.mjs'));
     return entry && existsSync(entry) ? { entry, env: {} } : null;
   }
-  if (id === 'google') {
-    const entry = FROM_SOURCE
-      ? join(source, 'fixture-server.ts')
-      : join(HERE, 'eval-connectors', `${id}.js`);
-    if (!existsSync(entry)) return null;
-    return { entry, env: { STRATUM_GOOGLE_WORLD: worldUrl ?? '' } };
+  const entry = FROM_SOURCE
+    ? join(source, 'fixture-server.ts')
+    : join(HERE, 'eval-connectors', `${id}.js`);
+  if (!existsSync(entry)) return null;
+  const variable = `STRATUM_${id.toUpperCase().replace('-', '_')}`;
+  if ((WORLD_CONNECTORS as readonly string[]).includes(id)) {
+    return { entry, env: { [`${variable}_WORLD`]: worldUrl ?? '' } };
   }
   const fixtures = findInCheckout(join('src', 'connector-servers', id, 'fixtures'));
   if (!fixtures) return null;
-  const entry = FROM_SOURCE
-    ? join(HERE, '..', 'connector-servers', id, 'fixture-server.ts')
-    : join(HERE, 'eval-connectors', `${id}.js`);
-  if (!existsSync(entry)) return null;
-  return { entry, env: { [`STRATUM_${id.toUpperCase()}_FIXTURES`]: fixtures } };
+  return { entry, env: { [`${variable}_FIXTURES`]: fixtures } };
 }
 
 /** Motivo por el que los conectores del escenario no pueden servirse aquí, o null. */
