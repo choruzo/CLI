@@ -1369,8 +1369,9 @@ gobierna el daemon.
 - **Conversación nueva**: botón *New conversation* (**+**) en la barra del chat, con confirmación en la
   página y solo en reposo. El nativo envía `sessions.open { agent: 'companion', fresh: true }`
   (`dot_new_companion_conversation`, `CallAction::NewCompanionConversation`; agente y `fresh` fijos,
-  `Timings.fresh_timeout` 10 min). El daemon compacta la actual, la archiva y abre otra que hereda
-  su memoria (`docs/protocol.md` §22.1). Dot sigue sin `sessions.close`: no puede cerrar ninguna
+  `Timings.fresh_timeout` 10 min). El daemon archiva la actual y abre otra sin esperar al modelo: la
+  resume después, en segundo plano, y la nueva hereda su memoria (`docs/protocol.md` §22.1; mientras,
+  *Memory* dice «Still being summarized»). Dot sigue sin `sessions.close`: no puede cerrar ninguna
   sesión. Sin respuesta, «Result unknown» y se vuelve a pedir la del asistente (la que haya), sin
   repetir la orden. El panel *Memory* enseña lo heredado aparte, en «This conversation».
 - **Dot compacto** (PRD §8.2): `Ctrl+Alt+D` (`Cmd+Alt+D` en macOS; hasta el 2026-11-27 era `Ctrl+Alt+Space`, que también usa la app de Claude de escritorio) o *Ask your

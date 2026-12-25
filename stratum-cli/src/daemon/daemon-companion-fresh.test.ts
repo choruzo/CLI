@@ -2,18 +2,21 @@
  * Cierre de M14 — conversación nueva del `companion` (`docs/protocol.md` §22.1),
  * sobre un daemon real con clientes reales:
  *
- *  - `sessions.open { agent: 'companion', fresh: true }` compacta entera la
- *    conversación actual, la archiva (en disco, no se borra ni se recupera al
- *    arrancar) y abre otra que hereda su memoria;
- *  - lo heredado llega al modelo y a `sessions.memory`, y siembra el resumen;
- *  - un fallo de la compactación deja la actual como estaba y siendo la suya;
+ *  - `sessions.open { agent: 'companion', fresh: true }` archiva la conversación
+ *    actual (en disco, no se borra ni se recupera al arrancar) y abre otra **sin
+ *    esperar al modelo**, con sus últimos mensajes;
+ *  - la nueva la compacta en segundo plano: lo heredado llega al modelo y a
+ *    `sessions.memory`, y siembra el resumen;
+ *  - un turno, un fallo o un reinicio no pierden lo que quedaba por heredar;
  *  - con un run en curso, `BUSY`; `fresh` sin `companion`, `INVALID_PARAMS`.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type { StratumClient } from '../client/client.js';
 import { ProtocolError } from '../ipc/codec.js';
+import type { ProtocolInheritedMemory } from '../protocol/index.js';
 import { makeTextRound } from '../providers/mock.js';
 import {
   idleAgain,
@@ -38,8 +41,16 @@ function newBase(): string {
 
 const sessionsDir = (base: string): string => join(base, 'daemon', 'sessions');
 
-async function daemonAt(base: string): Promise<TestDaemon> {
-  const t = await startTestDaemon({ base, sessionsDir: sessionsDir(base) });
+async function daemonAt(
+  base: string,
+  options: Parameters<typeof startTestDaemon>[0] = {},
+): Promise<TestDaemon> {
+  const t = await startTestDaemon({
+    base,
+    sessionsDir: sessionsDir(base),
+    carryOver: { idleMs: 20, retryMs: [20, 20] },
+    ...options,
+  });
   daemons.push(t);
   return t;
 }
@@ -53,6 +64,31 @@ const failure = (p: Promise<unknown>): Promise<string> =>
     () => 'OK',
     (err: unknown) => (err instanceof ProtocolError ? err.code : `threw ${String(err)}`),
   );
+
+const inheritedOf = async (
+  c: StratumClient,
+  sessionId: string,
+): Promise<ProtocolInheritedMemory | null> =>
+  (await c.request('sessions.memory', { sessionId })).memory.inherited ?? null;
+
+/** Lo heredado, cuando ya no queda nada por compactar. */
+async function carried(c: StratumClient, sessionId: string): Promise<ProtocolInheritedMemory> {
+  return vi.waitFor(
+    async () => {
+      const inherited = await inheritedOf(c, sessionId);
+      expect(inherited?.pending).toBeUndefined();
+      return inherited!;
+    },
+    { timeout: 8_000, interval: 20 },
+  );
+}
+
+async function say(c: StratumClient, sessionId: string, input: string): Promise<void> {
+  const w = watch(c, sessionId);
+  await w.untilSnapshot();
+  await c.request('runs.start', { sessionId, input });
+  await w.until(idleAgain);
+}
 
 /** El extractor apunta un hecho con la primera entrada que vea; el resumen, fijo. */
 function rememberingModel(t: TestDaemon, cwd: string, fact: string, summary: string): void {
@@ -103,6 +139,7 @@ describe('cierre de M14 — conversación nueva del companion', () => {
     expect(again.session.id).toBe(opened.session.id);
 
     // Lo heredado, con procedencia, en `sessions.memory`; la memoria propia, vacía.
+    await carried(dot, opened.session.id);
     const { memory } = await dot.request('sessions.memory', { sessionId: opened.session.id });
     expect(memory.items).toEqual([]);
     expect(memory.inherited).toMatchObject({
@@ -158,6 +195,7 @@ describe('cierre de M14 — conversación nueva del companion', () => {
     });
 
     // La segunda: otro hecho; su resumen parte del heredado.
+    await carried(dot, second.id);
     const provider = t.provider(cwd);
     provider.memory = {
       extractor: (prompt) => {
@@ -174,7 +212,11 @@ describe('cierre de M14 — conversación nueva del companion', () => {
     await w.until(idleAgain);
     const third = await dot.request('sessions.open', { agent: 'companion', fresh: true });
 
-    const summarizer = provider.memoryPrompts.filter((p) => p.role === 'summarizer').at(-1);
+    await carried(dot, third.session.id);
+    const summarizer = t
+      .provider(cwd)
+      .memoryPrompts.filter((p) => p.role === 'summarizer')
+      .at(-1);
     expect(summarizer?.prompt).toContain('(from the previous conversation)\nFirst summary.');
     const { memory } = await dot.request('sessions.memory', { sessionId: third.session.id });
     expect(memory.inherited?.fromSessionId).toBe(second.id);
@@ -186,27 +228,109 @@ describe('cierre de M14 — conversación nueva del companion', () => {
     ]);
   });
 
-  it('si la compactación falla, la actual se queda como estaba y sigue siendo la suya', async () => {
+  it('no espera al modelo: se abre con los últimos mensajes, y un turno corta el resumen', async () => {
+    const t = await daemonAt(newBase());
+    const cwd = companionProject(t, [makeTextRound('Apuntado: Toby.'), makeTextRound('Toby.')]);
+    const dot = await t.connect(['operator'], 'stratum-dot', { kind: 'dot' });
+    const { session: old } = await dot.request('sessions.open', { agent: 'companion' });
+    await say(dot, old.id, 'mi perro se llama Toby; la clave es sk-abcdefghijklmnopqrstuvwx1234');
+    // Un modelo de memoria que no contesta nunca.
+    t.provider(cwd).memory.extractor = () => new Promise<string>(() => undefined);
+
+    const { session, archived } = await dot.request('sessions.open', {
+      agent: 'companion',
+      fresh: true,
+    });
+    expect(archived).toEqual({ sessionId: old.id, memoryCarried: true });
+    expect(await inheritedOf(dot, session.id)).toMatchObject({ pending: true, summary: null });
+    const provider = t.provider(cwd);
+    await vi.waitFor(() => expect(provider.memoryPrompts).toHaveLength(1));
+
+    // Lo que retome después del turno sí contesta.
+    rememberingModel(t, cwd, 'The user dog is called Toby.', 'About Toby.');
+    // El turno sale ya, con la conversación anterior a la vista y sin sus secretos.
+    await say(dot, session.id, '¿cómo se llama mi perro?');
+    expect(provider.systemPrompts.at(-1)).toContain('user: mi perro se llama Toby');
+    expect(provider.systemPrompts.at(-1)).toContain('assistant: Apuntado: Toby.');
+    expect(provider.systemPrompts.at(-1)).not.toContain('sk-abcdefghijklmnopqrstuvwx1234');
+
+    // En reposo se retoma, y lo provisional deja paso a la memoria.
+    expect(await carried(dot, session.id)).toMatchObject({
+      summary: 'About Toby.',
+      items: [{ key: 'pet-name' }],
+    });
+  });
+
+  it('si la compactación falla se reintenta; agotada, avisa, y un reinicio la retoma', async () => {
     const base = newBase();
     const t = await daemonAt(base);
     const cwd = companionProject(t, [makeTextRound('Apuntado.')]);
     const dot = await t.connect(['operator'], 'stratum-dot', { kind: 'dot' });
-    const { session } = await dot.request('sessions.open', { agent: 'companion' });
-    const w = watch(dot, session.id);
-    await w.untilSnapshot();
-    await dot.request('runs.start', { sessionId: session.id, input: 'apunta algo' });
-    await w.until(idleAgain);
-
+    const { session: old } = await dot.request('sessions.open', { agent: 'companion' });
+    await say(dot, old.id, 'mi perro se llama Toby');
     t.provider(cwd).memory.extractor = () => new Error('memory model down');
-    expect(await failure(dot.request('sessions.open', { agent: 'companion', fresh: true }))).toBe(
-      'UNAVAILABLE',
-    );
-    const still = await dot.request('sessions.open', { agent: 'companion' });
-    expect(still.session.id).toBe(session.id);
-    expect(existsSync(join(sessionsDir(base), 'archived'))).toBe(false);
-    const listed = (await dot.request('sessions.list', {})).sessions;
-    expect(listed.filter((s) => s.agent === 'companion')).toHaveLength(1);
+
+    const { session } = await dot.request('sessions.open', { agent: 'companion', fresh: true });
+    const w = watch(dot, session.id);
+    await w.until((e) => e.type === 'warning' && /could not be summarized/.test(e.data.message));
+    // El primer intento y los dos reintentos.
+    expect(t.provider(cwd).memoryPrompts).toHaveLength(3);
+    expect(await inheritedOf(dot, session.id)).toMatchObject({ pending: true });
+
+    await t.stop();
+    daemons.splice(daemons.indexOf(t), 1);
+    const second = await daemonAt(base);
+    companionProject(second, []);
+    const dot2 = await second.connect(['operator'], 'stratum-dot', { kind: 'dot' });
+    const reopened = await dot2.request('sessions.open', { agent: 'companion' });
+    expect(reopened.session.id).toBe(session.id);
+    expect(await carried(dot2, session.id)).toMatchObject({
+      fromSessionId: old.id,
+      summary: 'Resumen de la conversación.',
+    });
   });
+
+  it.each([true, false])(
+    'otra conversación nueva antes de heredar: no se pierde la primera (en disco: %s)',
+    async (onDisk) => {
+      const base = newBase();
+      const t = await daemonAt(base, onDisk ? {} : { sessionsDir: null });
+      const cwd = companionProject(t, [makeTextRound('Vale.'), makeTextRound('Vale.')]);
+      const dot = await t.connect(['operator'], 'stratum-dot', { kind: 'dot' });
+      const { session: a } = await dot.request('sessions.open', { agent: 'companion' });
+      await say(dot, a.id, 'mi perro se llama Toby');
+      // Nadie termina de resumir hasta que están las cuatro.
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      t.provider(cwd).memory = {
+        extractor: async (prompt) => {
+          await gate;
+          const chunk = prompt.slice(prompt.indexOf('<conversation>'));
+          const id = /\[(e\d+) /.exec(chunk)?.[1];
+          const [key, text] = chunk.includes('Toby') ? ['pet', 'Dog: Toby.'] : ['city', 'Bilbao.'];
+          return JSON.stringify({ items: [{ kind: 'fact', key, text, sources: [id] }] });
+        },
+        summarizer: (prompt) => (prompt.includes('Bilbao') ? 'Then Bilbao.' : 'First Toby.'),
+      };
+      const fresh = async (): Promise<string> =>
+        (await dot.request('sessions.open', { agent: 'companion', fresh: true })).session.id;
+
+      const b = await fresh();
+      await say(dot, b, 'vivo en Bilbao');
+      // `c` se queda vacía: no aporta nada, pero sigue arrastrando las otras dos.
+      const c = await fresh();
+      const d = await fresh();
+      release();
+      const inherited = await carried(dot, d);
+      expect(inherited.items.map((i) => [i.key, i.origin.sessionId])).toEqual([
+        ['city', b],
+        ['pet', a.id],
+      ]);
+      expect(inherited).toMatchObject({ fromSessionId: c, summary: 'Then Bilbao.' });
+      const seeds = t.provider(cwd).memoryPrompts.filter((p) => p.role === 'summarizer');
+      expect(seeds.at(-1)?.prompt).toContain('(from the previous conversation)\nFirst Toby.');
+    },
+  );
 
   it('con un run en curso, BUSY; sin companion o con cwd, INVALID_PARAMS; sin conversación, abre una', async () => {
     const t = await daemonAt(newBase());

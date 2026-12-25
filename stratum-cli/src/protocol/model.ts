@@ -1182,7 +1182,7 @@ export interface ProtocolSessionMemory {
   sourceCursor: string | null;
   /**
    * Lo heredado de la conversación anterior, archivada al empezar esta (cierre
-   * de M14). Ausente o `null`: nada. No cambia durante la sesión.
+   * de M14). Ausente o `null`: nada. Con `pending`, aún puede cambiar.
    */
   inherited?: ProtocolInheritedMemory | null;
 }
@@ -1192,6 +1192,8 @@ export interface ProtocolInheritedMemory {
   fromSessionId: string;
   archivedAt: Timestamp | null;
   summary: string | null;
+  /** La anterior aún se está compactando: lo que hay es provisional. */
+  pending?: boolean;
   items: Array<{
     kind: ProtocolMemoryItem['kind'];
     key: string;

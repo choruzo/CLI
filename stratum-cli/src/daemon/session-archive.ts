@@ -133,6 +133,9 @@ const ARCHIVED_DIR = 'archived';
 
 /** Archivo de sesiones en `root`, o en memoria (`root: null`: nada sobrevive al proceso). */
 export class SessionArchive {
+  /** Sin `root`: las archivadas que aún hay que compactar. */
+  private readonly volatile = new Map<string, SessionConversation>();
+
   constructor(private readonly root: string | null) {}
 
   get persistent(): boolean {
@@ -214,13 +217,16 @@ export class SessionArchive {
         close: () => undefined,
       };
     }
-    const dir = this.dir(sessionId);
     ensurePrivateDirSync(this.root);
+    return this.openDir(this.dir(sessionId), sessionId, opts.inherited);
+  }
+
+  private openDir(dir: string, sessionId: string, inheritedNow?: InheritedMemory): SessionFiles {
     ensurePrivateDirSync(dir);
     const memoryPath = join(dir, FILES.memory);
     const contextPath = join(dir, FILES.context);
     const inheritedPath = join(dir, FILES.inherited);
-    if (opts.inherited) saveInherited(inheritedPath, opts.inherited);
+    if (inheritedNow) saveInherited(inheritedPath, inheritedNow);
     const inherited = loadInherited(inheritedPath, sessionId);
     const memory: SessionMemory = loadSessionMemory(memoryPath, sessionId);
     const state: ContextState = loadContextState(contextPath, sessionId);
@@ -231,6 +237,7 @@ export class SessionArchive {
     const persistence: ConversationPersistence = {
       saveMemory: (m) => saveSessionMemory(memoryPath, m),
       saveState: (s) => saveContextState(contextPath, s),
+      saveInherited: (i) => saveInherited(inheritedPath, i),
     };
     const conversation = new SessionConversation({
       sessionId,
@@ -281,15 +288,37 @@ export class SessionArchive {
 
   /**
    * Archiva una sesión ya cerrada (sus ficheros, sin cerrojo): pasa entera a
-   * `archived/<id>/` y deja de recuperarse al arrancar. No borra nada.
+   * `archived/<id>/` y deja de recuperarse al arrancar. No borra nada. Sin
+   * carpeta, su conversación se queda en memoria hasta `releaseArchived`.
    *
    * @throws si no se pudo mover: la sesión sigue donde estaba.
    */
-  archiveAway(sessionId: string): void {
-    if (!this.root || !this.has(sessionId)) return;
+  archiveAway(sessionId: string, conversation: SessionConversation): void {
+    if (!this.root) {
+      this.volatile.set(sessionId, conversation);
+      return;
+    }
+    if (!this.has(sessionId)) return;
     const target = join(this.root, ARCHIVED_DIR);
     ensurePrivateDirSync(target);
     renameSync(this.dir(sessionId), join(target, sessionId));
+  }
+
+  /** Una conversación archivada, para compactarla. `null` si ya no está. */
+  openArchived(sessionId: string): Pick<SessionFiles, 'conversation' | 'close'> | null {
+    if (!this.root) {
+      const conversation = this.volatile.get(sessionId);
+      return conversation ? { conversation, close: () => undefined } : null;
+    }
+    // Si no se pudo mover al archivarla, sigue entre las guardadas.
+    const dir = [join(this.root, ARCHIVED_DIR, sessionId), this.dir(sessionId)].find((d) =>
+      existsSync(join(d, FILES.conversation)),
+    );
+    return dir ? this.openDir(dir, sessionId) : null;
+  }
+
+  releaseArchived(sessionId: string): void {
+    this.volatile.delete(sessionId);
   }
 
   /** Borra la sesión (`sessions.close`: se cierra de verdad, no se recupera). */

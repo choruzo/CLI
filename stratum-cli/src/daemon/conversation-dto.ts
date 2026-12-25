@@ -183,6 +183,7 @@ function protocolInherited(inherited: InheritedMemory): ProtocolInheritedMemory 
     fromSessionId: inherited.fromSessionId,
     archivedAt: ms(inherited.archivedAt),
     summary: inherited.summary,
+    ...(inherited.pending?.length ? { pending: true } : {}),
     items: inherited.items.map((i) => ({
       kind: i.kind,
       key: i.key,

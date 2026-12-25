@@ -979,6 +979,7 @@ export const sessionMemorySchema: z.ZodType<ProtocolSessionMemory> = z.object({
       fromSessionId: z.string(),
       archivedAt: timestamp.nullable(),
       summary: z.string().nullable(),
+      pending: z.boolean().optional(),
       items: z.array(
         z.object({
           kind: memoryItemKind,

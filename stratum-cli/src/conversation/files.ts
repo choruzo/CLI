@@ -183,6 +183,9 @@ const inheritedSchema = z.object({
       origin: z.object({ sessionId: z.string().min(1), sources: z.array(z.string()) }),
     }),
   ),
+  pending: z.array(z.string().min(1)).optional(),
+  recent: z.string().optional(),
+  settled: z.boolean().optional(),
 });
 
 /** Lo heredado de la conversación anterior (`inherited.json`), o `null` si no hay. */

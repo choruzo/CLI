@@ -676,6 +676,7 @@ describe('This conversation', () => {
           fromSessionId: 'ses_20261101_old001',
           archivedAt: 1,
           summary: 'Earlier we talked about the trip.',
+          pending: true,
           items: [
             { kind: 'fact', key: 'pet', text: 'The dog is Toby', origin: { sessionId: 'ses_20261101_old001', sourceCount: 1 } },
           ],
@@ -688,6 +689,7 @@ describe('This conversation', () => {
     await waitFor(() => expect(panel().textContent).toContain('Carried over from the previous conversation'));
     expect(panel().textContent).toContain('Earlier we talked about the trip.');
     expect(panel().textContent).toContain('The dog is Toby');
+    expect(panel().textContent).toContain('Still being summarized');
     expect(panel().textContent).toContain('ses_20261101_old001');
   });
 

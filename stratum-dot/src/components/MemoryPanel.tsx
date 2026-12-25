@@ -445,6 +445,9 @@ function ConversationMemory({ connected, sessionId }: { connected: boolean; sess
                 Archived when this conversation started; read only.{' '}
                 <span className="mono">{memory.inherited.fromSessionId}</span>
               </p>
+              {memory.inherited.pending ? (
+                <p className="muted small">Still being summarized; its last messages are used meanwhile.</p>
+              ) : null}
               {memory.inherited.summary ? <p className="memory-content small">{memory.inherited.summary}</p> : null}
               <ul className="memory-list">
                 {memory.inherited.items.map((item) => (

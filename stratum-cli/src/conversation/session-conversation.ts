@@ -48,6 +48,7 @@ const log = getLogger('conversation');
 export interface ConversationPersistence {
   saveMemory(memory: SessionMemory): void;
   saveState(state: ContextState): void;
+  saveInherited?(inherited: InheritedMemory): void;
 }
 
 export interface SessionConversationOptions {
@@ -114,7 +115,7 @@ export class SessionConversation {
   private memoryValue: SessionMemory;
   private stateValue: ContextState;
   private readonly persistence: ConversationPersistence | undefined;
-  private readonly inheritedValue: InheritedMemory | null;
+  private inheritedValue: InheritedMemory | null;
   private readonly now: () => number;
   /** Qué objeto del historial es qué entrada del store, y con qué contenido se guardó. */
   private readonly recorded = new WeakMap<Message, Recorded>();
@@ -130,9 +131,18 @@ export class SessionConversation {
     this.now = opts.now ?? Date.now;
   }
 
-  /** Lo heredado de la conversación anterior, o `null`. No cambia. */
+  /** Lo heredado de la conversación anterior, o `null`. */
   get inherited(): InheritedMemory | null {
     return this.inheritedValue;
+  }
+
+  /**
+   * Sustituye lo heredado por lo que salió de compactar la anterior. Se guarda
+   * antes de adoptarlo. @throws si no se pudo guardar: sigue lo que había.
+   */
+  adoptInherited(inherited: InheritedMemory): void {
+    this.persistence?.saveInherited?.(inherited);
+    this.inheritedValue = inherited;
   }
 
   get memory(): SessionMemory {
@@ -248,7 +258,7 @@ export class SessionConversation {
   }
 
   /**
-   * Cierre de M14 — antes de archivar la conversación: compacta **todo** el
+   * Cierre de M14 — una conversación ya archivada: compacta **todo** el
    * contexto activo (`messages`, sin el system), por lotes que caben enteros en
    * la petición del modelo de memoria (`CHUNK_CHARS`, medido ya renderizado).
    * Los lotes se encadenan en memoria y solo se guarda al final: un fallo de

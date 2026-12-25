@@ -102,6 +102,7 @@ import type {
   ConversationStats,
   SessionConversation,
 } from '../conversation/session-conversation.js';
+import type { InheritedMemory } from '../conversation/inherited.js';
 import { resolveMemoryModels } from '../conversation/models.js';
 import {
   applySessionMemoryBlock,
@@ -667,34 +668,25 @@ export class StratumAgent {
   }
 
   /**
-   * Cierre de M14 — antes de archivar la conversación (una conversación nueva
-   * del `companion`): compacta a la memoria de sesión **todo** lo que sigue en
-   * el contexto activo (`SessionConversation.compactAll`: por lotes que caben
-   * enteros, guardando solo si salen todos). No quita nada del contexto: la
-   * sesión se va a archivar tal cual. Con `ok: false`, memoria y estado siguen
-   * como estaban y quien llama no debe archivar. Sin memoria de sesión no hay
-   * nada que hacer.
+   * Cierre de M14 — compacta entera una conversación **ya archivada** (la
+   * anterior a esta, del `companion`) con los modelos de memoria de esta sesión:
+   * todo lo que seguía en su contexto activo, por lotes que caben enteros y
+   * guardando solo si salen todos. Con `ok: false`, su memoria sigue como estaba.
    */
-  async compactForArchive(
+  async compactArchived(
+    archived: SessionConversation,
     signal?: AbortSignal,
-  ): Promise<
-    | { ok: true; enabled: boolean; compacted: number }
-    | { ok: false; cancelled: boolean; error: string }
-  > {
-    const conversation = this.conversation;
-    if (!conversation || !this.sessionMemoryEnabled) {
-      return { ok: true, enabled: false, compacted: 0 };
-    }
-    const messages = this.messages.slice(1);
+  ): Promise<{ ok: true } | { ok: false; cancelled: boolean; error: string }> {
     // Nada sale del contexto: antes y después son lo mismo, estimado como en el loop.
-    const active = charsToTokens(
-      messages.reduce(
-        (n, m) => n + (m.content ?? '').length + JSON.stringify(m.tool_calls ?? []).length,
-        0,
-      ),
-    );
     try {
-      const outcome = await conversation.compactAll({
+      const messages = archived.restoreActive();
+      const active = charsToTokens(
+        messages.reduce(
+          (n, m) => n + (m.content ?? '').length + JSON.stringify(m.tool_calls ?? []).length,
+          0,
+        ),
+      );
+      const outcome = await archived.compactAll({
         messages,
         models: resolveMemoryModels(this.config, this.router),
         timeoutMs: this.config.memory.session.timeoutMs,
@@ -703,7 +695,7 @@ export class StratumAgent {
         ...(signal ? { signal } : {}),
       });
       if (!outcome.ok) return { ok: false, cancelled: outcome.cancelled, error: outcome.error };
-      return { ok: true, enabled: true, compacted: outcome.compacted ?? 0 };
+      return { ok: true };
     } catch (err) {
       // Un fallo del store (disco) al registrar: nada se ha guardado de la memoria.
       return {
@@ -712,6 +704,17 @@ export class StratumAgent {
         error: `conversation store failed: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
+  }
+
+  /** ¿Se compacta esta conversación a su memoria de sesión? */
+  get compactsToMemory(): boolean {
+    return this.conversation !== null && this.sessionMemoryEnabled;
+  }
+
+  /** Adopta lo heredado ya compactado. Solo entre turnos: recompone el system prompt. */
+  adoptInherited(inherited: InheritedMemory): void {
+    this.conversation?.adoptInherited(inherited);
+    this.rebuildSystemPrompt();
   }
 
   /**

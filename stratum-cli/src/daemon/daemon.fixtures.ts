@@ -50,7 +50,7 @@ export function textRound(parts: string[]): OpenAIStreamChunk[] {
 }
 
 /** Respuesta del modelo de memoria de sesión (M11) a una petición, o un fallo. */
-export type MemoryReply = (prompt: string) => string | Error;
+export type MemoryReply = (prompt: string) => string | Error | Promise<string>;
 
 /**
  * Modelo de guion: una ronda por petición del agente, en orden. Atiende la
@@ -85,7 +85,14 @@ export class ScriptedProvider implements IProvider {
           : null;
     if (role && typeof only === 'string') {
       this.memoryPrompts.push({ role, prompt: only });
-      const reply = this.memory[role](only);
+      const signal = req.signal;
+      const reply = await Promise.race([
+        this.memory[role](only),
+        new Promise<Error>((resolve) => {
+          if (signal?.aborted) resolve(new Error('aborted'));
+          signal?.addEventListener('abort', () => resolve(new Error('aborted')), { once: true });
+        }),
+      ]);
       if (reply instanceof Error) throw reply;
       for (const chunk of makeTextRound(reply)) yield chunk;
       return;
@@ -357,6 +364,9 @@ export async function startTestDaemon(
       const config = configFor(script.config);
       const router = new ProviderRouter(config, opts.provider);
       const provider = new ScriptedProvider(script.rounds);
+      // Otra sesión en el mismo directorio habla con el mismo modelo de memoria.
+      const before = providers.get(opts.cwd);
+      if (before) provider.memory = before.memory;
       providers.set(opts.cwd, provider);
       router.getActive = () => provider;
       return { ok: true, config, router };

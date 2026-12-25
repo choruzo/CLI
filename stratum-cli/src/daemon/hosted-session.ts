@@ -67,6 +67,8 @@ import { embeddedAgentName, embeddedPresetOf } from '../agent/presets.js';
 import type { RoutineProposals } from '../tools/routines/propose.js';
 import type { ReminderBook } from '../tools/reminders/reminders.js';
 import type { WatchProposals } from '../tools/watches/propose.js';
+import { recentExcerpt } from '../conversation/inherited.js';
+import { CarryOver, type ArchivedConversations, type CarryOverTimings } from './carry-over.js';
 import type { ArchivedSession, SessionFiles, SessionMeta } from './session-archive.js';
 import { SESSION_META_SCHEMA_VERSION } from './session-archive.js';
 import { BrowserActionError, BrowserUnavailableError } from '../browser/manager.js';
@@ -191,8 +193,9 @@ export class HostedSession {
   private reverting: Promise<unknown> | null = null;
   /** El `sessions.reloadMcp` en marcha: ni turnos ni ajustes hasta que acabe; `close()` lo espera. */
   private reloadingMcp: Promise<unknown> | null = null;
-  /** Cierre de M14 — compactándose para archivarse: nada arranca mientras. */
-  private archiving: { job: Promise<unknown>; abort: AbortController } | null = null;
+  /** Cierre de M14 — va a archivarse: nada arranca ya. */
+  private archiving = false;
+  private carryOver: CarryOver | null = null;
 
   private constructor(
     readonly host: SessionHost,
@@ -576,6 +579,7 @@ export class HostedSession {
   ): ProtocolRun {
     // El arranque del turno es síncrono hasta su primera espera: al volver de
     // `next()`, el publicador ya ha visto `turn_started` y el run existe.
+    this.carryOver?.pause();
     const first = turn.next();
     const pump = (async () => {
       try {
@@ -594,6 +598,7 @@ export class HostedSession {
         // El cierre del run sale ya, no en la siguiente vuelta.
         this.publisher.flush();
         this.persist();
+        this.carryOver?.resume();
       }
     })();
     this.pump = pump;
@@ -763,21 +768,48 @@ export class HostedSession {
   }
 
   /**
-   * Cierre de M14 — antes de archivar esta conversación (una conversación nueva
-   * del `companion`): solo en reposo, y nada arranca mientras se compacta.
+   * Cierre de M14 — va a archivarse (una conversación nueva del `companion`):
+   * solo en reposo, y nada arranca ya. Devuelve cómo dejarlo sin efecto.
    *
    * @throws ProtocolError `BUSY`, `UNAVAILABLE` (cerrándose).
    */
-  async compactForArchive(): ReturnType<SessionHost['agent']['compactForArchive']> {
+  beginArchive(): () => void {
     this.assertIdle();
-    const abort = new AbortController();
-    const job = this.host.agent.compactForArchive(abort.signal);
-    this.archiving = { job, abort };
-    try {
-      return await job;
-    } finally {
-      this.archiving = null;
-    }
+    this.archiving = true;
+    return () => {
+      this.archiving = false;
+    };
+  }
+
+  /**
+   * Lo que hereda la conversación que sustituya a esta, antes de compactarla:
+   * sus últimos mensajes con los secretos redactados. Vacío si no los hay o si
+   * esta sesión no usa memoria de sesión.
+   */
+  recentMessages(): string {
+    const { agent, config } = this.host;
+    if (!agent.compactsToMemory) return '';
+    return redactText(recentExcerpt(agent.getMessages()), config);
+  }
+
+  /** Compacta en segundo plano las conversaciones archivadas que esta aún no heredó. */
+  carryOverFrom(archive: ArchivedConversations, timings?: CarryOverTimings): void {
+    if (this.carryOver || this.closing || !this.host.agent.compactsToMemory) return;
+    if (!this.conversation.inherited?.pending?.length) return;
+    const { agent } = this.host;
+    this.carryOver = new CarryOver(
+      {
+        sessionId: this.sessionId,
+        inherited: () => this.conversation.inherited,
+        compact: (archived, signal) => agent.compactArchived(archived, signal),
+        adopt: (next) => agent.adoptInherited(next),
+        warn: (message) => this.warn(message),
+      },
+      archive,
+      timings,
+    );
+    if (this.pump) this.carryOver.pause();
+    else this.carryOver.start();
   }
 
   /**
@@ -1111,12 +1143,9 @@ export class HostedSession {
       if (this.reverting) await this.reverting.catch(() => undefined);
       // Ni una recarga de MCP: dejaría servers lanzados después de desmontar.
       if (this.reloadingMcp) await this.reloadingMcp.catch(() => undefined);
-      // Compactar para archivar sí se corta (no guarda nada a medias), pero se
-      // espera: nada escribe en los ficheros de la sesión tras cerrarlos.
-      if (this.archiving) {
-        this.archiving.abort.abort();
-        await this.archiving.job.catch(() => undefined);
-      }
+      // Heredar de la anterior sí se corta (lo retoma el próximo montaje), pero se
+      // espera: nada escribe en los ficheros tras cerrarlos.
+      await this.carryOver?.close();
       const pump = this.pump;
       if (pump) {
         let timer: NodeJS.Timeout | undefined;

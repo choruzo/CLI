@@ -425,7 +425,8 @@ export async function runInDaemon(opts: DaemonRunOptions): Promise<DaemonRun> {
     const attendant = new Person(scenario.person, approver);
 
     // La primera conversación, y las siguientes como las empieza Dot: la anterior
-    // se compacta y se archiva, y la nueva hereda su memoria de sesión.
+    // se archiva y la nueva hereda su memoria de sesión. Aquí se espera a que la
+    // tenga: se mide lo que recuerda después, no sus últimos mensajes tal cual.
     const conversations = [
       [scenario.input, ...scenario.followUps],
       ...scenario.sessions.map((s) => [s.input]),
@@ -443,8 +444,16 @@ export async function runInDaemon(opts: DaemonRunOptions): Promise<DaemonRun> {
           ...(index > 0 ? { fresh: true } : {}),
           operationId: randomUUID(),
         }));
+        while (index > 0) {
+          const { memory } = await operator.request('sessions.memory', { sessionId: session.id });
+          if (!memory.inherited?.pending) break;
+          if (Date.now() > deadline) {
+            throw new ProtocolError('UNAVAILABLE', 'The previous conversation was not summarized.');
+          }
+          await wait(POLL_MS);
+        }
       } catch (err) {
-        // Empezar otra conversación puede fallar por el modelo (no compacta la
+        // Empezar otra conversación puede fallar por el modelo (no resume la
         // anterior): eso le pasa a la persona, no al banco de pruebas.
         if (index === 0 || !(err instanceof ProtocolError)) throw err;
         problem = err.message;

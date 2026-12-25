@@ -1,8 +1,9 @@
 /**
  * Lo que una conversación hereda de la anterior al archivarla (cierre de M14:
- * «conversación nueva» del `companion`). Al empezar otra, la actual se compacta
- * entera a su memoria de sesión y se archiva; la nueva arranca con esto: el
- * resumen y lo vigente de esa memoria, con su procedencia.
+ * «conversación nueva» del `companion`): el resumen y lo vigente de su memoria de
+ * sesión, con su procedencia. La anterior se compacta entera **después** de abrir
+ * la nueva, en segundo plano (`daemon/carry-over.ts`): hasta entonces la nueva
+ * tiene lo que ya se sabía y los últimos mensajes (`provisionalInherited`).
  *
  * Reglas:
  *
@@ -50,7 +51,17 @@ export interface InheritedMemory {
   archivedAt: string;
   summary: string | null;
   items: InheritedItem[];
+  /** Archivadas aún sin compactar, de la más antigua a la última. Ausente: ninguna. */
+  pending?: string[];
+  /** Con `pending`: los últimos mensajes de la anterior, mientras no hay resumen. */
+  recent?: string;
+  /** Con `pending`: ya se fundió aquí alguna de las que había pendientes. */
+  settled?: boolean;
 }
+
+/** Lo que se enseña de los últimos mensajes: en total y de cada uno. */
+const RECENT_CHARS = 8_000;
+const RECENT_MESSAGE_CHARS = 1_500;
 
 export const INHERITED_PREAMBLE =
   'This conversation continues an earlier one that was archived. This was carried over from ' +
@@ -99,6 +110,100 @@ export function buildInherited(opts: {
   };
 }
 
+/**
+ * Los últimos mensajes de una conversación, para personas y agente: sin tools
+ * (sus salidas no son de fiar en el system prompt, y son largas).
+ */
+export function recentExcerpt(
+  messages: readonly { role: string; content?: string | null }[],
+): string {
+  const lines: string[] = [];
+  let size = 0;
+  for (const m of [...messages].reverse()) {
+    if (m.role !== 'user' && m.role !== 'assistant') continue;
+    const text = m.content?.trim();
+    if (!text || text.startsWith('<context_compacted')) continue;
+    const line = `${m.role}: ${clip(text, RECENT_MESSAGE_CHARS)}`;
+    if (size + line.length > RECENT_CHARS) break;
+    lines.unshift(line);
+    size += line.length + 2;
+  }
+  return lines.join('\n\n');
+}
+
+/**
+ * Con lo que arranca la nueva **antes** de compactar `from`: lo que ya había en
+ * su memoria, lo que ella heredó y `recent` (sus últimos mensajes). Sin mensajes
+ * no queda nada que compactar de ella, pero sí lo que ella tuviera pendiente.
+ */
+export function provisionalInherited(opts: {
+  sessionId: string;
+  from: SessionMemory;
+  previous: InheritedMemory | null;
+  recent: string;
+  now: string;
+}): InheritedMemory | null {
+  const { from, previous, recent } = opts;
+  const pending = [...(previous?.pending ?? []), ...(recent ? [from.sessionId] : [])];
+  const known = buildInherited(opts);
+  if (pending.length === 0) return known;
+  return {
+    ...(known ?? emptyInherited(opts.sessionId, from.sessionId, opts.now)),
+    pending,
+    recent: recent || (previous?.recent ?? ''),
+    ...(previous?.settled ? { settled: true } : {}),
+  };
+}
+
+/**
+ * `current` con la primera de sus pendientes (`id`) ya compactada en `done`.
+ * `null`: ya no estaba; se sigue sin ella.
+ */
+export function settleInherited(
+  current: InheritedMemory,
+  id: string,
+  done: { memory: SessionMemory; inherited: InheritedMemory | null } | null,
+): InheritedMemory {
+  const pending = (current.pending ?? []).filter((p) => p !== id);
+  const { pending: _p, recent, settled, ...before } = current;
+  const merged = done
+    ? buildInherited({
+        sessionId: current.sessionId,
+        from: done.memory,
+        previous: done.inherited,
+        now: current.archivedAt,
+      })
+    : before;
+  const next =
+    merged ?? emptyInherited(current.sessionId, current.fromSessionId, current.archivedAt);
+  // Lo que ya se sabía de las que siguen pendientes es más nuevo: gana y no se pierde.
+  const newer = done ? before.items.filter((i) => pending.includes(i.origin.sessionId)) : [];
+  const known = new Set(newer.map((i) => `${i.kind}:${i.key}`));
+  return {
+    ...next,
+    items: [...newer, ...next.items.filter((i) => !known.has(`${i.kind}:${i.key}`))].slice(
+      0,
+      MAX_INHERITED_ITEMS,
+    ),
+    // Es la inmediata, aunque lo que se acaba de fundir sea de una más antigua.
+    fromSessionId: current.fromSessionId,
+    ...(pending.length > 0
+      ? { pending, recent: recent ?? '', ...(done || settled ? { settled: true } : {}) }
+      : {}),
+  };
+}
+
+function emptyInherited(sessionId: string, fromSessionId: string, now: string): InheritedMemory {
+  return {
+    schemaVersion: INHERITED_SCHEMA_VERSION,
+    sessionId,
+    fromSessionId,
+    archivedAt: now,
+    summary: null,
+    items: [],
+  };
+}
+
 const TITLES: Record<MemoryItemKind, string> = {
   constraint: 'Constraints',
   decision: 'Decisions',
@@ -125,7 +230,11 @@ const ORDER: MemoryItemKind[] = [
  */
 export function renderInherited(inherited: InheritedMemory, maxChars: number): string {
   if (maxChars <= 0) return '';
-  if (!inherited.summary && inherited.items.length === 0) return '';
+  if (!inherited.summary && inherited.items.length === 0 && !inherited.recent) return '';
+  // De los últimos mensajes, los del final: son los que se estaban hablando.
+  const recentMax = Math.floor(maxChars / 2);
+  const full = inherited.recent ?? '';
+  const recent = full.length > recentMax ? `…${full.slice(full.length - recentMax + 1)}` : full;
   const line = (i: InheritedItem): string =>
     `- ${i.conflict ? '(conflicting) ' : ''}${i.text} [${i.origin.sessionId}:${i.origin.sources
       .slice(0, 2)
@@ -142,6 +251,9 @@ export function renderInherited(inherited: InheritedMemory, maxChars: number): s
       INHERITED_PREAMBLE,
     ];
     if (summary) parts.push(`## Summary\n${summary}`);
+    if (recent) {
+      parts.push(`## Its last messages (its summary is still being written)\n${recent}`);
+    }
     for (const s of sections) {
       if (s.lines.length > 0) parts.push(`## ${TITLES[s.kind]}\n${s.lines.join('\n')}`);
     }

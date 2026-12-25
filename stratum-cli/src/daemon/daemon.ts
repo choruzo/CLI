@@ -133,7 +133,8 @@ import {
   liveContextReport,
   protocolMemory,
 } from './conversation-dto.js';
-import { buildInherited, type InheritedMemory } from '../conversation/inherited.js';
+import type { CarryOverTimings } from './carry-over.js';
+import { provisionalInherited, type InheritedMemory } from '../conversation/inherited.js';
 import {
   SessionArchive,
   restorableSnapshot,
@@ -258,6 +259,8 @@ export interface StratumdOptions {
   approverFailureDelayMs?: number;
   /** Plazo de una solicitud de una sesión del daemon. Por defecto, `daemon.approvalTimeoutMinutes`. */
   approvalTimeoutMs?: number;
+  /** Esperas al heredar de la conversación anterior del `companion`. */
+  carryOver?: CarryOverTimings;
   /**
    * M11 — carpeta de las sesiones guardadas (`~/.stratum/daemon/sessions/`).
    * Sin ella (o `null`) las sesiones tienen su conversación en memoria y
@@ -1135,6 +1138,8 @@ export class Stratumd {
     // ya el nuevo, para que el aviso no se repita en cada arranque.
     if (fallbackNotice) session.warn(fallbackNotice);
     session.persist();
+    // Lo que quedó por heredar de la anterior (el daemon se paró antes).
+    session.carryOverFrom(this.archive, this.opts.carryOver);
     log.info('archived session restored', { sessionId });
     return session;
   }
@@ -1294,15 +1299,14 @@ export class Stratumd {
 
   /**
    * Cierre de M14 — `sessions.open { agent: 'companion', fresh: true }`: una
-   * conversación **nueva** del asistente. La actual, en reposo, se compacta
-   * entera a su memoria de sesión; se abre la nueva heredando esa memoria (con
-   * lo que la actual había heredado), y solo entonces la actual se cierra y se
-   * archiva (`archived/<id>/`, no se borra). Cualquier fallo antes de abrir la
-   * nueva deja la actual como estaba y siendo la del asistente.
+   * conversación **nueva** del asistente, sin esperar al modelo. Se abre con lo
+   * que ya se sabía y los últimos mensajes de la actual, que solo entonces se
+   * cierra y se archiva (`archived/<id>/`, no se borra); la nueva la compacta en
+   * segundo plano y hereda su memoria (`CarryOver`). Cualquier fallo antes de
+   * abrir la nueva deja la actual como estaba y siendo la del asistente.
    *
    * @throws ProtocolError `INVALID_PARAMS` (`cwd`, `fresh` sin `companion`),
-   *   `BUSY` (un run en curso, u otra apertura del asistente), `UNAVAILABLE`
-   *   (no se pudo compactar), y los de `openNewSession`/`wake`.
+   *   `BUSY` (un run en curso, u otra apertura del asistente), y los de `openNewSession`/`wake`.
    */
   private freshCompanion(
     params: Parameters<NonNullable<RequestHandlers['sessions.open']>>[0],
@@ -1329,15 +1333,9 @@ export class Stratumd {
       if (!existing) return this.openNewSession({ ...rest, cwd }, origin);
 
       const current = await this.wake(existing, 'Starting a new conversation');
-      const compacted = await current.compactForArchive();
-      if (!compacted.ok) {
-        throw new ProtocolError(
-          'UNAVAILABLE',
-          `The current conversation could not be compacted, so it was kept: ${compacted.error}`,
-          { reason: 'compaction' },
-        );
-      }
+      const keep = current.beginArchive();
       const conversation = current.conversation;
+      const recent = current.recentMessages();
       let inherited: InheritedMemory | null = null;
       const next = await this.openNewSession(
         {
@@ -1349,18 +1347,22 @@ export class Stratumd {
         origin,
         undefined,
         (sessionId) =>
-          (inherited = buildInherited({
+          (inherited = provisionalInherited({
             sessionId,
             from: conversation.memory,
             previous: conversation.inherited,
+            recent,
             now: new Date(this.now()).toISOString(),
           })),
-      );
+      ).catch((err: unknown) => {
+        keep();
+        throw err;
+      });
       // Desde aquí la nueva es la del asistente: la anterior se cierra y se archiva.
       this.sessions.delete(existing);
       await this.closeSession(current, 'closed');
       try {
-        this.archive.archiveAway(existing);
+        this.archive.archiveAway(existing, conversation);
       } catch (err) {
         // Sigue en disco con su conversación; al arrancar volverá como una sesión
         // guardada más antigua que la nueva, que es la que se elige.
@@ -1370,9 +1372,9 @@ export class Stratumd {
       log.info('companion conversation archived', {
         sessionId: existing,
         next: next.sessionId,
-        compacted: compacted.compacted,
         memoryCarried: inherited !== null,
       });
+      next.carryOverFrom(this.archive, this.opts.carryOver);
       return next;
     })().finally(() => {
       this.companionOpening = null;

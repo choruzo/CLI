@@ -1333,6 +1333,7 @@ Correcciones hechas a la v1 antes de congelarla:
 | Memoria que se corrige | Métodos `memory.changes` (`observe`) y `memory.undoChange` (`control`, §32); DTO `ProtocolMemoryChange` (`action` `corrected`·`retired`, `by` `agent`·`dreaming`, antes y después redactados, `reason`, `undone`, `undoable`). Config `memory.dreaming.autoApply` (por defecto `true`): `memory.dream` aplica sola las correcciones y retiradas claras y su `proposals` trae solo las que quedan pendientes | Aditivo: un servidor anterior rechaza los métodos (`METHOD_NOT_FOUND`) |
 | M19 (1)         | `ProtocolDecision` gana `summary?` y `updatedAt?`; `memory.decisions` de un agente devuelve `type` como **sección** (los tipos antiguos se presentan como `topic`, `user_preference` como `profile`) y `summary` siempre; método `memory.reclassify` (`control`; los inspectores de Dot y Desktop lo usan para mover un recuerdo de sección) | Aditivo: un servidor anterior no manda los campos y rechaza `memory.reclassify` (`METHOD_NOT_FOUND`); un cliente que no reconoce un `type` lo trata como `topic` (`groupDecisionsBySection`) |
 | Cierre M14      | `sessions.open` admite `fresh?: boolean` (solo con `agent: 'companion'`: conversación nueva, §22.1) y su resultado, `archived?: { sessionId, memoryCarried }`; `ProtocolSessionMemory.inherited?`. `data.reason` de `UNAVAILABLE` admite `compaction` | Aditivo: quien no lo envía sigue igual; un servidor anterior rechaza `fresh` (`INVALID_PARAMS`) |
+| Conversación nueva sin espera | `sessions.open { fresh }` ya no espera a compactar la anterior: lo hace después la nueva (§22.1). `ProtocolInheritedMemory.pending?`. Ya no hay `UNAVAILABLE` con `reason: 'compaction'` | Aditivo: quien no lee `pending` ve lo provisional; un cliente anterior que trate `compaction` nunca lo recibe |
 | M18 (6E)        | Evento de estado `image.shared` (`{ image: ProtocolSharedImage }`); `ProtocolChatMessage` gana `kind: 'image'` (solo la referencia); método `images.get` (`observe`) por trozos (`offset` → `data`, `next`), `SHARED_IMAGE_LIMITS`                                                                                                                                                                                                              | Aditivo para quien emite. Un cliente que valide la unión de eventos o de mensajes tiene que aceptar los nuevos; los del árbol validan con `schemas.ts`, que ya los incluye. Una conversación de un servidor anterior no los trae |
 | Imágenes        | `runs.start`, `runs.steer` y `host.steer` admiten `images?: string[]` (1 a `LIMITS.imagesPerMessage` = 5 rutas). Quien atiende las lee confinadas al `cwd` de la sesión y a `~/.stratum/images`; una que no vale (fuera, no es imagen, >5 MB) rechaza el mensaje entero con `INVALID_PARAMS`, sin arrancar ni encolar nada                                                                                                                      | Aditivo: quien no lo envía sigue igual                                                                                                                                                                                                                       |
 | Modo código     | Métodos `git.changes` y `git.diff` (`observe`, §25); DTOs `ProtocolChangesSummary`, `ProtocolWorkingTreeChange`, `ProtocolFileDiff`; `GIT_CHANGES_LIMITS`, `GIT_DIFF_LIMITS`. `data.reason` de `UNAVAILABLE` admite `embedded-agent` y `not-a-repo` | Aditivo: métodos nuevos; un servidor anterior contesta `METHOD_NOT_FOUND` |
@@ -1936,27 +1937,31 @@ como `assistant` (§20.2), con su propia memoria y un ordenador propio, la caja 
     "archived": { "sessionId": "sess_A", "memoryCarried": true } }
 ```
 
-- **Solo en reposo.** Con un run en curso (o la sesión revirtiendo) → `BUSY`; mientras dura, la
-  sesión no acepta `runs.start` (`BUSY`). Otra apertura del asistente a la vez → `BUSY`. `fresh` sin
-  `agent: 'companion'`, o junto a `resume` o `cwd` → `INVALID_PARAMS`. Sin conversación todavía, es
-  como abrirla (sin `archived`).
-- **Compactar, abrir, archivar, en ese orden.** Todo lo que sigue en el contexto activo de la actual
-  se compacta a su memoria de sesión (§19, por lotes que caben en el modelo de memoria). Si falla →
-  `UNAVAILABLE` (`reason: 'compaction'`) y **no cambia nada**: la actual sigue siendo la del asistente.
-  Después se abre la nueva (mismo `provider` y `model` salvo que se pidan otros) y solo entonces la
-  actual se cierra (`session.closed`, `reason: 'closed'`) y se **archiva**: su carpeta pasa entera a
-  `sessions/archived/<id>/`. No se borra, pero no se recupera al arrancar ni se puede abrir (por ahora
-  no hay método para leerla).
-- **Lo heredado.** La nueva arranca con una capa aparte, de solo lectura: el resumen y lo vigente de la
-  memoria de la anterior, con lo que esta había heredado (gana lo suyo por clase y clave; hasta 80
-  entradas). Su memoria de sesión propia empieza vacía, y su primer resumen parte del heredado. Llega
-  al modelo dentro del bloque de memoria de sesión, detrás de la propia, con lo que esta deje libre y
-  al menos el 40 % del presupuesto; como ella, **no es autoridad** y no se promociona a ninguna
-  memoria. `memoryCarried: false` si no había nada que pasar o la sesión no tiene memoria de sesión
+- **Solo en reposo.** Con un run en curso (o la sesión revirtiendo) → `BUSY`. Otra apertura del
+  asistente a la vez → `BUSY`. `fresh` sin `agent: 'companion'`, o junto a `resume` o `cwd` →
+  `INVALID_PARAMS`. Sin conversación todavía, es como abrirla (sin `archived`).
+- **Abrir y archivar, sin esperar al modelo.** Se abre la nueva (mismo `provider` y `model` salvo que
+  se pidan otros) y solo entonces la actual se cierra (`session.closed`, `reason: 'closed'`) y se
+  **archiva**: su carpeta pasa entera a `sessions/archived/<id>/`. No se borra, pero no se recupera al
+  arrancar ni se puede abrir (por ahora no hay método para leerla). Un fallo antes de abrir la nueva
+  no cambia nada: la actual sigue siendo la del asistente.
+- **Compactar, en segundo plano.** La nueva compacta la archivada entera a su memoria de sesión (§19,
+  por lotes que caben en el modelo de memoria) y hereda lo que salga. Mientras tanto tiene lo que ya
+  se sabía y los últimos mensajes de la anterior (de la persona y del asistente, con los secretos
+  redactados; nunca salidas de tools), y `inherited.pending` es `true`. Un turno la corta y se retoma
+  con la sesión en reposo. Un fallo se reintenta; agotados los intentos, un `warning`, y se vuelve a
+  intentar cuando el daemon monte otra vez la sesión, como tras un reinicio.
+- **Lo heredado.** Una capa aparte, de solo lectura: el resumen y lo vigente de la memoria de la
+  anterior, con lo que esta había heredado (gana lo suyo por clase y clave; hasta 80 entradas). Su
+  memoria de sesión propia empieza vacía, y su primer resumen parte del heredado. Llega al modelo
+  dentro del bloque de memoria de sesión, detrás de la propia, con lo que esta deje libre y al menos
+  el 40 % del presupuesto; como ella, **no es autoridad** y no se promociona a ninguna memoria.
+  `memoryCarried: false` si no había nada que pasar o la sesión no tiene memoria de sesión
   (`memory.session.enabled: false`).
 - **`sessions.memory`** gana `inherited?: ProtocolInheritedMemory | null`: `fromSessionId`,
-  `archivedAt`, `summary` y `items` (`kind`, `key`, `text`, `conflict?`, `origin: { sessionId,
-  sourceCount }`). No cambia durante la sesión; está en `inherited.json`, junto a su conversación.
+  `archivedAt`, `summary`, `pending?` e `items` (`kind`, `key`, `text`, `conflict?`, `origin:
+  { sessionId, sourceCount }`). Sin `pending` ya no cambia; está en `inherited.json`, junto a su
+  conversación.
 
 Tests: `stratum-cli/src/daemon/daemon-companion.test.ts`, `daemon-companion-fresh.test.ts`,
 `src/conversation/inherited.test.ts`, `src/host/companion.test.ts` y el escenario
