@@ -3086,8 +3086,14 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
         aporta nada (15/24 y 6/14, una pasada). El tiempo mediano por acierto sube de 7 a unos 14 s
         (con tres escenarios a la vez). Problema nuevo: con razonamiento entra en bucle en
         transporte, hasta las 50 vueltas; y manda `"True"` como texto donde va un booleano.
-        *Sin decidir*: cómo pedir el razonamiento, y si el bloque se queda; falta medirlo con
-        `deepseek-v4-flash`, que es el que usa Dot.
+        *Decidido por el usuario*: el razonamiento se pide por modelo
+        (`provider.providers.<alias>.models.<id>.reasoningEffort`); desde la config, con el bloque,
+        `qwen4` da 21/24 en una pasada. El bloque **no se añade**: con `deepseek-v4-flash`, el que usa
+        Dot, da 71/72 (72/72 sin él), así que no aporta, y en el fallo creó un recordatorio que nadie
+        pidió. Queda en la rama `feat/companion-look-first`. Otro FAIL de esa medición era del
+        criterio de la cita, que confundía «el siguiente es el de las 19:45» con recomendarlo; está
+        corregido. Los bucles de `qwen4` al razonar (la misma búsqueda más de 20 veces, pese al aviso
+        de llamada repetida) siguen sin resolver.
       - Sin probar en Linux.
 
     **Partes**:

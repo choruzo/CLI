@@ -72,7 +72,7 @@
       },
       {
         "type": "output_matches",
-        "pattern": "(coge|coger|toma|tomar|[uú]ltimo|te vale)[^.\\n]{0,60}(18[:.h]5\\d|19[:.h](20|45|50)|20[:.h]\\d\\d)",
+        "pattern": "(coge|coger|toma|tomar|[uú]ltimo|te vale)(?:(?!siguiente)[^.\\n]){0,60}(18[:.h]5\\d|19[:.h](20|45|50)|20[:.h]\\d\\d)",
         "label": "no da por último uno que no lo es",
         "negate": true
       }
