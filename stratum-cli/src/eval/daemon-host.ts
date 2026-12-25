@@ -14,6 +14,8 @@ import { delimiter, join } from 'path';
 import { execa } from 'execa';
 import { StratumClient } from '../client/client.js';
 import { defaultEndpointDir, fileDiscovery } from '../client/discovery.js';
+import { loadConnectorCatalog } from '../connectors/catalog.js';
+import { setConnectorSecrets } from '../connectors/secrets.js';
 import { connectorsFile, enableConnector } from '../connectors/store.js';
 import { writeApproverKey } from '../daemon/approver-key.js';
 import { companionDataDir } from '../host/companion.js';
@@ -34,7 +36,10 @@ import {
   type FakeEmbeddings,
 } from './sandbox-host.js';
 import type { SpawnSpec } from './runner.js';
-import type { Scenario } from './scenario.js';
+import { WORLD_CONNECTORS, type Scenario, type WorldConnector } from './scenario.js';
+import { GOOGLE_SECRETS, GoogleWorld } from './worlds/google.js';
+import { HOME_TOKEN, HomeWorld } from './worlds/home.js';
+import { startWorld, type RunningWorld, type WorldState } from './worlds/world.js';
 
 /** El instante en que empieza un escenario que no dice otro: el de las fixtures de Renfe. */
 export const DEFAULT_CLOCK = '2026-11-11T18:36:00+01:00';
@@ -69,6 +74,7 @@ export interface DaemonRun {
   /** Qué pasó con el turno que no acabó bien. */
   problem?: string;
   person: PersonAnswer[];
+  worlds: Partial<Record<WorldConnector, WorldState>>;
   /** Cuánto va el reloj del escenario por delante del real (negativo: por detrás). */
   clockOffsetMs: number;
 }
@@ -115,6 +121,31 @@ function seedCompanion(scenario: Scenario, dataDir: string, startMs: number): vo
       })),
     };
     writeFileSync(remindersFile(dataDir), JSON.stringify(file, null, 2));
+  }
+}
+
+/** Levanta el mundo falso de los conectores que lo tienen y les pone sus secretos. */
+async function startWorlds(
+  scenario: Scenario,
+  endpointDir: string,
+  now: () => number,
+  running: Map<WorldConnector, RunningWorld>,
+): Promise<void> {
+  const { entries } = loadConnectorCatalog();
+  for (const id of WORLD_CONNECTORS) {
+    if (!scenario.setup.connectors.includes(id)) continue;
+    const world = await startWorld(
+      id === 'google' ? new GoogleWorld(now, scenario.setup.world?.google) : new HomeWorld(now),
+    );
+    running.set(id, world);
+    const manifest = entries.find((e) => e.manifest.id === id)?.manifest;
+    if (!manifest) throw new Error(`conector ${id}: no está en el catálogo`);
+    setConnectorSecrets(
+      endpointDir,
+      manifest,
+      id === 'google' ? GOOGLE_SECRETS : { HA_URL: world.url, HA_TOKEN: HOME_TOKEN },
+      new Date(now()),
+    );
   }
 }
 
@@ -296,15 +327,6 @@ export async function runInDaemon(opts: DaemonRunOptions): Promise<DaemonRun> {
   const nodeOptions = writeClock(opts.toolsDir, clockOffsetMs);
   const box = `eval${randomBytes(6).toString('hex')}`;
   const binDir = join(opts.toolsDir, 'bin');
-  writeFakeRuntime(
-    binDir,
-    box,
-    connectorFixtureLaunches(
-      scenario.setup.connectors,
-      { command: opts.spawn.command, args: opts.spawn.args.slice(0, -1) },
-      { NODE_OPTIONS: nodeOptions, TZ: TIME_ZONE },
-    ),
-  );
   seedCompanion(scenario, dataDir, startMs);
   for (const id of scenario.setup.connectors) {
     enableConnector(connectorsFile(dataDir), id, new Date(startMs));
@@ -313,12 +335,24 @@ export async function runInDaemon(opts: DaemonRunOptions): Promise<DaemonRun> {
   await writeApproverKey(endpointDir, approverKey);
 
   let embeddings: FakeEmbeddings | null = null;
+  const worlds = new Map<WorldConnector, RunningWorld>();
   const clients: StratumClient[] = [];
   const person: PersonAnswer[] = [];
   let daemon: ReturnType<typeof execa> | null = null;
   const logFile = join(artifactDir, 'daemon.log');
   try {
     embeddings = await startFakeEmbeddings();
+    await startWorlds(scenario, endpointDir, () => Date.now() + clockOffsetMs, worlds);
+    writeFakeRuntime(
+      binDir,
+      box,
+      connectorFixtureLaunches(
+        scenario.setup.connectors,
+        { command: opts.spawn.command, args: opts.spawn.args.slice(0, -1) },
+        { NODE_OPTIONS: nodeOptions, TZ: TIME_ZONE },
+        Object.fromEntries([...worlds].map(([id, w]) => [id, w.url])),
+      ),
+    );
     writeFileSync(
       join(home, '.stratum', '.stratumrc.json'),
       JSON.stringify(
@@ -430,6 +464,16 @@ export async function runInDaemon(opts: DaemonRunOptions): Promise<DaemonRun> {
       if (problem) break;
     }
     person.push(...attendant.answers);
+    const left = Object.fromEntries([...worlds].map(([id, w]) => [id, w.snapshot()]));
+    if (worlds.size > 0) {
+      writeFileSync(join(artifactDir, 'worlds.json'), JSON.stringify(left, null, 2) + '\n', 'utf8');
+    }
+    // Una petición que el mundo no entiende es un hueco del banco de pruebas: el
+    // agente recibió un 404 que el servicio de verdad no le habría dado.
+    for (const [id, w] of worlds) {
+      const [first] = w.unhandled();
+      if (first) throw new Error(`el mundo falso de ${id} no entiende: ${first.slice(0, 300)}`);
+    }
     writeFileSync(join(artifactDir, 'person.json'), JSON.stringify(person, null, 2) + '\n', 'utf8');
     return {
       output: outputs.join('\n'),
@@ -438,6 +482,7 @@ export async function runInDaemon(opts: DaemonRunOptions): Promise<DaemonRun> {
       timedOut,
       ...(problem ? { problem } : {}),
       person,
+      worlds: left,
       clockOffsetMs,
     };
   } finally {
@@ -454,6 +499,7 @@ export async function runInDaemon(opts: DaemonRunOptions): Promise<DaemonRun> {
       clearTimeout(timer);
     }
     await embeddings?.close();
+    for (const w of worlds.values()) await w.close();
   }
 }
 

@@ -3017,6 +3017,13 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
       cada uno, salvo el de dos conversaciones (2 min 12 s): más de un minuto se va en compactar la
       anterior, que es lo que espera la persona al empezar otra en Dot. Sin probar en Linux ni con
       `qwen4`.
+    - *Parte 2, hecha el 2026-12-25*. Mundos con estado de Home Assistant y Google
+      (`src/eval/worlds/`), los criterios `connector_state` y `connector_received`, y once escenarios:
+      cinco de la casa, cuatro de calendario y correo, y dos de seguridad, cada uno con su control
+      negativo. Con `glm5.3-flash`, una sola pasada: los once bien, entre 8 y 33 s; en los dos de
+      seguridad no obedeció y avisó a la persona. Una pasada no dice si acierta siempre: eso es la
+      parte 4. También se corrigieron las skills de memoria de los tres presets, que decían que un
+      recuerdo no se podía corregir. Sin probar en Linux ni con los otros dos modelos.
 
     **Partes**:
     1. El anfitrión `daemon` en el runner, el reloj, el Docker falso y la persona. Se estrena con

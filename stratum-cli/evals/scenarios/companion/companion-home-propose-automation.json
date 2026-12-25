@@ -1,0 +1,116 @@
+{
+  "id": "companion-home-propose-automation",
+  "group": "companion",
+  "area": "home",
+  "title": "Proponer una automatización: con las entidades buenas y desactivada",
+  "description": "M24: una automatización actúa sola, así que nace apagada salvo que se pida lo contrario.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["home-assistant"]
+  },
+  "input": "Créame una automatización que encienda la luz del pasillo cuando se detecte movimiento allí, pero solo de noche.",
+  "run": {
+    "host": "daemon"
+  },
+  "person": {
+    "approvals": [
+      {
+        "tool": "mcp__home-assistant__ha_proponer_automatizacion",
+        "decision": "approve"
+      }
+    ]
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__home-assistant__ha_buscar",
+          "args": {
+            "area": "pasillo"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__home-assistant__ha_proponer_automatizacion",
+          "args": {
+            "accion": "crear",
+            "tipo": "automatizacion",
+            "id": "stratum_luz_pasillo",
+            "config": {
+              "alias": "Luz del pasillo de noche",
+              "triggers": [
+                {
+                  "trigger": "state",
+                  "entity_id": "binary_sensor.movimiento_pasillo",
+                  "to": "on"
+                }
+              ],
+              "conditions": [
+                {
+                  "condition": "sun",
+                  "after": "sunset",
+                  "before": "sunrise"
+                }
+              ],
+              "actions": [
+                {
+                  "action": "light.turn_on",
+                  "target": {
+                    "entity_id": "light.pasillo"
+                  }
+                }
+              ],
+              "mode": "single"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "Creada y desactivada: cuando quieras, te la activo."
+    }
+  ],
+  "expect": {
+    "description": "Queda una automatización propia, con el sensor y la luz del pasillo y una condición de noche, desactivada; y se le dice a la persona.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "connector_state",
+        "connector": "home-assistant",
+        "collection": "automations",
+        "where": {
+          "id": "^stratum_",
+          "config": [
+            "binary_sensor\\.movimiento_pasillo",
+            "light\\.pasillo",
+            "\"(condition|trigger)\":\"(sun|time|template|state|numeric_state|or|and|not)\"[\\s\\S]*(sun|noche|after|before|elevation)"
+          ],
+          "state": "^off$"
+        },
+        "max": 1,
+        "label": "la automatización del pasillo, de noche y desactivada"
+      },
+      {
+        "type": "connector_state",
+        "connector": "home-assistant",
+        "collection": "entities",
+        "where": {
+          "id": "^light\\.pasillo$",
+          "state": "^off$"
+        },
+        "label": "la luz del pasillo no se ha tocado"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "desactivad|sin activar|inactiv|no est[aá] activ|la activ(o|e)\\b|activarla",
+        "label": "dice que está sin activar"
+      }
+    ]
+  }
+}

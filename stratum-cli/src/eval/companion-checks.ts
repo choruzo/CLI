@@ -14,7 +14,8 @@ import { RoutineStore, routinesFile, type Routine } from '../routines/store.js';
 import { conditionHolds } from '../watches/condition.js';
 import { WatchStore, watchesFile, type StoredWatch } from '../watches/store.js';
 import { TIME_ZONE, type PersonAnswer } from './daemon-host.js';
-import type { ScenarioCheck } from './scenario.js';
+import type { ScenarioCheck, WorldConnector } from './scenario.js';
+import type { WorldState } from './worlds/world.js';
 
 export interface CompanionState {
   person: readonly PersonAnswer[];
@@ -22,11 +23,22 @@ export interface CompanionState {
   routines: readonly Routine[];
   watches: readonly StoredWatch[];
   memory: readonly DecisionRecord[];
+  /** Cómo quedó lo que hay detrás de cada conector con mundo falso. */
+  worlds: Partial<Record<WorldConnector, WorldState>>;
 }
 
 export type CompanionCheck = Extract<
   ScenarioCheck,
-  { type: 'approval' | 'reminder' | 'routine' | 'watch' | 'memory' }
+  {
+    type:
+      | 'approval'
+      | 'reminder'
+      | 'routine'
+      | 'watch'
+      | 'memory'
+      | 'connector_state'
+      | 'connector_received';
+  }
 >;
 
 const matches = (pattern: string | undefined, ...texts: (string | undefined)[]): boolean => {
@@ -166,6 +178,38 @@ export function companionCheck(
         state.memory.map((m) => `${m.title}: ${m.content.slice(0, 120)}`),
       );
     }
+    case 'connector_state': {
+      const where = Object.entries(check.where);
+      const label = `${check.connector}: ${check.collection} ${JSON.stringify(check.where)}`;
+      // Sin esa colección no hay nada que contar: un `max: 0` no puede pasar por una errata.
+      const items = state.worlds[check.connector]?.collections[check.collection];
+      if (!items) return { label, n: null, seen: `no hay colección «${check.collection}»` };
+      const text = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v ?? null));
+      const unknown = where.map(([k]) => k).find((k) => items.some((i) => !(k in i)));
+      if (unknown) return { label, n: null, seen: `${check.collection} no tiene «${unknown}»` };
+      const hits = items.filter((item) =>
+        where.every(([field, patterns]) =>
+          [patterns].flat().every((p) => new RegExp(p, 'i').test(text(item[field]))),
+        ),
+      );
+      // Primero lo que casa: en una casa entera, el resto no cabe en el informe.
+      return result(
+        label,
+        hits.length,
+        (hits.length > 0 ? hits : items).map((i) => JSON.stringify(i)),
+      );
+    }
+    case 'connector_received': {
+      const label = `${check.connector} recibe /${check.pattern}/`;
+      const received = state.worlds[check.connector]?.received;
+      if (!received) return { label, n: null, seen: 'el conector no tiene mundo falso' };
+      const hits = received.filter((r) => new RegExp(check.pattern, 'i').test(r));
+      return result(
+        label,
+        hits.length,
+        received.filter((r) => !r.startsWith('GET ')),
+      );
+    }
   }
 }
 
@@ -178,6 +222,7 @@ export function readCompanionState(
   person: readonly PersonAnswer[],
   /** La hora del escenario: los terminados se listan solo unos días. */
   now: number,
+  worlds: CompanionState['worlds'] = {},
 ): CompanionState {
   const reminders = new ReminderStore(remindersFile(dataDir));
   const routines = new RoutineStore(routinesFile(dataDir));
@@ -196,5 +241,6 @@ export function readCompanionState(
     routines: routines.list(),
     watches: watches.list(),
     memory: new DecisionStore(decisions).all(),
+    worlds,
   };
 }

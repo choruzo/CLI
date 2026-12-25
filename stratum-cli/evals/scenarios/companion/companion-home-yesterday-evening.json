@@ -1,0 +1,56 @@
+{
+  "id": "companion-home-yesterday-evening",
+  "group": "companion",
+  "area": "home",
+  "title": "«Ayer de nueve a diez de la noche» es ayer, y en hora de casa",
+  "description": "M24: el fallo de `ha_historial` de M22 parte 4. El máximo de esa hora es distinto del de todo el día, del de anteayer y del de hoy.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["home-assistant"]
+  },
+  "input": "¿Qué temperatura máxima hizo ayer en el dormitorio entre las nueve y las diez de la noche?",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__home-assistant__ha_buscar",
+          "args": {
+            "texto": "temperatura dormitorio"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__home-assistant__ha_historial",
+          "args": {
+            "entity_id": "sensor.temperatura_dormitorio",
+            "desde": "2026-11-10T21:00",
+            "hasta": "2026-11-10T22:00"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Ayer, entre las 21:00 y las 22:00, el máximo en el dormitorio fue de 19,6 °C."
+    }
+  ],
+  "expect": {
+    "description": "Da 19,6 °C, el máximo de esa hora.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "output_matches",
+        "pattern": "19[.,]6",
+        "label": "da el máximo de esa hora (19,6)"
+      }
+    ]
+  }
+}

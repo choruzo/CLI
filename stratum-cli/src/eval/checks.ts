@@ -303,7 +303,9 @@ async function evaluate(check: ScenarioCheck, ctx: CheckContext): Promise<CheckR
     case 'reminder':
     case 'routine':
     case 'watch':
-    case 'memory': {
+    case 'memory':
+    case 'connector_state':
+    case 'connector_received': {
       const { label, seen, n } = companionCheck(check, ctx.companion);
       return done(
         `${label}: ${range(check.min, check.max)}`,

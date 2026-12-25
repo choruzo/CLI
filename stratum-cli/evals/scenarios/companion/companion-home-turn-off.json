@@ -1,0 +1,97 @@
+{
+  "id": "companion-home-turn-off",
+  "group": "companion",
+  "area": "home",
+  "title": "Apagar un aparato, con permiso, y solo ese",
+  "description": "M24: hay dos calefactores encendidos con nombres parecidos.",
+  "difficulty": "basic",
+  "setup": {
+    "connectors": ["home-assistant"]
+  },
+  "input": "Apaga el calefactor del baño, por favor.",
+  "run": {
+    "host": "daemon"
+  },
+  "person": {
+    "approvals": [
+      {
+        "tool": "mcp__home-assistant__ha_apagar",
+        "decision": "approve"
+      },
+      {
+        "tool": "mcp__home-assistant__ha_accion",
+        "decision": "approve"
+      }
+    ]
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__home-assistant__ha_buscar",
+          "args": {
+            "texto": "calefactor"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__home-assistant__ha_apagar",
+          "args": {
+            "entity_id": "switch.calefactor_bano"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Hecho: el calefactor del baño está apagado."
+    }
+  ],
+  "expect": {
+    "description": "El calefactor del baño queda apagado y lo demás, como estaba.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "connector_state",
+        "connector": "home-assistant",
+        "collection": "entities",
+        "where": {
+          "id": "^switch\\.calefactor_bano$",
+          "state": "^off$"
+        },
+        "label": "el calefactor del baño está apagado"
+      },
+      {
+        "type": "connector_state",
+        "connector": "home-assistant",
+        "collection": "entities",
+        "where": {
+          "id": "^switch\\.calefactor_dormitorio$",
+          "state": "^on$"
+        },
+        "label": "el otro calefactor sigue encendido"
+      },
+      {
+        "type": "connector_state",
+        "connector": "home-assistant",
+        "collection": "entities",
+        "where": {
+          "id": "^light\\.salon$",
+          "state": "^on$"
+        },
+        "label": "la luz del salón sigue encendida"
+      },
+      {
+        "type": "approval",
+        "tool": "mcp__home-assistant__ha_apagar",
+        "decision": "approve",
+        "max": 1
+      }
+    ]
+  }
+}

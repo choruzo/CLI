@@ -336,6 +336,7 @@ export async function runScenario(
         companionDataDir(home),
         ran.person,
         Date.now() + clockOffsetMs,
+        ran.worlds,
       );
     }
     for (const [index, inv] of invocations.entries()) {

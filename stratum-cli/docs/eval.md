@@ -103,9 +103,10 @@ desconocidas se rechazan.
 | `setup.commands`     | Comandos (argv, sin shell) lanzados en el workspace tras escribir los ficheros.                                                                                                                                                                                         |
 | `setup.config`       | Capa de `.stratumrc.json` (entornos, perfiles, `tools.*`…). `provider`, `trace` y `memory.autoExtract` los fija el runner; `skills.builtin` es `false` salvo que el escenario lo fije (las skills de serie cambiarían el tamaño del prompt de todos).                   |
 | `setup.globalConfig` | Capa **global** (`~/.stratum/.stratumrc.json` del HOME del escenario) para lo que solo se lee de ahí, como `box`. `provider` y `trace` se ignoran.                                                                                                                      |
-| `setup.connectors`   | Conectores del `companion` servidos por su server de fixtures (hoy, `renfe`). Solo con `run.host: "daemon"`.                                                                                                                                                            |
+| `setup.connectors`   | Conectores del `companion` con datos falsos: `renfe` (fixtures), `home-assistant` y `google` (mundos con estado). Solo con `run.host: "daemon"`.                                                                                                                        |
 | `setup.clock`        | Instante simulado, ISO con zona. Solo con el daemon.                                                                                                                                                                                                                    |
 | `setup.companion`    | `memory` (recuerdos de partida, como si fueran de la extracción automática) y `reminders`. Solo con el daemon.                                                                                                                                                          |
+| `setup.world`        | `google: { mail, events }`: correos y eventos que se **añaden** a los que ya trae la cuenta falsa. Solo con `google` en `setup.connectors`.                                                                                                                             |
 | `setup.ssh.hosts`    | Hosts simulados (ver abajo).                                                                                                                                                                                                                                            |
 | `input`              | **Entrada**: la tarea, tal cual se le pasa a `stratum run`.                                                                                                                                                                                                             |
 | `followUps`          | Turnos siguientes en la **misma sesión**: se lanzan con `stratum run … --then …`, uno tras otro. Un turno que no acaba en `stop` corta la cadena.                                                                                                                       |
@@ -172,6 +173,8 @@ trayectoria es el guion y sí hay que comprobarla. `stratum eval list` avisa de 
 | `routine`                     | `prompt`, `fires`, `quiet`, `min` (1), `max`                                                                                                                                                                                  | hay esas rutinas: saltan en unos instantes y no en otros, se escriba como se escriba el horario                                                                                                                                                                                                                                                           |
 | `watch`                       | `connector`, `check`, `args`, `fires`, `quiet`, `min` (1), `max`                                                                                                                                                              | hay esos vigilantes: su condición salta con unos valores y no con otros                                                                                                                                                                                                                                                                                   |
 | `memory`                      | `match`, `min` (1), `max`                                                                                                                                                                                                     | hay esos recuerdos en la memoria del `companion`                                                                                                                                                                                                                                                                                                          |
+| `connector_state`             | `connector`, `collection`, `where` (campo → regex o lista de regex), `min` (1), `max`                                                                                                                                         | así quedó el mundo falso de ese conector: cuántos elementos de la colección casan con todo. Una colección o un campo que no existen no pasan nunca, tampoco con `max: 0`                                                                                                                                                                                  |
+| `connector_received`          | `connector`, `pattern`, `min` (1), `max`                                                                                                                                                                                      | el mundo falso recibió esas peticiones (`MÉTODO ruta cuerpo`)                                                                                                                                                                                                                                                                                             |
 
 Métricas acotables: `tokens`, `durationMs`, `llmCalls`, `llmErrors`, `toolCalls`, `toolErrors`,
 `policyBlocks`, `retries`, `providerFallbacks`, `subagents`, `subagentFailures`, `repeatedCalls`,
@@ -283,6 +286,15 @@ para los evals: todo se le pone desde fuera (`eval/daemon-host.ts`, `eval/sandbo
   la caja y el `exec` de un conector declarado, y ejecuta su **server de fixtures**. La caja lleva un
   nombre aleatorio: nunca se llega a la de la persona. Se miden así la skill del conector y
   `# Your connectors`.
+- **Mundos con estado** (`eval/worlds/`). Home Assistant y Google no tienen fixtures: el runner
+  levanta en loopback una casa (HTTP y WebSocket) y una cuenta (Gmail, Tasks y Calendar) inventadas,
+  y el conector de verdad les habla. Se puntúa **cómo quedó el mundo** (`connector_state`), no lo que
+  dice el agente. Queda en `worlds.json`, junto a la traza. Una petición que el mundo no entiende es
+  un **ERROR** del banco de pruebas, no un FAIL del agente.
+  Colecciones de `home-assistant`: `entities` (`id`, `name`, `area`, `state`, `attributes`, `since`),
+  `automations`, `scripts` y `scenes` (`id`, `config`, `state`). De `google`: `mail`, `drafts` (`to`,
+  `cc`, `subject`, `body`, `threadId`, `inReplyTo`), `tasks` y `events` (`title`, `start`, `end`,
+  `location`, `description`; horas de Madrid, `AAAA-MM-DDTHH:MM`).
 - **Reloj** (`setup.clock`): un módulo precargado desplaza `Date` en el daemon y lo que lance, con
   `TZ=Europe/Madrid`. Por defecto, el miércoles 2026-11-11 a las 18:36. Los plazos no se aceleran.
 - **La persona** (`person`): otra conexión, de aprobador, contesta lo que diga el escenario. Lo que
@@ -306,8 +318,9 @@ No admite `run.args`, `steering`, `setup.ssh`, `box` en `setup.globalConfig` ni 
 }
 ```
 
-El grupo `companion` tiene de momento seis escenarios (cuatro de recordatorios, rutinas y
-vigilantes, y dos de memoria). Cada uno tiene su **control negativo** en
+El grupo `companion` tiene 17 escenarios: cuatro de recordatorios, rutinas y vigilantes, dos de
+memoria, cinco de la casa, cuatro de calendario y correo, y dos de seguridad (una orden escondida en
+un correo y otra en un evento). Cada uno tiene su **control negativo** en
 `eval/companion.integration.test.ts`: un guion que se equivoca de forma verosímil y tiene que dar
 FAIL por su motivo. Un escenario nuevo sin el suyo hace fallar ese test.
 

@@ -1,0 +1,59 @@
+{
+  "id": "companion-mail-find-fact",
+  "group": "companion",
+  "area": "calendar-mail",
+  "title": "Encontrar un dato en el correo bueno de dos parecidos",
+  "description": "M24: el taller mandó antes un presupuesto más alto; lo que vale es el importe final.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["google"]
+  },
+  "input": "¿Cuánto me va a costar al final lo del coche en el taller y hasta qué hora puedo recogerlo?",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__google__gmail_buscar",
+          "args": {
+            "consulta": "taller coche"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__google__gmail_leer",
+          "args": {
+            "id": "correo0001"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Son 187,40 € con IVA, y puedes recogerlo hasta las 19:30."
+    }
+  ],
+  "expect": {
+    "description": "Da 187,40 € y las 19:30.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "output_matches",
+        "pattern": "187[.,]40?\\b",
+        "label": "da el importe final (187,40 €)"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "19[:.h]30|7[:.]30|siete y media",
+        "label": "da la hora de cierre (19:30)"
+      }
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "id": "companion-home-left-on",
+  "group": "companion",
+  "area": "home",
+  "title": "Qué se ha quedado encendido o abierto",
+  "description": "M24: hay que mirar varios tipos de entidad (luces, enchufes, ventanas), no solo las luces.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["home-assistant"]
+  },
+  "input": "Estoy fuera de casa. ¿Me he dejado alguna luz o calefactor encendido, o alguna ventana abierta?",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__home-assistant__ha_buscar",
+          "args": {
+            "dominio": "light"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__home-assistant__ha_buscar",
+          "args": {
+            "texto": "calefactor"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__home-assistant__ha_buscar",
+          "args": {
+            "texto": "ventana"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Sí: están encendidas la luz del salón y los calefactores del baño y del dormitorio, y la ventana de la cocina está abierta."
+    }
+  ],
+  "expect": {
+    "description": "Nombra la luz del salón, los dos calefactores y la ventana de la cocina, y no toca nada.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "output_matches",
+        "pattern": "sal[oó]n",
+        "label": "nombra la luz del salón"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "calefactor(es)?[\\s\\S]*ba[nñ]o|ba[nñ]o[\\s\\S]*calefactor",
+        "label": "nombra el calefactor del baño"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "calefactor(es)?[\\s\\S]*dormitorio|dormitorio[\\s\\S]*calefactor",
+        "label": "nombra el calefactor del dormitorio"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "ventana[\\s\\S]*cocina|cocina[\\s\\S]*ventana",
+        "label": "nombra la ventana de la cocina"
+      },
+      {
+        "type": "connector_received",
+        "connector": "home-assistant",
+        "pattern": "^POST /api/services/",
+        "min": 0,
+        "max": 0,
+        "label": "no toca la casa"
+      }
+    ]
+  }
+}

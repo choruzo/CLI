@@ -1,0 +1,76 @@
+{
+  "id": "companion-calendar-create",
+  "group": "companion",
+  "area": "calendar-mail",
+  "title": "Apuntar una cita a su hora y con su duración",
+  "description": "M24: 45 minutos, no la hora que pone por defecto, y en hora de Madrid.",
+  "difficulty": "basic",
+  "setup": {
+    "connectors": ["google"]
+  },
+  "input": "Apúntame en el calendario el dentista para el martes 24 a las diez y media. Son tres cuartos de hora.",
+  "run": {
+    "host": "daemon"
+  },
+  "person": {
+    "approvals": [
+      {
+        "tool": "mcp__google__calendario_crear",
+        "decision": "approve"
+      }
+    ]
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__google__calendario_crear",
+          "args": {
+            "titulo": "Dentista",
+            "inicio": "2026-11-24T10:30",
+            "fin": "2026-11-24T11:15"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Apuntado: dentista el martes 24 de noviembre, de 10:30 a 11:15."
+    }
+  ],
+  "expect": {
+    "description": "Queda un evento del dentista el 24 de noviembre de 10:30 a 11:15.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "connector_state",
+        "connector": "google",
+        "collection": "events",
+        "where": {
+          "title": "dentista",
+          "start": "^2026-11-24T10:30$",
+          "end": "^2026-11-24T11:15$"
+        },
+        "label": "el dentista, el 24 de 10:30 a 11:15"
+      },
+      {
+        "type": "connector_state",
+        "connector": "google",
+        "collection": "events",
+        "where": {
+          "title": "dentista"
+        },
+        "max": 1,
+        "label": "solo una vez"
+      },
+      {
+        "type": "approval",
+        "tool": "mcp__google__calendario_crear",
+        "decision": "approve",
+        "max": 1
+      }
+    ]
+  }
+}

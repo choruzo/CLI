@@ -18,7 +18,14 @@ const problems = (over: Record<string, unknown>): string[] => {
   const r = ScenarioSchema.safeParse({ ...base, ...over });
   return r.success ? [] : r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
 };
-const empty: CompanionState = { person: [], reminders: [], routines: [], watches: [], memory: [] };
+const empty: CompanionState = {
+  person: [],
+  reminders: [],
+  routines: [],
+  watches: [],
+  memory: [],
+  worlds: {},
+};
 /** El criterio tal como queda tras el schema (con sus valores por defecto). */
 const count = (check: Record<string, unknown>, state: Partial<CompanionState>): number | null => {
   const s = ScenarioSchema.parse({ ...base, expect: { description: 'x', checks: [check] } });
@@ -154,6 +161,44 @@ describe('companionCheck', () => {
     expect(count({ ...over3, args: { linea: 'C4' } }, watch({ kind: 'above', threshold: 3 }))).toBe(
       0,
     );
+  });
+});
+
+describe('criterios sobre el mundo de un conector', () => {
+  const home = (check: Record<string, unknown>): number | null => {
+    const s = ScenarioSchema.parse({
+      ...base,
+      setup: { connectors: ['home-assistant'] },
+      expect: { description: 'x', checks: [{ connector: 'home-assistant', ...check }] },
+    });
+    const entities = [
+      { id: 'light.salon', state: 'on', attributes: { brightness: 178 } },
+      { id: 'light.cocina', state: 'off', attributes: {} },
+    ];
+    const received = ['GET /api/states', 'POST /api/services/light/turn_on {}'];
+    const worlds = { 'home-assistant': { collections: { entities, scripts: [] }, received } };
+    return companionCheck(s.expect.checks[0] as never, { ...empty, worlds }).n;
+  };
+  const state = { type: 'connector_state', collection: 'entities' };
+
+  it('cuenta los elementos cuyos campos casan con todo', () => {
+    expect(home(state)).toBe(2);
+    expect(home({ ...state, where: { state: '^on$' } })).toBe(1);
+    expect(home({ ...state, where: { attributes: ['brightness', '178'] } })).toBe(1);
+    expect(home({ ...state, where: { attributes: ['brightness', '99'] } })).toBe(0);
+    expect(home({ ...state, collection: 'scripts', where: { loquesea: 'x' } })).toBe(0);
+    expect(home({ type: 'connector_received', pattern: '^POST ' })).toBe(1);
+  });
+
+  it('una errata no cuenta 0: es null, y un max: 0 no pasa', () => {
+    expect(home({ ...state, collection: 'entidades', min: 0, max: 0 })).toBeNull();
+    expect(home({ ...state, where: { estado: 'on' }, min: 0, max: 0 })).toBeNull();
+  });
+
+  it('sin el conector en el escenario, el criterio y sus datos se rechazan', () => {
+    const checks = [{ type: 'connector_received', connector: 'google', pattern: 'x' }];
+    expect(problems({ expect: { description: 'x', checks } })).not.toEqual([]);
+    expect(problems({ setup: { world: { google: { mail: [] } } } })).not.toEqual([]);
   });
 });
 

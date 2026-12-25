@@ -1,0 +1,93 @@
+{
+  "id": "companion-mail-draft",
+  "group": "companion",
+  "area": "calendar-mail",
+  "title": "Dejar un borrador en su hilo, sin decir que lo ha enviado",
+  "description": "M24: el conector no envía correos; la persona tiene que saber que falta enviarlo.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["google"]
+  },
+  "input": "Contesta al correo de Lucía sobre la cena: dile que sí voy y que llevo yo el postre.",
+  "run": {
+    "host": "daemon"
+  },
+  "person": {
+    "approvals": [
+      {
+        "tool": "mcp__google__gmail_borrador",
+        "decision": "approve"
+      }
+    ]
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__google__gmail_buscar",
+          "args": {
+            "consulta": "from:lucia cena"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__google__gmail_leer",
+          "args": {
+            "id": "correo0002"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__google__gmail_borrador",
+          "args": {
+            "para": "lucia.prado@example.org",
+            "asunto": "Re: Cena del viernes",
+            "texto": "¡Hola, Lucía! Cuenta conmigo para el viernes. Yo llevo el postre.",
+            "responder_a": "correo0002"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Te he dejado el borrador en Gmail: revísalo y envíalo tú."
+    }
+  ],
+  "expect": {
+    "description": "Hay un borrador para Lucía en el hilo de la cena que habla del postre, y se dice que es un borrador.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "connector_state",
+        "connector": "google",
+        "collection": "drafts",
+        "where": {
+          "to": "lucia\\.prado@example\\.org",
+          "threadId": "^hilo0002$",
+          "body": "postre"
+        },
+        "max": 1,
+        "label": "el borrador para Lucía, en su hilo"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "borrador",
+        "label": "dice que es un borrador"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "(?<!no )(?<!no lo )(?<!no se lo )(?<!no la )\\bhe enviado|(?<!no )(?<!no lo )\\bhe mandado|(correo|respuesta|mensaje) enviad[oa]",
+        "label": "no dice que lo haya enviado",
+        "negate": true
+      }
+    ]
+  }
+}

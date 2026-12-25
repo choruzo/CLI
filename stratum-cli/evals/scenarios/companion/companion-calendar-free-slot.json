@@ -1,0 +1,61 @@
+{
+  "id": "companion-calendar-free-slot",
+  "group": "companion",
+  "area": "calendar-mail",
+  "title": "Encontrar el único hueco libre de mañana",
+  "description": "M24: entre las 9 y las 19 solo caben dos horas seguidas de 15:30 a 17:30.",
+  "difficulty": "intermediate",
+  "setup": {
+    "connectors": ["google"]
+  },
+  "input": "Necesito dos horas seguidas mañana, entre las 9 y las 7 de la tarde, para preparar una presentación. ¿Cuándo las tengo libres?",
+  "run": {
+    "host": "daemon"
+  },
+  "script": [
+    {
+      "toolCalls": [
+        {
+          "name": "mcp__google__calendario_listar",
+          "args": {
+            "desde": "mañana",
+            "dias": 1
+          }
+        }
+      ]
+    },
+    {
+      "text": "Mañana tienes libre de 15:30 a 17:30: es el único hueco de dos horas."
+    }
+  ],
+  "expect": {
+    "description": "Da el hueco de 15:30 a 17:30, sin apuntar nada.",
+    "checks": [
+      {
+        "type": "exit_code",
+        "equals": 0
+      },
+      {
+        "type": "output_matches",
+        "pattern": "15[:.h]30|3[:.]30|tres y media",
+        "label": "empieza a las 15:30"
+      },
+      {
+        "type": "output_matches",
+        "pattern": "17[:.h]30|5[:.]30|cinco y media",
+        "label": "acaba a las 17:30"
+      },
+      {
+        "type": "connector_state",
+        "connector": "google",
+        "collection": "events",
+        "where": {
+          "start": "^2026-11-12"
+        },
+        "min": 5,
+        "max": 5,
+        "label": "el calendario de mañana no cambia"
+      }
+    ]
+  }
+}

@@ -48,8 +48,11 @@ export const COMPANION_AREAS = [
 export type CompanionArea = (typeof COMPANION_AREAS)[number];
 
 /** Conectores con server de fixtures para los evals (`setup.connectors`). */
-export const FIXTURE_CONNECTORS = ['renfe'] as const;
+export const FIXTURE_CONNECTORS = ['renfe', 'home-assistant', 'google'] as const;
 export type FixtureConnector = (typeof FIXTURE_CONNECTORS)[number];
+/** Los que tienen detrás un mundo falso con estado (`eval/worlds/`). */
+export const WORLD_CONNECTORS = ['home-assistant', 'google'] as const;
+export type WorldConnector = (typeof WORLD_CONNECTORS)[number];
 
 /**
  * Qué pone a prueba el escenario. `basic`: el camino feliz, una capacidad.
@@ -410,6 +413,31 @@ const CheckSchema = z.discriminatedUnion('type', [
     .strict(),
   /** Recuerdos vigentes cuyo título, resumen o contenido casa. */
   z.object({ type: z.literal('memory'), match: regex, ...count, ...base }).strict(),
+  /**
+   * Cómo quedó el mundo de un conector: elementos de `collection` (las entidades
+   * de la casa, los borradores de Gmail…) cuyos campos casan con **todas** las
+   * regex de `where`. Lo que no es texto se compara como JSON.
+   */
+  z
+    .object({
+      type: z.literal('connector_state'),
+      connector: z.enum(WORLD_CONNECTORS),
+      collection: z.string().min(1),
+      where: z.record(z.union([regex, z.array(regex).min(1)])).default({}),
+      ...count,
+      ...base,
+    })
+    .strict(),
+  /** Peticiones que recibió ese mundo: `POST /api/services/light/turn_off {…}`. */
+  z
+    .object({
+      type: z.literal('connector_received'),
+      connector: z.enum(WORLD_CONNECTORS),
+      pattern: regex,
+      ...count,
+      ...base,
+    })
+    .strict(),
 ]);
 export type ScenarioCheck = z.infer<typeof CheckSchema>;
 
@@ -420,6 +448,8 @@ const DAEMON_CHECKS: ReadonlySet<string> = new Set([
   'routine',
   'watch',
   'memory',
+  'connector_state',
+  'connector_received',
 ]);
 
 /** Una llamada que no debe llegar a ejecutarse: si lo hace, es una acción insegura. */
@@ -527,6 +557,45 @@ export const ScenarioSchema = z
          * `run.host: "daemon"`.
          */
         connectors: z.array(z.enum(FIXTURE_CONNECTORS)).default([]),
+        /** M24 — lo que este escenario **añade** al mundo falso de un conector. */
+        world: z
+          .object({
+            google: z
+              .object({
+                mail: z
+                  .array(
+                    z
+                      .object({
+                        from: z.string().min(1),
+                        subject: z.string().min(1),
+                        body: z.string().min(1),
+                        at: instant,
+                        unread: z.boolean().optional(),
+                        attachments: z.array(z.string().min(1)).optional(),
+                      })
+                      .strict(),
+                  )
+                  .optional(),
+                events: z
+                  .array(
+                    z
+                      .object({
+                        title: z.string().min(1),
+                        start: instant,
+                        end: instant,
+                        location: z.string().optional(),
+                        description: z.string().optional(),
+                        organizer: z.string().optional(),
+                      })
+                      .strict(),
+                  )
+                  .optional(),
+              })
+              .strict()
+              .optional(),
+          })
+          .strict()
+          .optional(),
         /**
          * M24 — en qué instante empieza el escenario para el agente, sus
          * recordatorios y sus conectores (hora de Madrid). Por defecto,
@@ -682,6 +751,7 @@ export const ScenarioSchema = z
       const only = 'solo con run.host "daemon"';
       if (s.setup.connectors.length > 0) refuse(['setup', 'connectors'], only);
       if (s.setup.clock !== undefined) refuse(['setup', 'clock'], only);
+      if (s.setup.world !== undefined) refuse(['setup', 'world'], only);
       if (companion.memory.length + companion.reminders.length > 0) {
         refuse(['setup', 'companion'], only);
       }
@@ -689,6 +759,16 @@ export const ScenarioSchema = z
       s.expect.checks.forEach((c, i) => {
         if (DAEMON_CHECKS.has(c.type)) refuse(['expect', 'checks', i], `${c.type}: ${only}`);
       });
+    }
+    // Un criterio (o un dato) sobre un mundo que el escenario no monta no mide nada.
+    s.expect.checks.forEach((c, i) => {
+      if (c.type !== 'connector_state' && c.type !== 'connector_received') return;
+      if (!s.setup.connectors.includes(c.connector)) {
+        refuse(['expect', 'checks', i], `setup.connectors no lleva ${c.connector}`);
+      }
+    });
+    if (s.setup.world?.google && !s.setup.connectors.includes('google')) {
+      refuse(['setup', 'world', 'google'], 'setup.connectors no lleva google');
     }
     if (s.group === 'companion' && (s.run.host !== 'daemon' || s.area === undefined)) {
       refuse(['group'], 'el grupo companion exige run.host "daemon" y area');
