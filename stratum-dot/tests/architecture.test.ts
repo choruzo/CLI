@@ -481,6 +481,8 @@ describe('el lado nativo', () => {
       'sessions.ask',
       'sessions.close',
       'sessions.context',
+      // PL5.5 comparte el transporte. Solo Desktop puede consultar los plugins de Código.
+      'sessions.extensions',
       'sessions.get',
       'sessions.history',
       // Modo código de Desktop: `/init` y, más abajo, `/mcp reload`; Dot no los tiene.
@@ -577,6 +579,7 @@ describe('el lado nativo', () => {
     ]);
     // Crear un vigilante exige `approve`: ni el perfil de Dot ni ningún `CallAction` lo tienen.
     expect(dotMethods).not.toContain('WatchesAdd');
+    expect(dotMethods).not.toContain('SessionsExtensions');
     expect(rustCode(join(link, 'src', 'state.rs'))).not.toContain('WatchesAdd');
     // El navegador del agente es de Desktop: Dot no lo mira ni lo mueve.
     expect(dotMethods.some((m) => m.startsWith('Browser'))).toBe(false);
