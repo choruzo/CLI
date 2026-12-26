@@ -4,6 +4,20 @@ Cambios de cada versión de la app de escritorio, de la más reciente a la más 
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [0.13.0] — 2026-12-26
+
+Actualiza también a **Stratum CLI 0.21.0** para usar las extensiones de Código. Reinicia `stratumd` cuando hayan terminado los turnos pendientes.
+
+### Añadido
+
+- **Extensiones en Código.** Abre `/panels` o el panel lateral para ver los comandos y paneles de la sesión. Los paneles desplegados actualizan tablas, registros, diferencias y progreso. Al ocultarlos se detiene el refresco.
+- **Comandos interactivos.** Escribe `/` para completar el nombre de un comando. Los plugins pueden ofrecer búsquedas, selección múltiple y formularios. Si un campo falla la validación, conserva lo escrito y vuelve al campo que requiere atención. Esc cancela el comando.
+- **Continuidad desde la terminal.** Abre en Código una sesión iniciada con `stratum run --background` o traspasa un chat en reposo con `/desktop`. Se mantienen la carpeta, el identificador y el historial.
+
+### Cambios a tener en cuenta
+
+- Los plugins autorizados se ejecutan en el daemon. Desktop muestra los controles recibidos y pide pulsar **Enviar al agente** para convertir un mensaje propuesto en un turno. Las confirmaciones de los plugins se mantienen separadas de las aprobaciones nativas.
+
 ## [0.12.0] — 2026-12-24
 
 Acompaña a **Stratum CLI 0.18.0**, que es la que conviene tener instalada. Quitar un provider, restablecer un ajuste, editar los comandos vigilados, `/init` y `/mcp reload` la necesitan; con una más vieja, Ajustes avisa de que hay que actualizarla.

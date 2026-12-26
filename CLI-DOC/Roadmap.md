@@ -14,8 +14,8 @@ locales. El asistente de Dot trabaja en una caja con su propia memoria.
 
 | Entrega | Alcance |
 |---|---|
-| [CLI 0.20.0](../stratum-cli/CHANGELOG.md) | Documentos, OCR, informes y vigilantes de Drive en la caja v22 |
-| [Desktop 0.12.0](../stratum-desktop/CHANGELOG.md) | Chat y Código, ajustes de listas y proveedores, permisos temporales, `/init`, `/mcp reload` y panel de subagentes |
+| [CLI 0.21.0](../stratum-cli/CHANGELOG.md) | [Plugins PL2–PL5.5](Plugins-Implementacion.md), referencias a ficheros, temas, contexto en vivo, `/reasoning` y sesiones en segundo plano |
+| [Desktop 0.13.0](../stratum-desktop/CHANGELOG.md) | Preliminar. Paneles y comandos interactivos de plugins compartidos con la CLI en Código |
 | [Dot 0.6.0](../stratum-dot/CHANGELOG.md) | Preliminar. Adjuntos múltiples, descargas aprobadas y rutinas por cambios |
 
 ### Próximos trabajos
@@ -25,7 +25,7 @@ locales. El asistente de Dot trabaja en una caja con su propia memoria.
 
 Otros pendientes sin fecha
 
-- **CLI**. [Plugins PL2–PL5.5](Plugins-Implementacion.md), recarga en caliente, paneles y diálogos compartidos con Desktop Código, `/sessions live`, referencias, temas, contexto en vivo, cambio de sesión y `/reasoning` están implementados en desarrollo. `run --background` y `chat --daemon` alojan el trabajo en `stratumd` desde el inicio. `/desktop` traspasa un chat en reposo a Código. Antes de cambiar el alojamiento por defecto, resolver cómo conservar el entorno de la terminal. Sigue abierto el endurecimiento de la identidad del cliente en el daemon (PRD §22, Q1 y Q2).
+- **CLI**. `run --background` y `chat --daemon` alojan el trabajo en `stratumd` desde el inicio. `/desktop` traspasa un chat en reposo a Código. Antes de cambiar el alojamiento por defecto, resolver cómo conservar el entorno de la terminal. Sigue abierto el endurecimiento de la identidad del cliente en el daemon (PRD §22, Q1 y Q2).
 - **Evaluaciones**. Repetir las mediciones de M24 en Linux. El corte de lecturas idénticas deja pasar consultas que varían un argumento en cada vuelta. Véase la [guía de evaluación](../stratum-cli/docs/eval.md).
 - **Dot**. Ampliar las pruebas de voz de extremo a extremo y estudiar los eventos de Home Assistant por WebSocket. Hoy los vigilantes comprueban periódicamente las condiciones.
 - **Desktop**. [Propuestas visuales](../stratum-desktop/MEJORAS_VISUALES.md) como tema claro, avisos flotantes y resaltado de sintaxis. El razonamiento por modelo se configura desde la CLI.

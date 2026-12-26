@@ -6,6 +6,22 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 > Las versiones anteriores a la 0.2.1-beta.0 solo existen como tags de git: la primera publicación en npm fue la 0.2.1-beta.0.
 
+## [0.21.0] — 2026-12-26
+
+Para compartir los paneles y diálogos de los plugins, usa **Stratum Desktop 0.13.0** y reinicia `stratumd` tras actualizar la CLI, una vez que hayan terminado los turnos pendientes.
+
+### Añadido
+
+- **Trabajo en segundo plano.** `stratum run --background` y `stratum chat --daemon` permiten cerrar la terminal sin interrumpir el trabajo. `/sessions live` abre el gestor de sesiones. Con `/desktop` puedes traspasar un chat local en reposo a Código conservando la carpeta y el historial.
+- **Referencias y preferencias.** Completa rutas con `@fichero` y Tab, consulta el uso de tokens con `/context live` y cambia el tema con `/theme`. `/reasoning` ajusta el esfuerzo del modelo en la sesión cuando el proveedor o su configuración anuncian soporte.
+- **Plugins.** `stratum-cli/plugin` exporta la API y los tipos. Los plugins pueden aportar herramientas, comandos, perfiles, skills, contexto y paneles. `stratum plugin` gestiona paquetes y autorizaciones. El chat permite recargar plugins entre turnos, vigilar cambios y consultar errores.
+- **Paneles y diálogos compartidos.** `/panels` muestra las extensiones. Un mismo plugin puede presentar tablas, registros, diferencias, progreso, selectores y formularios en Ink y Desktop Código. La revisión 5 del protocolo añade `sessions.extensions`. Consulta la [guía de plugins](https://github.com/choruzo/CLI/blob/v0.21.0/stratum-cli/README.md#plugins-y-paneles-durante-el-chat).
+
+### Cambios a tener en cuenta
+
+- Los plugins se ejecutan con los permisos del proceso de Stratum. Revisa los del proyecto antes de usar `stratum plugin trust`. Un cambio en su huella requiere una nueva autorización. Los módulos de proyecto necesitan `module.registerHooks`, disponible desde Node 22.15 en la rama 22.
+- El daemon usa su entorno y sus plugins autorizados. Los argumentos locales `--plugin` y los permisos temporales se quedan en la terminal. Para evitar la carga de plugins en una invocación local, usa `--no-plugins`.
+
 ## [0.20.0] — 2026-12-26
 
 Para usar las funciones de documentos, actualiza también a **Dot 0.6.0**. Se mantiene la revisión 4 del protocolo.
