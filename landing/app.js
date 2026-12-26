@@ -99,12 +99,14 @@ const MILESTONES = [
     body: ["El conmutador Chat | Código: sesiones del agente de código sobre un proyecto real, con cambios git, deshacer turnos y procesos en segundo plano."] },
   { id: "M20–M23", title: "Conectores propios, vigilantes y siempre listo", date: "2026-11-21", track: "dot", status: "done", release: "v0.16.0 · dot 0.4.0 β",
     body: ["Conectores propios en una caja aparte: tiempo, transporte, Home Assistant, Google y Grocy.", "Recordatorios, vigilantes que comprueban sin modelo, stratum doctor, avisos de degradación y auto-update de Dot."] },
-  { id: "M25", title: "Notas de voz en local", date: "2026-11-28", track: "dot", status: "current", release: "v0.17.0 · dot 0.4.1 β",
+  { id: "M25", title: "Notas de voz en local", date: "2026-11-28", track: "dot", status: "done", release: "v0.17.0 · dot 0.4.1 β",
     body: ["Canary-1B-v2 transcribe en tu equipo las notas de Telegram y las que grabas en Dot; el audio ni sale ni se guarda."] },
-  { id: "M24", title: "Medir al asistente", date: "pendiente", track: "dot", status: "next",
-    body: ["Evals del día a día sobre conectores grabados, para comparar modelos sin depender de la red."] },
-  { id: "M26", title: "Documentos", date: "pendiente", track: "dot", status: "next",
-    body: ["Mandar ficheros al asistente y leer PDF y ofimática dentro de su caja."] },
+  { id: "M24", title: "Medir al asistente", date: "2026-12-25", track: "dot", status: "done", release: "v0.19.0",
+    body: ["24 escenarios del día a día con un daemon temporal y servicios de prueba: casa, calendario, correo, tiempo, transporte y despensa.", "stratum eval run --repeat exige acertar todas las repeticiones y desglosa los resultados por área."] },
+  { id: "M26", title: "Documentos", date: "2026-12-26", track: "dot", status: "done", release: "v0.20.0 · dot 0.6.0 β",
+    body: ["Hasta diez archivos por lote desde Dot o Telegram: PDF, Office y OpenDocument leídos dentro de la caja, con OCR local para los escaneos.", "Informes en XLSX, DOCX y PDF, versiones recuperables y Google Drive como fuente; cada entrega se confirma."] },
+  { id: "PL", title: "Plugins y sesiones compartidas", date: "2026-12-26", track: "desktop", status: "current", release: "v0.21.0 · desktop 0.13.0",
+    body: ["Los plugins aportan herramientas, comandos, perfiles, skills y paneles, los mismos en la terminal y en Desktop Código.", "stratum run --background y stratum chat --daemon siguen al cerrar la terminal, y /desktop pasa un chat en reposo a Código."] },
   { id: "M29", title: "Dot para la casa", date: "pendiente", track: "dot", status: "next",
     body: ["Varias personas, cada una con su conversación y su memoria, y un satélite de voz con palabra de activación."] },
   { id: "H18", title: "Tools de diagnóstico", date: "pendiente", track: "cli", status: "next",
@@ -117,6 +119,18 @@ const MILESTONES = [
 
 // `match` elige los commits que se cuentan en la tarjeta; sin él, los del hito (`Hito N`).
 const NEWS = [
+  { id: "v0.21 · desktop 0.13.0", title: "Plugins con paneles y trabajo que sigue sin la terminal", date: "2026-12-26", match: /plugins y sesiones|CLI 0\.21\.0|ps --watch|sessions\.extensions/, since: "2026-12-26T13:00",
+    text: "Los plugins pueden aportar herramientas, comandos, perfiles, skills y paneles, y se ven igual en la terminal y en Desktop Código: tablas, diferencias, progreso y formularios. Los de un proyecto no cargan hasta que los autorizas. Una tarea puede seguir en el daemon al cerrar la terminal, y /desktop pasa un chat en reposo a Código con su carpeta y su historial. Además, @fichero con Tab, /theme y /reasoning.",
+    pre: "❯ stratum run --background \"revisa los tests\"\n❯ stratum plugin add <paquete-npm>\nStratum_0.13.0_x64-setup.exe · paneles con stratum-cli ≥ 0.21",
+    href: "#desktop", more: "qué hace Desktop →" },
+  { id: "v0.20 · dot 0.6.0 β", title: "El asistente lee tus documentos y prepara informes", date: "2026-12-26", match: /\(?m26\)?|Dot 0\.6\.0/i, since: "2026-12-25T22:40",
+    text: "Arrastra hasta diez archivos a Dot o mándalos por Telegram: lee PDF, Office y OpenDocument, compara versiones y cita la página, el párrafo o la celda. Los escaneos pasan por un OCR local. Genera XLSX, DOCX y PDF, y cada entrega la confirmas tú. Google Drive puede ser la fuente de un informe que se rehace al cambiar; esa integración se ha probado con respuestas simuladas, aún no con una cuenta real.",
+    pre: "❯ stratum connectors setup drive --client-file cliente.json\nStratum.Dot_0.6.0_x64-setup.exe · documentos con stratum-cli ≥ 0.20",
+    href: "#dot", more: "qué hace Dot →" },
+  { id: "v0.19", title: "El asistente, medido en su día a día", date: "2026-12-25", match: /m24|\((eval|agent|providers|memory|connectors|skills|daemon)\)/i, since: "2026-12-25T11:00",
+    text: "24 escenarios con un daemon temporal, reloj simulado y servicios de prueba comparan modelos en casa, calendario, correo, tiempo, transporte y despensa. El agente deja de repetir la misma lectura, y el esfuerzo de razonamiento se configura por modelo.",
+    pre: "❯ stratum eval run --repeat 3",
+    href: "./control.html#eval", more: "cómo se evalúa →" },
   { id: "v0.18 · desktop 0.12.0 · dot 0.5.0 β", title: "Dot se rediseña y Desktop hace más sin la terminal", date: "2026-12-25", match: /\((desktop|dot|cli|desktop,cli|pilot)\)/, since: "2026-12-01T00:00",
     text: "Dot estrena cinco secciones siempre a la vista, una agenda con recordatorios, rutinas y vigilantes, y aprobar desde el propio chat. Desktop permite 10, 30 o 60 minutos al aprobar, edita más ajustes y los devuelve a su valor por defecto, y suma /init, recargar los MCP y el panel de subagentes. En la CLI, pegar un texto largo ya no pierde trozos y el chat parpadea menos.",
     pre: "❯ stratum config unset <clave> --global\nStratum_0.12.0_x64-setup.exe · necesita stratum-cli ≥ 0.18\nStratum.Dot_0.5.0_x64-setup.exe · va con stratum-cli 0.18",
@@ -207,12 +221,6 @@ const PR_DETAILS = {
 };
 
 const ROADMAP = [
-  { id: "M24", title: "Medir al asistente",
-    text: "Una batería de tareas del día a día sobre conectores grabados, para comparar modelos con datos.",
-    why: "saber qué modelo acierta antes de confiarle más" },
-  { id: "M26", title: "Documentos",
-    text: "Mandar ficheros al asistente, desde Dot o Telegram, y leer PDF y ofimática dentro de su caja.",
-    why: "lo que más se le pide a un asistente" },
   { id: "M29", title: "Dot para la casa",
     text: "Varias personas, cada una con su conversación y su memoria, y un satélite de voz con palabra de activación.",
     why: "midiendo la voz antes de diseñarlo" },
@@ -229,6 +237,7 @@ const ROADMAP = [
 
 const DESK_CARDS = [
   { t: "Modo código", d: "Chat | Código en la barra de título: sesiones del agente de código en una carpeta de proyecto, con perfil, solo lectura, cambios git, deshacer turnos y procesos en segundo plano." },
+  { t: "Extensiones en Código", d: "Los plugins que autorizas añaden comandos, formularios y paneles a la sesión: tablas, registros, diferencias y progreso, los mismos que en la terminal." },
   { t: "Navegador del agente", d: "Lo que ve el agente cuando abre su navegador para comprobar su trabajo, en vivo y de solo lectura; lo externo lo pide el agente y se confirma." },
   { t: "Memoria por secciones", d: "Los recuerdos del asistente agrupados por perfil, personas, proyectos, temas y áreas, con los cambios que propone el dreaming listos para aplicar o descartar." },
   { t: "Ajustes editables", d: "Edita el .stratumrc.json global como stratum config: lo inocuo se guarda al momento, lo sensible pide una ventana nativa de confirmación, cada cambio se puede restablecer y lo que ejecuta código (plugins, MCP, SSH, la caja) solo se toca desde la CLI." },
@@ -256,7 +265,8 @@ const DOT_CARDS = [
   { t: "Tu asistente", d: "La vista Asistente aloja al companion: memoria propia, una conversación de larga vida y exec solo dentro de su caja." },
   { t: "La caja y su pantalla", d: "Arranca, para o recrea la caja desde Dot y mira en vivo su escritorio mientras el asistente lo maneja, con Stop a mano." },
   { t: "Rutinas", d: "Tareas programadas del asistente, cada una en su sesión, con aviso del sistema al terminar. Si él propone una, solo existe cuando la apruebas." },
-  { t: "Conectores", d: "Tiempo, transporte, Home Assistant, Google y Grocy, cada uno activado por ti y dentro de una caja aparte que el asistente no puede tocar." },
+  { t: "Documentos", d: "Arrastra hasta diez archivos: PDF y ofimática leídos dentro de la caja, con OCR local, y los informes que genera, a descargar cuando apruebas la entrega." },
+  { t: "Conectores", d: "Tiempo, transporte, Home Assistant, Google, Drive y Grocy, cada uno activado por ti y dentro de una caja aparte que el asistente no puede tocar." },
   { t: "Notas de voz", d: "Mantén Ctrl+Alt+D, habla y suelta: se transcribe en tu equipo y el texto queda en el campo para que lo revises." },
   { t: "Auto-update", d: "Avisa de una versión nueva, comprueba su firma y nunca se instala sin que lo pidas." }
 ];
@@ -410,7 +420,7 @@ const state = {
   commits: [],
   tags: [],
   prs: [],
-  version: "0.18.0",
+  version: "0.21.0",
   live: false,
   liveNew: 0,
   weekCommits: 0,
@@ -636,7 +646,7 @@ function renderMilestones() {
   $("#bar-cli").innerHTML = bar(cliDone, cliTotal);
   $("#num-cli").textContent = `${cliDone}/${cliTotal} hitos`;
   $("#bar-desktop").innerHTML = bar(deskDone, deskTotal);
-  $("#num-desktop").textContent = `${deskDone}/${deskTotal} (D0–D8)`;
+  $("#num-desktop").textContent = `${deskDone}/${deskTotal} (D0–D8 y PL)`;
   $("#bar-dot").innerHTML = bar(dotDone, dotTotal);
   $("#num-dot").textContent = `${dotDone}/${dotTotal} (M0–M29)`;
 
