@@ -199,6 +199,16 @@ describe('stratum run como anfitrión par (procesos reales)', () => {
       return runs[0];
     });
 
+    // El operador y `ps --watch` tienen conexiones independientes. El observador
+    // agrupa cambios durante 50 ms y debe ver la tarea antes de que la cancelemos.
+    await until(async () =>
+      frames().some(
+        (frame) =>
+          frame.sessions.some((s) => s.id === run.sessionId && s.state === 'running') &&
+          frame.runs.some((r) => r.id === run.id && r.status === 'running'),
+      ),
+    );
+
     expect(
       await operator.request('runs.steer', { sessionId: run.sessionId, text: 'mejor otra cosa' }),
     ).toEqual({ status: 'accepted' });
