@@ -33,7 +33,7 @@ import type { ProviderConfig, ProviderConfigInput } from '../../config/schema.js
 import { expandEnvVars } from '../../config/loader.js';
 import { getByDotPath, formatConfigValue } from '../../config/dot-path.js';
 import { resolveMemoryPaths } from '../../config/paths.js';
-import { SessionStore, describeSkippedSessions, resumedUsage } from '../../session/store.js';
+import { SessionStore, describeSkippedSessions } from '../../session/store.js';
 import {
   upsertProvider,
   readRawProvider,
@@ -78,10 +78,8 @@ import { ProviderWizard } from './ProviderWizard.js';
 import { SelectList } from './components/SelectList.js';
 import {
   SESSION_COMMANDS,
-  filterCommands,
   BUSY_COMMANDS,
   isBusyCommand,
-  filterProfiles,
   slashCommandName,
   helpText,
 } from './session-commands.js';
@@ -92,7 +90,11 @@ import { listSessionProfiles } from '../../agent/session-profile.js';
 import { listEnvironments } from '../../tools/environments.js';
 import { formatEnvironmentsReport, formatSessionProfileReport } from '../session-report.js';
 import { pushHistory, historyPrev, historyNext } from './input-history.js';
-import { theme } from './theme.js';
+import { theme, applyTheme, themeNames, type ThemeName } from './theme.js';
+import { ReasoningPicker } from './ReasoningPicker.js';
+import { LiveContext } from './LiveContext.js';
+import { usePalette } from './use-palette.js';
+import { completeReference, withFileReferences } from './file-references.js';
 import { readClipboardImage } from '../clipboard-image.js';
 import { saveUserImage, UserImageError } from '../../images/store.js';
 import { USER_IMAGE_LIMITS } from '../../agent/user-images.js';
@@ -115,6 +117,8 @@ import {
 } from './telemetry-format.js';
 import { formatContextReport } from './context-format.js';
 import { RevertConfirm, type RevertPlanView } from './RevertConfirm.js';
+import { useExtensions } from './useExtensions.js';
+import type { LoadPluginsOptions } from '../../plugins/index.js';
 import { PluginHost } from '../../plugins/host.js';
 import { formatPluginsReport } from '../../plugins/report.js';
 import {
@@ -137,12 +141,12 @@ import { PLAN_MODE_PROMPT } from '../../agent/plan.js';
 import { PlanStore, generatePlanId } from '../../session/plan-store.js';
 import { SubagentStore } from '../../session/subagent-store.js';
 import { deleteSessionWithArtifacts, describeArtifacts } from '../../session/cleanup.js';
-import { prepareSessionResume } from '../../session/resume.js';
 import type { SessionAuditor } from '../../trace/auditor.js';
 import { deleteTrace } from '../../trace/store.js';
 
 /** Overlays interactivos de sesión (Hito 3.5): /model y /config_provider. */
 type OverlayState =
+  | { kind: 'reasoning'; argument: string }
   | { kind: 'model-loading' }
   | { kind: 'model-select'; models: string[]; infos?: ModelInfo[] }
   // UX-1 — `/rewind` elige turno; `/undo` y `/rewind` confirman con la lista.
@@ -327,13 +331,11 @@ export type AppAction =
   | { type: 'TOGGLE_DEBUG' }
   | { type: 'ENTER_CONVERSATION' }
   | { type: 'TOGGLE_TODO' }
-  | { type: 'RESTORE_HISTORY'; items: ConvItem[] }
   | { type: 'CONFIRM_SHOW'; request: PendingConfirm }
   | { type: 'CONFIRM_RESOLVE' }
   | { type: 'QUESTIONS_RESOLVE' }
   | { type: 'PLAN_MODE_START' }
   | { type: 'APPROVE_PLAN'; plan: Plan }
-  | { type: 'RESUME_PLAN'; plan: Plan }
   | { type: 'REJECT_PLAN' }
   | { type: 'FOCUS_BLOCKS' }
   | { type: 'FOCUS_MOVE'; delta: number }
@@ -536,10 +538,6 @@ export function reducer(state: AppState, action: AppAction): AppState {
     case 'TOGGLE_TODO':
       return { ...state, todoCollapsed: !state.todoCollapsed };
 
-    // `/sessions resume <id>` en caliente: repinta el historial cargado.
-    case 'RESTORE_HISTORY':
-      return { ...state, phase: 'conversation', completedItems: action.items };
-
     case 'CONFIRM_SHOW':
       return { ...state, ...leaveSubagentView(state), pendingConfirm: action.request };
 
@@ -553,8 +551,6 @@ export function reducer(state: AppState, action: AppAction): AppState {
       return { ...state, planMode: 'plan', plan: null, pendingApproval: false };
 
     case 'APPROVE_PLAN':
-    // `/sessions resume` de una sesión con un plan a medias: mismo estado que tras aprobarlo.
-    case 'RESUME_PLAN':
       return { ...state, planMode: 'execute', plan: action.plan, pendingApproval: false };
 
     case 'REJECT_PLAN':
@@ -1082,7 +1078,11 @@ interface Props {
    */
   altScreen?: Pick<AltScreen, 'enter' | 'leave'>;
   /** PL1 — plugins de la sesión, para `/plugins` (también lo que no se cargó). */
+  onResume?: (id: string) => Promise<void>;
+  resumedInChat?: boolean;
+  onTheme?: (name: ThemeName) => void;
   plugins?: PluginHost;
+  pluginOptions?: LoadPluginsOptions;
 }
 
 export interface RemoteSessionLink {
@@ -1118,6 +1118,10 @@ export function App({
   interactions,
   altScreen,
   plugins,
+  pluginOptions,
+  onTheme,
+  onResume,
+  resumedInChat,
 }: Props) {
   const { exit } = useApp();
   const { write: writeAboveInk } = useStdout();
@@ -1130,11 +1134,14 @@ export function App({
   const [activeAgent, setActiveAgent] = useState<string | null>(
     () => agent.getActiveProfile()?.name ?? null,
   );
-  const [profileRows] = useState(() =>
-    agent.delegableProfiles().map((p) => ({
-      name: p.name,
-      description: describeProfile(p).replace(/\\\|/g, '|'),
-    })),
+  const [pluginVersion, refreshPlugins] = useReducer((n: number) => n + 1, 0);
+  const profileRows = useMemo(
+    () =>
+      agent.delegableProfiles().map((p) => ({
+        name: p.name,
+        description: describeProfile(p).replace(/\\\|/g, '|'),
+      })),
+    [agent, pluginVersion],
   );
   // Plan reanudado cuyos pasos hay que seguir persistiendo: el del arranque
   // (`chat --resume`) o el de una sesión cargada con `/sessions resume`. Su
@@ -1161,9 +1168,22 @@ export function App({
   const subagentStoreRef = useRef<SubagentStore>(subagentStore ?? new SubagentStore(process.cwd()));
 
   const ctxInit = agent.getContextUsage();
+  const [initialHistory] = useState<ConvItem[]>(() =>
+    resumedInChat
+      ? [
+          ...messagesToConvItems(agent.getMessages()),
+          {
+            kind: 'agent',
+            toolCalls: [],
+            streaming: false,
+            text: 'Sesión ' + sessionId + ' reanudada.',
+          },
+        ]
+      : [],
+  );
   const [state, dispatch] = useReducer(reducer, {
-    phase: 'banner',
-    completedItems: [],
+    phase: resumedInChat ? 'conversation' : 'banner',
+    completedItems: initialHistory,
     currentItem: null,
     inputValue: '',
     thinking: false,
@@ -1193,6 +1213,20 @@ export function App({
     liveUsage: null,
     sessionUsage: sessionUsageView(agent),
   });
+  const [themeName, setThemeName] = useState<ThemeName>(agent.getConfig().tui.theme);
+  const [liveContext, setLiveContext] = useState(false);
+  const commands = useMemo(
+    () => [...SESSION_COMMANDS, ...(plugins?.commands() ?? [])],
+    [plugins, pluginVersion],
+  );
+  const switching = useRef(false);
+  const pendingCommand = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingCommand.current?.abort(), []);
+  useEffect(
+    () => plugins?.onNotice((text) => dispatch({ type: 'SYSTEM_MESSAGE', text })),
+    [plugins],
+  );
+
   // Abrir la ventana de un subagente: primero a la pantalla alternativa y luego
   // la vista. Al revés, Ink pinta un fotograma de la vista (casi tan alto como
   // el terminal) en la pantalla normal y la hace desplazarse.
@@ -1614,7 +1648,7 @@ export function App({
    */
   const runPlan = useCallback(
     (task: string) => {
-      const prompt = PLAN_MODE_PROMPT.replaceAll('$ARGUMENTS', task);
+      const prompt = PLAN_MODE_PROMPT.replaceAll('$ARGUMENTS', () => withFileReferences(task));
       const planRef = generatePlanId();
       const planStore = new PlanStore(process.cwd());
       const createdAt = new Date().toISOString();
@@ -1650,20 +1684,42 @@ export function App({
 
   // Con el agente trabajando la paleta sigue disponible, reducida a los
   // comandos que no tocan lo que el loop está usando (`BUSY_COMMANDS`).
+  const extensions = useExtensions({
+    state,
+    agent,
+    plugins,
+    options: pluginOptions,
+    version: pluginVersion,
+    refresh: () => {
+      refreshPlugins();
+      refreshContext();
+    },
+    pending: pendingCommand,
+    busy:
+      !!overlay ||
+      switching.current ||
+      (!!ownership && ownership.state !== 'owner') ||
+      state.focusState !== 'input' ||
+      state.subagentPicker,
+    message: (text) => dispatch({ type: 'SYSTEM_MESSAGE', text }),
+    hint: setInputHint,
+    jobs,
+    now: jobsNow,
+  });
   const paletteEligible =
+    !extensions.overlay &&
     !state.pendingConfirm &&
     !state.pendingQuestions &&
     !overlay &&
     state.focusState === 'input' &&
-    !paletteDismissed &&
-    /^[/@]/.test(state.inputValue.trimStart());
-  const paletteItems = !paletteEligible
-    ? []
-    : state.inputValue.trimStart().startsWith('@')
-      ? state.thinking
-        ? []
-        : filterProfiles(state.inputValue, profileRows)
-      : filterCommands(state.inputValue, state.thinking ? BUSY_COMMANDS : SESSION_COMMANDS);
+    !paletteDismissed;
+  const paletteItems = usePalette(
+    state.inputValue,
+    paletteEligible,
+    profileRows,
+    state.thinking ? BUSY_COMMANDS : commands,
+    state.thinking,
+  );
   const effPaletteIndex = Math.min(paletteIndex, Math.max(paletteItems.length - 1, 0));
 
   // ----- Imágenes adjuntas al próximo mensaje (chips `[imagen N]`) -----
@@ -1792,6 +1848,15 @@ export function App({
 
   useInput((input, key) => {
     if (key.ctrl && (input === 'c' || (key as { name?: string }).name === 'c')) {
+      if (pendingCommand.current) {
+        pendingCommand.current.abort();
+        setInputHint(null);
+        return;
+      }
+      if (extensions.overlay) {
+        extensions.close();
+        return;
+      }
       if (overlay) {
         setOverlay(null);
         return;
@@ -1864,7 +1929,7 @@ export function App({
     }
 
     // Los overlays gestionan su propio input (SelectList / wizard)
-    if (overlay) return;
+    if (overlay || extensions.overlay) return;
 
     // El prompt de confirmación gestiona su propio input (S/N/!)
     if (state.pendingConfirm) return;
@@ -1888,7 +1953,8 @@ export function App({
       }
       if (key.tab) {
         const sel = paletteItems[effPaletteIndex];
-        if (sel) completePaletteSelection(sel.name, sel.hasArgs);
+        if (sel?.file) handleInputChange(completeReference(state.inputValue, sel.name));
+        else if (sel) completePaletteSelection(sel.name, sel.hasArgs);
         return;
       }
       if (key.escape) {
@@ -2353,6 +2419,7 @@ export function App({
 
   const executeCommand = useCallback(
     (cmd: string) => {
+      if (switching.current) return;
       // M10: mientras la sesión se traspasa al daemon (o ya es suya) solo se
       // consulta: nada que cambie el historial, el modelo o los ajustes, que
       // ya no llegarían a la sesión del daemon.
@@ -2399,7 +2466,10 @@ export function App({
           });
           return;
         }
-        void send(taskText, { displayText: cmd, delegateProfile: mentioned.name });
+        void send(withFileReferences(taskText), {
+          displayText: cmd,
+          delegateProfile: mentioned.name,
+        });
         return;
       }
 
@@ -2410,7 +2480,12 @@ export function App({
           process.stdout.columns ?? 80,
           process.stdout.rows ?? 24,
         );
-        dispatch({ type: 'SYSTEM_MESSAGE', text: helpText(contentWidth - 2) });
+        dispatch({
+          type: 'SYSTEM_MESSAGE',
+          text:
+            helpText(contentWidth - 2, commands) +
+            '\n\n@perfil tarea · @./ruta o @"ruta con espacios" · Tab completa el fichero',
+        });
         return;
       }
 
@@ -2457,14 +2532,12 @@ export function App({
       }
 
       // M10 — pasar la sesión a stratumd sin cambiar de id ni perder contexto.
-      if (cmd === '/detach') {
+      if (cmd === '/detach' || cmd === '/desktop') {
         dispatch({ type: 'INPUT_CHANGE', value: '' });
         if (!remote?.detach) {
           dispatch({
             type: 'SYSTEM_MESSAGE',
-            text:
-              'Esta sesión no está publicada en stratumd: no hay adónde traspasarla ' +
-              '(arranca el daemon con `stratum daemon start` y abre un chat nuevo).',
+            text: 'La conexión a stratumd está desactivada en esta terminal.',
           });
           return;
         }
@@ -2484,6 +2557,34 @@ export function App({
         return;
       }
 
+      if (cmd === '/context live') {
+        dispatch({ type: 'INPUT_CHANGE', value: '' });
+        setLiveContext((value) => !value);
+        refreshContext();
+        return;
+      }
+      if (cmd === '/theme' || cmd.startsWith('/theme ')) {
+        dispatch({ type: 'INPUT_CHANGE', value: '' });
+        const next = themeNames.find((name) => name === cmd.slice(6).trim().toLowerCase());
+        if (!next) {
+          dispatch({
+            type: 'SYSTEM_MESSAGE',
+            text: 'Tema actual: ' + themeName + '. Usa /theme ' + themeNames.join(' | '),
+          });
+          return;
+        }
+        applyTheme(next);
+        onTheme?.(next);
+        setThemeName(next);
+        let text = 'Tema: ' + next;
+        try {
+          setUserPreference('tui.theme', next);
+        } catch {
+          text += ' · solo esta sesión (no se pudo guardar)';
+        }
+        dispatch({ type: 'SYSTEM_MESSAGE', text });
+        return;
+      }
       if (cmd === '/context') {
         dispatch({ type: 'INPUT_CHANGE', value: '' });
         const report = agent.getContextReport();
@@ -2769,6 +2870,10 @@ export function App({
         return;
       }
 
+      if (extensions.command(cmd)) {
+        dispatch({ type: 'INPUT_CHANGE', value: '' });
+        return;
+      }
       if (cmd === '/sessions list') {
         dispatch({ type: 'INPUT_CHANGE', value: '' });
         try {
@@ -2797,56 +2902,26 @@ export function App({
         return;
       }
 
-      if (cmd.startsWith('/sessions resume')) {
+      if (cmd === '/sessions resume' || cmd.startsWith('/sessions resume ')) {
         dispatch({ type: 'INPUT_CHANGE', value: '' });
         const id = cmd.slice('/sessions resume'.length).trim();
         if (!id) {
           dispatch({ type: 'SYSTEM_MESSAGE', text: 'Uso: /sessions resume <id>' });
           return;
         }
-        try {
-          const saved = sessionStore().load(id);
-          const notice = agent.replaceHistory(
-            saved.messages,
-            saved.activeAgent,
-            saved.readOnly,
-            resumedUsage(saved),
-          );
-          // Lo mismo que `chat --resume` (Hito 7 / 8B): plan a medias y subagentes
-          // huérfanos; estos se marcan cuando esta sesión se guarde.
-          const resume = prepareSessionResume(saved, process.cwd());
-          if (resume.preamble) agent.appendResumePreamble(resume.preamble);
-          subagentStoreRef.current.deferInterrupted(
-            resume.orphans.map((o) => o.id),
-            resume.subagentStore,
-          );
-          activePlanRef.current = resume.plan
-            ? { ...resume.plan, store: new PlanStore(resume.plan.root) }
-            : null;
-          if (resume.plan) agent.setPlanRef(resume.plan.ref);
-          setActiveAgent(agent.getActiveProfile()?.name ?? null);
-          refreshSessionBadges();
-          process.stdout.write('\x1b[2J\x1b[3J\x1b[H');
-          dispatch({ type: 'CLEAR' });
-          dispatch({ type: 'RESTORE_HISTORY', items: messagesToConvItems(saved.messages) });
-          if (resume.plan) dispatch({ type: 'RESUME_PLAN', plan: resume.plan.plan });
-          const lines = [`Sesión ${saved.id} reanudada (${saved.messages.length} mensajes).`];
-          if (resume.plan) lines.push(`Plan en curso reanudado (${resume.plan.ref}).`);
-          if (resume.orphans.length > 0) {
-            lines.push(
-              `${resume.orphans.length} subagente(s) interrumpido(s): el agente verificará su estado antes de seguir.`,
-            );
-          }
-          lines.push(...resume.warnings);
-          if (notice) lines.push(notice);
-          dispatch({ type: 'SYSTEM_MESSAGE', text: lines.join('\n') });
-          // `CLEAR` no toca el uso (`/clear` no devuelve los tokens): aquí sí
-          // cambia, al de la sesión cargada.
-          dispatch({ type: 'USAGE_UPDATE', session: sessionUsageView(agent) });
-          refreshContext();
-        } catch (err) {
-          dispatch({ type: 'SYSTEM_MESSAGE', text: `Error al reanudar: ${String(err)}` });
-        }
+        if (!onResume || switching.current) return;
+        switching.current = true;
+        setInputHint('Guardando y cambiando de sesión…');
+        void onResume(id)
+          .then(() => exit())
+          .catch((err) => {
+            switching.current = false;
+            setInputHint(null);
+            dispatch({
+              type: 'SYSTEM_MESSAGE',
+              text: 'Error al reanudar: ' + (err instanceof Error ? err.message : String(err)),
+            });
+          });
         return;
       }
 
@@ -3205,6 +3280,14 @@ export function App({
         return;
       }
 
+      if (cmd === '/reasoning' || cmd.startsWith('/reasoning ')) {
+        dispatch({ type: 'INPUT_CHANGE', value: '' });
+        setOverlay({
+          kind: 'reasoning',
+          argument: cmd.slice('/reasoning'.length).trim().toLowerCase(),
+        });
+        return;
+      }
       if (cmd === '/model') {
         dispatch({ type: 'INPUT_CHANGE', value: '' });
         openModelSelector();
@@ -3299,6 +3382,35 @@ export function App({
         return;
       }
 
+      if (cmd.startsWith('/plugins ')) {
+        dispatch({ type: 'INPUT_CHANGE', value: '' });
+        const match = /^\/plugins\s+(enable|disable)\s+([a-z0-9-]+)$/.exec(cmd);
+        if (!match) {
+          dispatch({
+            type: 'SYSTEM_MESSAGE',
+            text: 'Usa /plugins enable <id> o /plugins disable <id>.',
+          });
+          return;
+        }
+        try {
+          const id = match[2]!;
+          const enabled = match[1] === 'enable';
+          agent.setPluginEnabled(id, enabled);
+          refreshPlugins();
+          refreshContext();
+          dispatch({
+            type: 'SYSTEM_MESSAGE',
+            text: 'Plugin ' + id + (enabled ? ' activado' : ' desactivado') + ' en esta sesión.',
+          });
+        } catch (error) {
+          dispatch({
+            type: 'SYSTEM_MESSAGE',
+            text: error instanceof Error ? error.message : String(error),
+          });
+        }
+        return;
+      }
+
       if (cmd === '/plugins') {
         dispatch({ type: 'INPUT_CHANGE', value: '' });
         dispatch({
@@ -3310,66 +3422,78 @@ export function App({
 
       if (cmd === '/tools') {
         dispatch({ type: 'INPUT_CHANGE', value: '' });
-        // Obtener todas las tools registradas en el agente via el registry del agent
-        // Las tools MCP tienen nombre mcp__server__tool; las built-in no.
-        import('../../tools/registry.js')
-          .then(() => {
-            // El registry no es accesible directamente desde App; construimos el
-            // listado a partir del catálogo de tools disponibles en el agent.
-            // Como el agent no expone el registry, usamos el mcpManager y la
-            // lista de tools built-in conocidas.
-            const builtins = [
-              'read_file',
-              'write_file',
-              'edit_file',
-              'glob',
-              'list_directory',
-              'grep',
-              'exec',
-              'web_search',
-              'web_fetch',
-              'store_decision',
-              'recall_decisions',
-            ];
-            const lines: string[] = ['Tools disponibles:\n'];
+        try {
+          const tools = registry?.list() ?? [];
+          const builtins = tools
+            .map((tool) => tool.name)
+            .filter((name) => !name.startsWith('mcp__') && !name.startsWith('plugin__'));
+          const lines: string[] = ['Tools disponibles:\n'];
 
-            lines.push('  Integradas:');
-            for (const t of builtins) lines.push(`    • ${t}`);
+          lines.push('  Integradas:');
+          for (const t of builtins) lines.push(`    • ${t}`);
+          const pluginTools = tools.filter((t) => t.name.startsWith('plugin__'));
+          if (pluginTools.length)
+            lines.push('\n  Plugins:', ...pluginTools.map((t) => '    • ' + t.name));
 
-            if (mcpManager) {
-              const clients = mcpManager.getClients();
-              if (clients.length > 0) {
-                lines.push('\n  MCP:');
-                for (const client of clients) {
-                  const icon = client.status === 'connected' ? '●' : '○';
-                  lines.push(`    ${icon} ${client.name} [${client.status}]`);
-                  const registered = mcpManager.registeredNames(client);
-                  for (const t of client.tools) {
-                    // El nombre registrado lleva hash si el original no era
-                    // válido o pasaba de 64 caracteres; se enseña cuando difiere.
-                    const name = mcpToolName(client.name, t.name);
-                    const note = !registered.has(name)
-                      ? '  (omitida: nombre en uso)'
-                      : name !== `mcp__${client.name}__${t.name}`
-                        ? `  → ${name}`
-                        : '';
-                    lines.push(`        • ${client.name}/${t.name}${note}`);
-                  }
+          if (mcpManager) {
+            const clients = mcpManager.getClients();
+            if (clients.length > 0) {
+              lines.push('\n  MCP:');
+              for (const client of clients) {
+                const icon = client.status === 'connected' ? '●' : '○';
+                lines.push(`    ${icon} ${client.name} [${client.status}]`);
+                const registered = mcpManager.registeredNames(client);
+                for (const t of client.tools) {
+                  // El nombre registrado lleva hash si el original no era
+                  // válido o pasaba de 64 caracteres; se enseña cuando difiere.
+                  const name = mcpToolName(client.name, t.name);
+                  const note = !registered.has(name)
+                    ? '  (omitida: nombre en uso)'
+                    : name !== `mcp__${client.name}__${t.name}`
+                      ? `  → ${name}`
+                      : '';
+                  lines.push(`        • ${client.name}/${t.name}${note}`);
                 }
               }
             }
+          }
 
-            dispatch({ type: 'SYSTEM_MESSAGE', text: lines.join('\n') });
-          })
-          .catch((err: unknown) => {
-            dispatch({ type: 'SYSTEM_MESSAGE', text: `Error: ${String(err)}` });
-          });
+          dispatch({ type: 'SYSTEM_MESSAGE', text: lines.join('\n') });
+        } catch (err) {
+          dispatch({ type: 'SYSTEM_MESSAGE', text: `Error: ${String(err)}` });
+        }
         return;
       }
 
       // Aquí ya no queda ningún comando por casar: un `/algo` que llega hasta
       // este punto no existe, y no se envía al modelo como si fuese un mensaje.
       const unknown = slashCommandName(cmd);
+      if (unknown && plugins && plugins.commands().some((c) => c.name === unknown)) {
+        dispatch({ type: 'INPUT_CHANGE', value: '' });
+        const controller = new AbortController();
+        pendingCommand.current = controller;
+        setInputHint(unknown + ' · Ctrl+C cancela');
+        void plugins
+          .runCommand(
+            unknown,
+            cmd.slice(unknown.length).trim(),
+            controller.signal,
+            extensions.display,
+          )
+          .then((result) => {
+            if (controller.signal.aborted || !result) return;
+            if ('text' in result) dispatch({ type: 'SYSTEM_MESSAGE', text: result.text });
+            else if (result.prompt.trim() && (!ownership || ownership.state === 'owner')) {
+              void send(withFileReferences(result.prompt), { displayText: result.prompt });
+            }
+          })
+          .catch(() => dispatch({ type: 'SYSTEM_MESSAGE', text: 'Falló el comando ' + unknown }))
+          .finally(() => {
+            pendingCommand.current = null;
+            setInputHint(null);
+          });
+        return;
+      }
       if (unknown) {
         dispatch({ type: 'INPUT_CHANGE', value: '' });
         dispatch({
@@ -3379,7 +3503,7 @@ export function App({
         return;
       }
 
-      void send(cmd);
+      void send(withFileReferences(cmd), { displayText: cmd });
     },
     [
       send,
@@ -3404,6 +3528,11 @@ export function App({
       ownership,
       remote,
       plugins,
+      extensions,
+      commands,
+      onTheme,
+      themeName,
+      onResume,
     ],
   );
 
@@ -3426,7 +3555,7 @@ export function App({
         return false;
       }
       setImagePaths([]);
-      void send(text, {
+      void send(withFileReferences(text), {
         displayText: messageWithImagesLabel(text, loaded.images.length),
         runOptions: { images: loaded.images },
       });
@@ -3494,7 +3623,11 @@ export function App({
       // Un mensaje puede ser solo imágenes: texto vacío y al menos un chip.
       if (!text.trim() && imagePathsRef.current.length === 0) return;
 
+      if (pendingCommand.current || switching.current) return;
       const cmd = text.trim();
+      const profileMention =
+        cmd.startsWith('@') &&
+        agent.listProfiles().some((p) => cmd.split(/\s/, 1)[0] === '@' + p.name);
       if (state.phase === 'banner') dispatch({ type: 'ENTER_CONVERSATION' });
 
       // El input entero es la ruta de una imagen (no llegó como pegado en
@@ -3517,11 +3650,11 @@ export function App({
       // encola y el loop lo incorpora en su siguiente punto seguro. Ctrl+C
       // sigue siendo la única forma de cancelar.
       if (state.thinking) {
-        if (/^[/@]/.test(cmd)) {
+        if (cmd.startsWith('/') || profileMention) {
           // Los comandos de consulta sí se ejecutan; el resto espera al final
           // del turno. Enter resuelve la selección de la paleta como en reposo.
           const sel = paletteItems[effPaletteIndex];
-          if (sel && sel.name !== cmd) {
+          if (sel && !sel.file && sel.name !== cmd) {
             if (sel.hasArgs) completePaletteSelection(sel.name, true);
             else executeCommand(sel.name);
             return;
@@ -3537,7 +3670,12 @@ export function App({
           return;
         }
         setInputHint(null);
-        const queued = steerWithImages(agent, cmd, imagePathsRef.current, process.cwd());
+        const queued = steerWithImages(
+          agent,
+          withFileReferences(cmd),
+          imagePathsRef.current,
+          process.cwd(),
+        );
         if (queued.status === 'load-failed') {
           // Ni el texto ni los chips se tocan: se arregla o se quita la imagen.
           setInputHint(queued.message);
@@ -3575,13 +3713,13 @@ export function App({
       }
 
       // Con imágenes adjuntas, un mensaje normal sale con ellas.
-      if (imagePathsRef.current.length > 0 && !/^[/@]/.test(cmd)) {
+      if (imagePathsRef.current.length > 0 && !cmd.startsWith('/') && !profileMention) {
         sendWithImagesRef.current?.(cmd);
         return;
       }
 
       // Enter con la paleta abierta: ejecutar (o completar) el comando seleccionado
-      if (paletteItems.length > 0) {
+      if (paletteItems.length > 0 && !paletteItems[effPaletteIndex]?.file) {
         const sel = paletteItems[effPaletteIndex];
         if (sel && sel.name !== cmd) {
           if (sel.hasArgs) {
@@ -3619,6 +3757,7 @@ export function App({
           logoPreRendered={logoPreRendered}
           mcpStartup={mcpStartup}
           profiles={profileRows}
+          commands={commands}
           info={{
             provider: agent.providerName,
             model: agent.model,
@@ -3661,7 +3800,18 @@ export function App({
 
   // ----- Overlays de sesión (Hito 3.5) -----
   let overlayNode: React.ReactNode = null;
-  if (overlay?.kind === 'model-loading') {
+  if (overlay?.kind === 'reasoning') {
+    overlayNode = (
+      <ReasoningPicker
+        agent={agent}
+        argument={overlay.argument}
+        onClose={(text) => {
+          setOverlay(null);
+          if (text) dispatch({ type: 'SYSTEM_MESSAGE', text });
+        }}
+      />
+    );
+  } else if (overlay?.kind === 'model-loading') {
     overlayNode = (
       <Box borderStyle="single" borderColor={theme.borderSubtle} paddingX={1}>
         <Text color={theme.textMuted}>◌ Obteniendo modelos del provider activo…</Text>
@@ -3861,6 +4011,10 @@ export function App({
         thinking={state.thinking}
         providerName={agent.providerName}
         model={agent.model}
+        reasoningEffort={
+          agent.reasoningOverride ??
+          agent.getActiveProviderConfig().models?.[agent.model]?.reasoningEffort
+        }
         contextUsed={state.contextUsed}
         contextMax={state.contextMax}
         contextEstimated={state.contextEstimated}
@@ -3873,7 +4027,19 @@ export function App({
         onConfirmDeny={() => resolveConfirm('deny')}
         onConfirmAllowAll={() => resolveConfirm('allow-all')}
         palette={paletteNode}
-        overlay={overlayNode}
+        contextPanel={
+          liveContext ? (
+            <LiveContext
+              agent={agent}
+              used={state.contextUsed}
+              max={state.contextMax}
+              estimated={state.contextEstimated}
+            />
+          ) : null
+        }
+        overlay={extensions.overlay ?? overlayNode}
+        panels={extensions.panels}
+        compactPanels={extensions.compact}
         mcpStatus={mcpStatus}
         providerStatus={providerStatus}
         changes={formatCompact(state.changes)}

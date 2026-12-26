@@ -3,6 +3,7 @@
  * endpoint OpenAI-compatible `GET {baseUrl}/models`.
  */
 
+import { effortSupport } from './reasoning.js';
 import type { CacheBackendKind } from './cache.js';
 
 interface ModelsResponse {
@@ -20,6 +21,7 @@ export interface ModelInfo {
    * backend no lo dice. Nunca se deduce del nombre.
    */
   reasoning?: boolean;
+  effort?: ReturnType<typeof effortSupport>;
 }
 
 /**
@@ -125,11 +127,13 @@ export async function fetchModelInfos(
     const id = entry?.id;
     if (typeof id !== 'string' || id.length === 0 || byId.has(id)) continue;
     const contextWindow = contextWindowOf(entry);
-    const reasoning = reasoningOf(entry);
+    const effort = effortSupport(entry);
+    const reasoning = effort ? true : reasoningOf(entry);
     byId.set(id, {
       id,
       ...(contextWindow ? { contextWindow } : {}),
       ...(reasoning !== undefined ? { reasoning } : {}),
+      ...(effort ? { effort } : {}),
     });
   }
   const infos = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));

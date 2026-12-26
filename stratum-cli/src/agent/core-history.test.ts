@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { z } from 'zod';
+import { PluginHost } from '../plugins/host.js';
 import { StratumAgent } from './core.js';
 import { ContextManager } from './harness.js';
 import { ProviderRouter } from '../providers/router.js';
@@ -48,6 +49,28 @@ function newAgent(initialMessages?: Message[], rounds?: OpenAIStreamChunk[][]): 
     initialMessages ? { initialMessages } : undefined,
   );
 }
+
+it('PL2: los bloques sobreviven a /model y la recarga tras /init, sin duplicados', async () => {
+  const plugins = PluginHost.empty();
+  await plugins.add(
+    {
+      id: 'demo',
+      apiVersion: 1,
+      setup(api) {
+        api.addPromptBlock({ title: 'Estilo', body: 'instrucción PL2' });
+      },
+    },
+    { source: 'flag', entry: 'demo', options: {} },
+  );
+  const agent = new StratumAgent(config, routerWith(), new ToolRegistry(), { plugins });
+  const check = () =>
+    expect(agent.getMessages()[0]?.content?.match(/instrucción PL2/g)).toHaveLength(1);
+  check();
+  agent.switchModel('otro');
+  check();
+  agent.reloadMemory();
+  check();
+});
 
 describe('StratumAgent.clearHistory (/clear, §5.2)', () => {
   it('conserva el system prompt y descarta el resto del historial', () => {

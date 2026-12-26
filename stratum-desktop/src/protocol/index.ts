@@ -10,6 +10,10 @@
  */
 export type {
   Capability,
+  ExtensionAction,
+  ExtensionContent,
+  ExtensionDialog,
+  ExtensionView,
   ClassifiedEvent,
   ClientKind,
   FollowResult,
@@ -65,6 +69,7 @@ export {
   HISTORY_LIMITS,
   LIMITS,
   PROTOCOL_MEMORY_SECTIONS,
+  FEATURE_SESSION_EXTENSIONS,
   STRATUM_PROTOCOL_REVISION,
   STRATUM_PROTOCOL_VERSION,
   compareRevision,

@@ -12,6 +12,12 @@ export * from './roles.js';
 export * from './model.js';
 export * from './events.js';
 export * from './methods.js';
+export type {
+  ExtensionAction,
+  ExtensionView,
+  ExtensionDialog,
+  ExtensionContent,
+} from './extensions.js';
 export * from './transcript.js';
 export * from './reduce.js';
 export * from './resolve.js';

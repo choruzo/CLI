@@ -3,6 +3,8 @@
  * Un `import()` propio, no `importOptional` (ese es el punto de indirección de
  * las dependencias nativas). Nunca lanza: un fallo es un motivo legible.
  */
+import Module, { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'url';
 import { z } from 'zod';
 import { PLUGIN_ID_RE } from '../config/schema.js';
@@ -45,12 +47,37 @@ export function validatePluginExport(value: unknown): LoadedModule {
   return { ok: true, plugin: value as StratumPlugin };
 }
 
-export async function loadPluginModule(entry: string): Promise<LoadedModule> {
+export async function loadPluginModule(entry: string, refresh = false): Promise<LoadedModule> {
   let mod: unknown;
+  let hook: ReturnType<typeof Module.registerHooks> | undefined;
   try {
-    mod = await import(pathToFileURL(entry).href);
+    const url = pathToFileURL(entry);
+    if (refresh) {
+      const token = randomUUID();
+      url.searchParams.set('stratumReload', token);
+      const cache = createRequire(url).cache;
+      delete cache[entry];
+      // Propaga la generación a los imports relativos del módulo durante su carga.
+      hook = Module.registerHooks?.({
+        resolve(specifier, ctx, next) {
+          const result = next(specifier, ctx);
+          if (
+            !specifier.startsWith('.') ||
+            !result.url.startsWith('file:') ||
+            !ctx.parentURL?.endsWith(token)
+          )
+            return result;
+          const dep = new URL(result.url);
+          dep.searchParams.set('stratumReload', token);
+          return { ...result, url: dep.href };
+        },
+      });
+    }
+    mod = await import(url.href);
   } catch (err) {
     return { ok: false, reason: `no se pudo importar: ${errorText(err)}` };
+  } finally {
+    hook?.deregister();
   }
   const exported = (mod as { default?: unknown } | null)?.default;
   return validatePluginExport(exported);

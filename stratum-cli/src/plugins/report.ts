@@ -11,10 +11,12 @@ const SOURCE_LABEL = {
   project: 'proyecto',
 } as const;
 
-function hooksText(hooks: PluginReport['loaded'][number]['hooks']): string {
+function hooksText(plugin: PluginReport['loaded'][number]): string {
+  const { hooks } = plugin;
   const parts = Object.entries(hooks)
     .filter(([, n]) => (n ?? 0) > 0)
     .map(([hook, n]) => (n === 1 ? hook : `${hook} ×${n}`));
+  parts.push(...(plugin.tools ?? []), ...(plugin.commands ?? []));
   return parts.length > 0 ? parts.join(', ') : 'sin hooks';
 }
 
@@ -26,7 +28,9 @@ export function formatPluginsReport(report: PluginReport): string {
   } else {
     lines.push(`Plugins cargados (${report.loaded.length}):`);
     for (const p of report.loaded) {
-      lines.push(`  ✓ ${p.id}  [${SOURCE_LABEL[p.source]}]  ${hooksText(p.hooks)}`);
+      lines.push(
+        `  ${p.suspended ? '○' : '✓'} ${p.id}  [${SOURCE_LABEL[p.source]}]  ${p.suspended ? 'desactivado en esta sesión' : hooksText(p)}`,
+      );
       lines.push(`      ${p.entry}`);
     }
   }
@@ -47,4 +51,34 @@ export function formatPluginsReport(report: PluginReport): string {
 
 export function pluginsToJson(report: PluginReport): string {
   return JSON.stringify(report, null, 2);
+}
+
+export function pluginDetails(report: PluginReport, id?: string) {
+  if (!id) {
+    const lines = [
+      ...report.loaded.flatMap((p) => (p.lastError ? [p.id + ' · ' + p.lastError] : [])),
+      ...report.skipped.map((s) => (s.id ?? s.entry ?? s.source) + ' · ' + s.reason),
+      ...report.disabledHooks.map((h) => h.id + ' · ' + h.hook + ' · ' + h.reason),
+    ];
+    return lines.join('\n') || 'Sin errores de plugins.';
+  }
+  const p = report.loaded.find((x) => x.id === id);
+  if (!p) return 'Plugin no cargado: ' + id;
+  return [
+    p.id +
+      ' · ' +
+      SOURCE_LABEL[p.source] +
+      ' · setup ' +
+      p.setupMs +
+      ' ms' +
+      (p.suspended ? ' · suspendido' : ''),
+    p.entry,
+    hooksText(p),
+    p.lastActivity ? 'Última ejecución · ' + p.lastActivity : '',
+    p.lastError ? 'Último error · ' + p.lastError : '',
+    p.panels?.length ? 'Paneles · ' + p.panels.join(', ') : '',
+    ...report.disabledHooks.filter((h) => h.id === id).map((h) => h.hook + ' · ' + h.reason),
+  ]
+    .filter(Boolean)
+    .join('\n');
 }

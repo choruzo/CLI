@@ -3014,6 +3014,8 @@ peer-hosted (época N) ── /detach · stratum detach · sessions.detach ─�
 - **Resultado desconocido**: no se reintenta un commit; el par pregunta volviendo a registrarse (vallada → del daemon; registrada → sigue siendo suya). Un daemon que ya no existe no puede alojarla.
 - **Adjuntarse no es un método.** `stratum attach` es un cliente: sigue la sesión (`events.subscribe`) y la conduce con `runs.*`; no aloja nada y salir no la cambia.
 
+`chat --daemon` y `run --background` abren la sesión en el daemon antes del primer turno. Cerrar la CLI no cancela ese turno. `/desktop` es el mismo traspaso en reposo que `/detach`. Desktop identifica la sesión de código por su agente y conserva el origen `cli`.
+
 ### 12.26 — Clientes hermanos y el agente embebido `assistant` (M12)
 
 Stratum Desktop deja de ser un runtime aislado y pasa a ser un **cliente** de `stratumd`, como la CLI y Stratum Dot (decisión normativa en `docs/STRATUM_CLIENT_ARCHITECTURE.md`; protocolo en `docs/protocol.md` §20). Regla: `interfaz ≠ runtime ≠ autoridad` y `cliente pide → stratumd arbitra → SessionHost ejecuta`.
@@ -3027,7 +3029,7 @@ Stratum Desktop deja de ser un runtime aislado y pasa a ser un **cliente** de `s
 - **Cerrar un cliente no cierra nada.** Ni el daemon, ni sesiones, ni runs.
 - **Lo antiguo, una vez.** `stratum desktop import` traspasa las conversaciones de Desktop D1–D7 por el camino de §12.25; lo importado se redacta antes de publicarse.
 
-### 12.28 — Plugins en proceso (PL1)
+### 12.28 — Plugins en proceso (PL1–PL4)
 
 > Numeración: la §12.27 queda reservada para el Hito 18 (`sys_inspect`). Diseño y fases en `CLI-DOC/Plugins-Implementacion.md`; código en `src/plugins/`.
 
@@ -3039,5 +3041,25 @@ Un plugin es código JavaScript que corre **en el proceso** de la sesión y se e
 - **Falla cerrado donde protege.** `tool.before` que lanza, vence `plugins.hookTimeoutMs` o se queda sin el tope del lote (`plugins.batchTimeoutMs`) veta la llamada (`blocked: 'plugin'`, `countsAsFailure: false`). Los hooks que observan fallan abierto: el error se registra y, tres seguidos, dan de baja el handler.
 - **Veto antes de preguntar.** Los `tool.before` de todo el lote corren en la fase de vetos del dispatcher, antes de `readOnlyVeto ?? preflight` y de toda confirmación, en secuencia y serializados entre subagentes. Los subagentes heredan el host: una guarda no se salta delegando.
 - **Todo lo que devuelve un plugin hacia el modelo se redacta** (motivo del veto y salida de `tool.after`), y la salida anotada se trunca otra vez. Los consumidores internos (write-log) leen el resultado de la tool, nunca el anotado; un error no se convierte en éxito.
-- **Qué se carga.** Solo orígenes de confianza implícita: `--plugin`, `plugins.entries` de la config **global** y `~/.stratum/plugins/`. Nada de proyecto hasta la confianza de proyecto (PL4). Un plugin roto queda en el informe y no impide arrancar; uno con `apiVersion` mayor que la del host no se carga. El preset `assistant` no carga ninguno.
+- **Qué se carga.** Se carga lo explícito de `--plugin` y lo instalado o declarado en la configuración global. Los recursos de proyecto requieren el consentimiento definido en PL4. Un plugin roto queda en el informe y no impide arrancar; uno con `apiVersion` mayor que la del host no se carga. El preset `assistant` no carga ninguno.
 - **Cierre acotado.** `dispose()` es idempotente y entrega `session.end` con plazo; un plazo deja de esperar, no detiene al plugin.
+
+#### PL2 — Extensiones de sesión
+
+- El host publica las herramientas, los comandos y los bloques de prompt al terminar `setup` con éxito. Un nombre duplicado conserva la primera definición. Ni un fallo ni un registro tardío añaden herramientas al catálogo.
+- `plugin__<id>__<nombre>` sigue el límite de 64 caracteres de MCP. Usa JSON Schema y pasa por el dispatcher. Es una operación mutante sin destino, excluida de solo lectura y de la fase de propuesta de un plan. La confirmación destructiva sigue su camino habitual. Solo se ofrecen al ejecutor `cwd`, `sessionId`, `signal` y `log`.
+- El prompt de código del agente principal incluye hasta 4 000 caracteres por plugin después de las skills. `compaction.context` puede añadir hasta 4 000 caracteres en total al resumen en línea, incluido el camino con prefijo cacheado. La zona protegida y el proceso de cancelación se conservan.
+- El chat reserva los nombres de los comandos nativos. Los comandos de plugin devuelven texto, una petición de usuario o nada. El texto y las peticiones, los avisos, las descripciones y los bloques se redactan antes del recorte. Las notificaciones del turno se entregan antes de `done`.
+
+#### PL3 y PL4 — Paquetes y consentimiento
+
+- La instalación npm de plugins es explícita, sin scripts de ciclo de vida. Cada instalación gestionada lleva versión e integridad. Se validan el manifiesto y el entry antes de promover la carpeta. El catálogo no instala paquetes.
+- Los recursos de los paquetes se sitúan por debajo de los del usuario y el proyecto. Los comandos Markdown aceptan `$ARGUMENTS` como texto. Los nombres nativos están reservados.
+- Los plugins de proyecto y sus plantillas requieren autorización ligada a la ruta real y a la huella de todos sus ficheros, dependencias y configuración. Una huella distinta exige una decisión nueva. Sin terminal solo vale una autorización guardada o una invocación explícita con `--trust-project-plugins`. No se delega esa decisión en un plugin.
+- `stratum init` y los agentes embebidos siguen sin cargar plugins. Los detalles del límite de imports y los riesgos del código en proceso figuran en `CLI-DOC/Plugins-Implementacion.md`, sección 14.
+
+#### PL5.5 — Presentación compartida con Desktop Código
+
+- El host ejecuta el plugin autorizado. Ink y React presentan los datos declarativos del mismo `registerPanel` o `registerCommand`. Desktop consulta `sessions.extensions` en una sesión de código montada con capacidad `control` y la extensión `session-extensions`. Véase [el protocolo, sección 28](docs/protocol.md#paneles-y-comandos-de-plugins-pl55).
+- El daemon valida las entradas y asocia cada diálogo a la conexión de origen y al paso vigente. Las preguntas del plugin quedan fuera del historial y del canal de aprobaciones. Al cancelar, cerrar la sesión o perder la conexión, el host aborta la invocación.
+- Desktop requiere confirmación explícita de la persona para convertir un resultado `{ prompt }` en turno. Los comandos nativos conservan su nombre. Los agentes embebidos permanecen sin plugins.

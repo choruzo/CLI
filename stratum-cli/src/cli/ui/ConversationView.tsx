@@ -30,7 +30,10 @@ import { useLiveClock } from './spinner.js';
 import { ThinkingIndicator, thinkingIndicatorRows } from './ThinkingIndicator.js';
 import { conversationRows, pinnedPanelRows } from './layout.js';
 
+import { Sidebar, panelLayout, type Panel } from './Panels.js';
 interface Props {
+  panels?: Panel[];
+  compactPanels?: boolean;
   completedItems: ConvItem[];
   currentItem: ConvItem | null;
   inputValue: string;
@@ -39,6 +42,7 @@ interface Props {
   thinking: boolean;
   providerName: string;
   model: string;
+  reasoningEffort?: string;
   contextUsed: number;
   contextMax: number;
   contextEstimated?: boolean;
@@ -53,6 +57,7 @@ interface Props {
   onConfirmDeny?: () => void;
   onConfirmAllowAll?: () => void;
   /** Panel de autocompletado de /comandos (§5.2), renderizado encima del input. */
+  contextPanel?: React.ReactNode;
   palette?: React.ReactNode;
   /** Overlay interactivo (/model, /config_provider). Sustituye al input mientras está activo. */
   overlay?: React.ReactNode;
@@ -140,6 +145,7 @@ function ConversationContent({
   thinking,
   providerName,
   model,
+  reasoningEffort,
   contextUsed,
   contextMax,
   contextEstimated,
@@ -152,6 +158,7 @@ function ConversationContent({
   onConfirmDeny,
   onConfirmAllowAll,
   palette,
+  contextPanel,
   overlay,
   mcpStatus,
   providerStatus,
@@ -183,6 +190,8 @@ function ConversationContent({
   telemetry,
   verbosity,
   subagentView,
+  panels = [],
+  compactPanels = false,
 }: Props) {
   const liveNow = useLiveClock(thinking && !subagentView, 200);
   // Un gate (confirmación, preguntas, aprobación de plan) es dueño del teclado.
@@ -191,6 +200,8 @@ function ConversationContent({
   const steerable = thinking && !gateOpen && !fatalError;
   const { stdout } = useStdout();
   const terminalRows = stdout.rows ?? 24;
+  const pinned = gateOpen || overlay || palette || subagentView ? [] : panels;
+  const sideWidth = panelLayout(stdout.columns ?? 80, terminalRows, compactPanels, pinned.length);
   const panelMaxSteps = Math.max(2, Math.min(5, Math.floor(terminalRows / 5)));
   const jobsClock = jobsNow ?? Date.now();
   const showJobs = Boolean(jobs && visibleJobs(jobs, jobsClock).length > 0);
@@ -220,117 +231,132 @@ function ConversationContent({
   if (subagentView) {
     return (
       <Box flexDirection="column" width="100%">
-        <MessageList
-          completedItems={completedItems}
-          currentItem={null}
-          historyOnly
-          verbosity={verbosity}
-        />
-        {subagentView}
+        <Box width="100%">
+          <Box flexDirection="column" width="100%">
+            <MessageList
+              completedItems={completedItems}
+              currentItem={null}
+              historyOnly
+              verbosity={verbosity}
+            />
+            {subagentView}
+          </Box>
+        </Box>
       </Box>
     );
   }
   return (
     <Box flexDirection="column" width="100%">
-      <MessageList
-        completedItems={completedItems}
-        currentItem={currentItem}
-        focusedBlockId={focusedBlockId}
-        expandedBlockIds={expandedBlockIds}
-        debug={debug}
-        now={liveNow}
-        availableRows={availableConversationRows}
-        verbosity={verbosity}
-      />
-      {fatalError && <FatalError message={fatalError.message} />}
-      {showPlan && plan && <PlanView plan={plan} maxSteps={panelMaxSteps} />}
-      {showTodos && (
-        <TodoView
-          items={todos ?? []}
-          stale={todoStale ?? 0}
-          maxSteps={panelMaxSteps}
-          collapsed={todoCollapsed}
-        />
-      )}
-      {showJobs && <JobsView jobs={jobs ?? []} now={jobsClock} maxRows={panelMaxSteps} />}
-      {plan && pendingApproval && (
-        <PlanApproval
-          plan={plan}
-          onApprove={onPlanApprove ?? (() => undefined)}
-          onReject={onPlanReject ?? (() => undefined)}
-        />
-      )}
-      {pendingQuestions && pendingQuestions.length > 0 && (
-        <QuestionPrompt
-          questions={pendingQuestions}
-          onSubmit={onQuestionsSubmit ?? (() => undefined)}
-          onCancel={onQuestionsCancel ?? (() => undefined)}
-        />
-      )}
-      {pendingConfirm && (
-        <DestructiveConfirm
-          toolName={pendingConfirm.toolName}
-          description={pendingConfirm.description}
-          confirmPhrase={pendingConfirm.confirmPhrase}
-          environment={pendingConfirm.environment}
-          forced={pendingConfirm.forced}
-          onApprove={onConfirmApprove ?? (() => undefined)}
-          onDeny={onConfirmDeny ?? (() => undefined)}
-          onAllowAll={onConfirmAllowAll ?? (() => undefined)}
-        />
-      )}
-      {overlay}
-      {showIndicator && (
-        <ThinkingIndicator
-          now={liveNow}
-          seed={String(completedItems.length)}
-          item={liveAgentItem}
-          startedAt={turnStartRef.current ?? Date.now()}
-        />
-      )}
-      {!overlay && palette}
-      {!overlay && pendingSteering > 0 && (
-        <Text color={theme.warning}>
-          {' '}
-          ⧗ {pendingSteering} {pendingSteering === 1 ? 'mensaje en cola' : 'mensajes en cola'}
-          <Text color={theme.textMuted}>
-            {thinking
-              ? ` · el agente ${pendingSteering === 1 ? 'lo recoge' : 'los recoge'} en su próximo punto seguro`
-              : ` · ${pendingSteering === 1 ? 'se entrega' : 'se entregan'} con tu próximo mensaje`}
-          </Text>
-        </Text>
-      )}
-      {!overlay && (
-        <InputArea
-          value={inputValue}
-          onChange={onInputChange}
-          onSubmit={onInputSubmit}
-          disabled={gateOpen || !!fatalError || (thinking && !steerable)}
-          steering={steerable}
-          resetKey={inputResetKey}
-        />
-      )}
-      {/* Debajo del input: un texto largo lo hace más alto que la pantalla, y un
+      <Box width="100%">
+        <Box flexDirection="column" width={sideWidth ? (stdout.columns ?? 80) - sideWidth : '100%'}>
+          <MessageList
+            sideWidth={sideWidth}
+            completedItems={completedItems}
+            currentItem={currentItem}
+            focusedBlockId={focusedBlockId}
+            expandedBlockIds={expandedBlockIds}
+            debug={debug}
+            now={liveNow}
+            availableRows={availableConversationRows}
+            verbosity={verbosity}
+          />
+          {fatalError && <FatalError message={fatalError.message} />}
+          {showPlan && plan && <PlanView plan={plan} maxSteps={panelMaxSteps} />}
+          {showTodos && (
+            <TodoView
+              items={todos ?? []}
+              stale={todoStale ?? 0}
+              maxSteps={panelMaxSteps}
+              collapsed={todoCollapsed}
+            />
+          )}
+          {showJobs && <JobsView jobs={jobs ?? []} now={jobsClock} maxRows={panelMaxSteps} />}
+          {plan && pendingApproval && (
+            <PlanApproval
+              plan={plan}
+              onApprove={onPlanApprove ?? (() => undefined)}
+              onReject={onPlanReject ?? (() => undefined)}
+            />
+          )}
+          {pendingQuestions && pendingQuestions.length > 0 && (
+            <QuestionPrompt
+              questions={pendingQuestions}
+              onSubmit={onQuestionsSubmit ?? (() => undefined)}
+              onCancel={onQuestionsCancel ?? (() => undefined)}
+            />
+          )}
+          {pendingConfirm && (
+            <DestructiveConfirm
+              toolName={pendingConfirm.toolName}
+              description={pendingConfirm.description}
+              confirmPhrase={pendingConfirm.confirmPhrase}
+              environment={pendingConfirm.environment}
+              forced={pendingConfirm.forced}
+              onApprove={onConfirmApprove ?? (() => undefined)}
+              onDeny={onConfirmDeny ?? (() => undefined)}
+              onAllowAll={onConfirmAllowAll ?? (() => undefined)}
+            />
+          )}
+          {overlay}
+          {showIndicator && (
+            <ThinkingIndicator
+              now={liveNow}
+              seed={String(completedItems.length)}
+              item={liveAgentItem}
+              startedAt={turnStartRef.current ?? Date.now()}
+            />
+          )}
+          {!sideWidth && pinned.length > 0 && (
+            <Sidebar panels={pinned} width={0} rows={terminalRows} />
+          )}
+          {!overlay && !gateOpen && !palette && contextPanel}
+          {!overlay && palette}
+          {!overlay && pendingSteering > 0 && (
+            <Text color={theme.warning}>
+              {' '}
+              ⧗ {pendingSteering} {pendingSteering === 1 ? 'mensaje en cola' : 'mensajes en cola'}
+              <Text color={theme.textMuted}>
+                {thinking
+                  ? ` · el agente ${pendingSteering === 1 ? 'lo recoge' : 'los recoge'} en su próximo punto seguro`
+                  : ` · ${pendingSteering === 1 ? 'se entrega' : 'se entregan'} con tu próximo mensaje`}
+              </Text>
+            </Text>
+          )}
+          {!overlay && (
+            <InputArea
+              value={inputValue}
+              onChange={onInputChange}
+              onSubmit={onInputSubmit}
+              disabled={gateOpen || !!fatalError || (thinking && !steerable)}
+              steering={steerable}
+              resetKey={inputResetKey}
+            />
+          )}
+          {/* Debajo del input: un texto largo lo hace más alto que la pantalla, y un
           aviso encima («demasiado grande para steering») quedaría fuera de la vista. */}
-      {!overlay && imageChips && (
-        <Text color={theme.accent}>
-          {' '}
-          {imageChips}
-          <Text color={theme.textDisabled}> · ⌫ con el input vacío quita la última</Text>
-        </Text>
-      )}
-      {!overlay && inputHint && <Text color={theme.warning}> {inputHint}</Text>}
-      {!overlay && (
-        <PromptFooter
-          mode={gateOpen || fatalError ? null : steerable ? 'steer' : thinking ? null : 'send'}
-          escArmed={escArmed}
-          canBackground={steerable && (canBackground?.() ?? false)}
-          telemetry={telemetry}
-        />
-      )}
+          {!overlay && imageChips && (
+            <Text color={theme.accent}>
+              {' '}
+              {imageChips}
+              <Text color={theme.textDisabled}> · ⌫ con el input vacío quita la última</Text>
+            </Text>
+          )}
+          {!overlay && inputHint && <Text color={theme.warning}> {inputHint}</Text>}
+          {!overlay && (
+            <PromptFooter
+              mode={gateOpen || fatalError ? null : steerable ? 'steer' : thinking ? null : 'send'}
+              escArmed={escArmed}
+              canBackground={steerable && (canBackground?.() ?? false)}
+              telemetry={telemetry}
+            />
+          )}
+        </Box>
+        {sideWidth > 0 && <Sidebar panels={pinned} width={sideWidth} rows={terminalRows} />}
+      </Box>
       <StatusBar
         providerName={providerName}
         model={model}
+        reasoningEffort={reasoningEffort}
         contextUsed={contextUsed}
         contextMax={contextMax}
         estimated={contextEstimated}

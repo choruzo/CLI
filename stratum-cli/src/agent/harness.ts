@@ -312,6 +312,7 @@ export class ContextManager {
     private readonly providerName?: string,
     /** `agent.compressionReusePrefix`: el resumen manda el historial tal cual. */
     private readonly reusePrefix = false,
+    private readonly plugins?: PluginHost,
   ) {}
 
   setCompressionMode(mode: 'normal' | 'conservative'): void {
@@ -899,7 +900,7 @@ export class ContextManager {
    * qué se leyó ni qué se ejecutó) y recorta cada mensaje: un volcado de 30k
    * caracteres no aporta al resumen y podría desbordar la propia petición.
    */
-  private compressorInput(oldMessages: Message[], anchor?: Message): string {
+  private compressorInput(oldMessages: Message[], anchor?: Message, extra = ''): string {
     const names = new Map<string, string>();
     const lines: string[] = [];
     for (const msg of oldMessages) {
@@ -928,12 +929,12 @@ export class ContextManager {
     // La propia petición tiene que caber en la ventana con sitio para el resumen.
     const ratio = this.tokenRatio ?? 1;
     const budgetChars = Math.max(8_000, Math.floor(((this.contextWindow * 0.6) / ratio) * 3.5));
-    const conversation = truncateToolOutput(lines.join('\n\n'), budgetChars);
+    const conversation = truncateToolOutput(lines.join('\n\n'), budgetChars - extra.length);
 
     const context = anchor?.content
       ? `The user's current request stays in the conversation verbatim; use it as context:\n${truncateToolOutput(anchor.content, COMPRESSOR_TEXT_CHARS)}\n\n`
       : '';
-    return `${COMPRESSOR_PROMPT}\n\n${context}<conversation>\n${conversation}\n</conversation>`;
+    return `${COMPRESSOR_PROMPT}\n\n${context}<conversation>\n${conversation}\n</conversation>${extra}`;
   }
 
   /**
@@ -953,8 +954,12 @@ export class ContextManager {
     prefix: CompressionPrefix | undefined,
   ): Promise<string> {
     const anchor = zone.anchor !== null ? messages[zone.anchor] : undefined;
-    const digest = this.compressorInput(oldMessages, anchor);
-    const withPrefix = this.prefixRequest(messages, zone, prefix, digest);
+    const hints = this.plugins?.hasHook('compaction.context')
+      ? await this.plugins.compactionContext(signal)
+      : '';
+    const extra = hints ? '\n\n# Plugin context' + hints : '';
+    const digest = this.compressorInput(oldMessages, anchor, extra);
+    const withPrefix = this.prefixRequest(messages, zone, prefix, digest, extra);
     if (withPrefix) {
       try {
         return await this.callCompressor(withPrefix, signal, trace);
@@ -996,13 +1001,15 @@ export class ContextManager {
     zone: { tailStart: number; anchor: number | null },
     prefix: CompressionPrefix | undefined,
     digest: string,
+    extra: string,
   ): Omit<CompletionRequest, 'stream' | 'signal'> | null {
     if (!this.reusePrefix || !prefix || !this.model) return null;
     if (this.compressorModel && this.compressorModel !== this.model) return null;
     if (prefix.provider && prefix.provider !== this.provider) return null;
 
     const ratio = this.tokenRatio ?? 1;
-    const instruction = compressorPrefixInstruction(messages[zone.tailStart], zone.anchor !== null);
+    const instruction =
+      compressorPrefixInstruction(messages[zone.tailStart], zone.anchor !== null) + extra;
     const instructionTokens = Math.ceil((instruction.length / 3.5) * ratio);
     const fits =
       this.contextWindow <= 0 ||
@@ -1046,6 +1053,7 @@ export class ContextManager {
     signal?: AbortSignal,
     trace?: TraceScope,
   ): Promise<string> {
+    if (signal?.aborted) throw new CompressorError('cancelled', true);
     if (!this.provider || !this.model) throw new CompressorError('no provider for compression');
 
     const timeout = AbortSignal.timeout(this.compressionTimeoutMs);
@@ -1269,6 +1277,7 @@ export class ReactLoop {
         config.agent.compressionTimeoutMs,
         router?.providerName,
         config.agent.compressionReusePrefix,
+        extras?.plugins,
       );
   }
 

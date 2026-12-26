@@ -145,6 +145,7 @@ pub enum MainMethod {
     /// Desktop (modo código) — cómo está montada una sesión: perfil, tools,
     /// servers MCP, plugins y entornos (`observe`, solo lectura; no monta nada).
     SessionsInspect,
+    SessionsExtensions,
     /// Desktop (modo código) — pregunta lateral (`/btw`): el modelo contesta sin
     /// tools y nada entra en la conversación (`control`: gasta modelo).
     SessionsAsk,
@@ -171,7 +172,7 @@ pub enum MainMethod {
 }
 
 impl MainMethod {
-    pub const ALL: [MainMethod; 72] = [
+    pub const ALL: [MainMethod; 73] = [
         MainMethod::CoreHello,
         MainMethod::EventsSubscribe,
         MainMethod::EventsUnsubscribe,
@@ -234,6 +235,7 @@ impl MainMethod {
         MainMethod::BrowserNavigate,
         MainMethod::SessionsSetProfile,
         MainMethod::SessionsInspect,
+        MainMethod::SessionsExtensions,
         MainMethod::SessionsAsk,
         MainMethod::SessionsTurns,
         MainMethod::SessionsInit,
@@ -312,6 +314,7 @@ impl WireMethod for MainMethod {
             MainMethod::BrowserNavigate => "browser.navigate",
             MainMethod::SessionsSetProfile => "sessions.setProfile",
             MainMethod::SessionsInspect => "sessions.inspect",
+            MainMethod::SessionsExtensions => "sessions.extensions",
             MainMethod::SessionsAsk => "sessions.ask",
             MainMethod::SessionsTurns => "sessions.turns",
             MainMethod::SessionsInit => "sessions.init",
@@ -564,6 +567,7 @@ mod tests {
                 "browser.navigate",
                 "sessions.setProfile",
                 "sessions.inspect",
+                "sessions.extensions",
                 "sessions.ask",
                 "sessions.turns",
                 "sessions.init",

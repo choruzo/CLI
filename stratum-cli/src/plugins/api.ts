@@ -1,5 +1,5 @@
 /**
- * Contrato público de un plugin de Stratum (PL1). Es superficie pública, así
+ * Contrato público de un plugin de Stratum (PL2). Es superficie pública, así
  * que sigue la regla de `agent/events.ts`: nada de imports de Node ni del core
  * más allá de tipos. Un plugin no importa nada del host en runtime: toda la
  * API le llega por el parámetro de `setup`.
@@ -60,6 +60,7 @@ export interface SessionEndInfo {
 type Awaitable<T> = T | Promise<T>;
 
 export interface PluginHooks {
+  'compaction.context': (info: { sessionId?: string; signal: AbortSignal }) => Awaitable<string[]>;
   /** Veto, antes de las confirmaciones. Secuencial y serializado entre subagentes. */
   'tool.before': (call: ToolCallInfo) => Awaitable<ToolBeforeResult>;
   /** Anota lo que ve el modelo. Puede reentrar (lecturas en paralelo, subagentes). */
@@ -79,7 +80,75 @@ export interface PluginLogger {
   error(msg: string, data?: Record<string, unknown>): void;
 }
 
+export interface PluginContext {
+  readonly signal: AbortSignal;
+  readonly cwd: string;
+  readonly sessionId?: string;
+  readonly log: PluginLogger;
+}
+
+export interface PluginTool {
+  name: string;
+  description: string;
+  /** JSON Schema. El plugin valida el contenido de los argumentos. */
+  parameters: Record<string, unknown>;
+  destructive?: boolean;
+  timeout?: number;
+  serialized?: boolean;
+  execute(input: Record<string, unknown>, ctx: PluginContext): Awaitable<string>;
+}
+
+/** Datos de presentación sin dependencias de Ink, reutilizables por otros clientes. */
+export type PanelContent =
+  | { type: 'text'; text: string }
+  | { type: 'table'; columns: string[]; rows: string[][] }
+  | { type: 'progress'; value: number; label?: string }
+  | { type: 'log' | 'diff'; lines: string[] };
+export interface PluginPanel {
+  id: string;
+  title: string;
+  refreshInterval?: number;
+  render(ctx: PluginContext): Awaitable<PanelContent>;
+}
+export interface InputField {
+  name: string;
+  label: string;
+  defaultValue?: string;
+  required?: boolean;
+  validate?: (value: string) => string | undefined;
+}
+export interface PluginUI {
+  select(opts: { title: string; options: string[] }): Promise<string>;
+  multiSelect(opts: { title: string; options: string[] }): Promise<string[]>;
+  input(opts: {
+    title: string;
+    defaultValue?: string;
+    required?: boolean;
+    validate?: InputField['validate'];
+  }): Promise<string>;
+  form(opts: { title: string; fields: InputField[] }): Promise<Record<string, string>>;
+  confirm(opts: { title: string }): Promise<boolean>;
+  show(opts: { title: string; content: PanelContent }): Promise<void>;
+  progress(label: string, value: number): void;
+}
+export interface PluginCommandContext extends PluginContext {
+  /** Solo comandos interactivos del chat. Esc aborta el comando completo. */
+  readonly ui?: PluginUI;
+}
+export type CommandResult = { prompt: string } | { text: string } | void;
+export interface PluginCommand {
+  description: string;
+  handler(args: string, ctx: PluginCommandContext): Awaitable<CommandResult>;
+}
+
 export interface PluginAPI {
+  registerTool(tool: PluginTool): void;
+  registerCommand(name: string, command: PluginCommand): void;
+  registerPanel(panel: PluginPanel): void;
+  addPromptBlock(block: { title: string; body: string }): void;
+  notify(message: string, level?: 'info' | 'warn' | 'error'): void;
+  /** Se crea al consultar la propiedad por primera vez. */
+  readonly dataDir: string;
   readonly id: string;
   /** Registra un handler; devuelve la función que lo da de baja. */
   on<K extends PluginHookName>(hook: K, handler: PluginHooks[K]): () => void;

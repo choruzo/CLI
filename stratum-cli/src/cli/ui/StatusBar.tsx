@@ -10,6 +10,7 @@ export type ProviderStatus = 'connected' | 'disconnected' | 'checking' | 'unknow
 interface Props {
   providerName: string;
   model: string;
+  reasoningEffort?: string;
   contextUsed: number;
   contextMax: number;
   /** true cuando el conteo es estimado (proxy chars/3.5) — muestra prefijo `~` */
@@ -126,6 +127,7 @@ const WIDE_ENOUGH_FOR_CHANGES = 80;
 export function StatusBar({
   providerName,
   model,
+  reasoningEffort,
   contextUsed,
   contextMax,
   estimated,
@@ -175,7 +177,9 @@ export function StatusBar({
     ` ● ${providerName} │ ${model}${mcpSegmentText}${changesText ? ` │ ${changesText}` : ''}`
       .length;
   const spacer = cols - leftLen - ctxSuffix.length;
-  const gap = spacer > 0 ? ' '.repeat(spacer) : ' ';
+  const effort = reasoningEffort ? ' · razonamiento ' + reasoningEffort : '';
+  const visibleEffort = spacer > effort.length ? effort : '';
+  const gap = ' '.repeat(Math.max(1, spacer - visibleEffort.length));
 
   return (
     <Box>
@@ -183,6 +187,7 @@ export function StatusBar({
       <Text color={theme.textMuted}> {providerName} </Text>
       <Text color={theme.textInvisible}>│</Text>
       <Text color={theme.textPrimary}> {model}</Text>
+      {visibleEffort && <Text color={theme.accentBright}>{visibleEffort}</Text>}
       {showMcp && (
         <>
           <Text color={theme.textInvisible}> │</Text>

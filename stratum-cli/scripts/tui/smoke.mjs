@@ -307,7 +307,9 @@ async function backgroundExec() {
  * preguntar.
  */
 async function turnChangesAndPlugins() {
-  const plugin = fileURLToPath(new URL('../../src/plugins/fixtures/guard-env.mjs', import.meta.url));
+  const plugin = fileURLToPath(
+    new URL('../../src/plugins/fixtures/guard-env.mjs', import.meta.url),
+  );
   const mock = await startMockLlm(({ said, last }) => {
     if (last.role === 'tool') return text('hecho');
     if (said.includes('escribe')) {
@@ -391,7 +393,104 @@ async function startupErrors() {
   }
 }
 
+async function extensions() {
+  const plugin = fileURLToPath(new URL('../../src/plugins/fixtures/pl2.mjs', import.meta.url));
+  const mock = await startMockLlm(({ said, last }) => {
+    if (last.role === 'tool') return text('Resuelto PL2');
+    return said.includes('consulta pl2')
+      ? toolCall('plugin__example__lookup', {})
+      : text('Referencia recibida');
+  });
+  const t = launch({
+    config: mockConfig(mock.baseUrl),
+    args: ['chat', '--plugin', plugin],
+    files: { 'docs/mi prueba.md': 'documento privado' },
+  });
+  try {
+    await check('PL2: paleta inicial, comando local y herramienta en un turno', t, async () => {
+      await t.waitForBanner();
+      await t.type('/locald');
+      await t.waitFor(/▶ \/localdemo/);
+      await t.key('tab');
+      await t.type(' dato');
+      await t.key('enter');
+      await t.waitFor(/Dato local: dato/);
+      assert.equal(mock.requests.length, 0);
+      await t.submit('/askdemo prueba');
+      await t.waitFor(/Resuelto PL2/);
+      await t.waitForIdle();
+      assert.match(mock.requests[0].messages[0].content, /PL2-DEMO/);
+      assert.ok(mock.requests[0].tools.some((t) => t.function.name === 'plugin__example__lookup'));
+      assert.match(mock.requests[1].messages.at(-1).content, /resultado PL2/);
+    });
+    await check('tema, panel de contexto y Tab con un fichero con espacios', t, async () => {
+      await t.submit('/theme ocean');
+      await t.waitFor(/Tema: ocean/);
+      await t.submit('/context live');
+      await t.waitFor(/Sistema ~.+tools ~.+memoria ~/);
+      await t.type('Mira @prueb');
+      await t.waitFor(/▶ @"docs\/mi prueba.md"/);
+      await t.key('tab');
+      await t.waitFor(/Mira @"docs\/mi prueba.md"/);
+      await t.key('enter');
+      await t.waitFor(/Referencia recibida/);
+      const last = mock.requests.at(-1).messages.at(-1).content;
+      assert.match(last, /Referenced project files.*docs\/mi prueba.md/);
+      assert.doesNotMatch(last, /documento privado/);
+      await t.submit('/context live');
+      await t.waitGone(/Sistema ~.+tools ~.+memoria ~/);
+    });
+  } finally {
+    await t.close();
+    await mock.close();
+  }
+}
+async function reasoning() {
+  const mock = await startMockLlm(() => text('turno recibido'), {
+    supported_parameters: ['reasoning_effort'],
+    supported_reasoning_efforts: ['low', 'high'],
+  });
+  const t = launch({ config: mockConfig(mock.baseUrl) });
+  try {
+    await check(
+      '/reasoning: lista limitada, elección, petición, restauración y modelo sin soporte',
+      t,
+      async () => {
+        await t.waitForBanner();
+        await t.submit('/reasoning');
+        await t.waitFor(/Niveles anunciados/);
+        assert.doesNotMatch(t.tail(12), /xhigh/);
+        await t.key('down', 2);
+        await t.key('enter');
+        await t.waitFor(/mock-model: high/);
+        await t.submit('primera prueba');
+        await t.waitFor(/turno recibido/);
+        await t.waitForIdle();
+        assert.equal(mock.requests.at(-1).reasoning_effort, 'high');
+        await t.submit('/reasoning medium');
+        await t.waitFor(/Nivel no disponible/);
+        await t.submit('/reasoning default');
+        await t.waitFor(/por defecto del proveedor/);
+        await t.submit('segunda prueba');
+        await t.waitForIdle();
+        assert.equal(mock.requests.at(-1).reasoning_effort, undefined);
+        await t.submit('/model');
+        await t.waitFor(/otro-modelo/);
+        await t.key('down');
+        await t.key('enter');
+        await t.waitFor(/Modelo cambiado a otro-modelo/);
+        await t.submit('/reasoning high');
+        await t.waitFor(/no anuncia reasoning_effort/);
+      },
+    );
+  } finally {
+    await t.close();
+    await mock.close();
+  }
+}
 await conversation();
+await reasoning();
+await extensions();
 await modelFromBanner();
 await cancelAndExit();
 await backgroundExec();

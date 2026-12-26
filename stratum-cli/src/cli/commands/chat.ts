@@ -1,3 +1,5 @@
+import { daemonSession } from '../daemon-session.js';
+import { askPluginTrust } from '../plugin-trust.js';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -7,6 +9,7 @@ import { render } from 'ink';
 import { loadConfig } from '../../config/loader.js';
 import { offerProjectConfig } from '../project-config-offer.js';
 import { createAltScreen } from '../alt-screen.js';
+import { applyTheme, type ThemeName } from '../ui/theme.js';
 import { applyTerminalBackground } from '../terminal-background.js';
 import { installSyncOutput } from '../sync-output.js';
 import { ProviderRouter } from '../../providers/router.js';
@@ -32,7 +35,8 @@ import { animateStartupLogo } from '../ui/startup-logo-animation.js';
 import { warnInheritedGitRouting } from '../../git/env-warning.js';
 import { resolveSessionProfile } from '../../agent/session-profile.js';
 import { sessionProfileFlag } from '../session-flags.js';
-import { createCliBridge } from '../daemon-link.js';
+import { attachCommand } from './attach.js';
+import { createCliBridge, detachToDaemon } from '../daemon-link.js';
 import { loadUserImages } from '../../images/store.js';
 import { PendingInteractions } from '../../host/interactions.js';
 import { ApprovalGrants } from '../../host/approval-grants.js';
@@ -78,6 +82,7 @@ export const chatCommand = new Command('chat')
   .description('Start an interactive REPL session with the agent')
   .option('--provider <name>', 'use a specific provider from config')
   .option('--model <id>', 'start with a specific model of the provider (this session only)')
+  .option('--daemon', 'host this code session in stratumd and connect as an interactive client')
   .option('--resume <session-id>', 'resume a previous session')
   .option(
     '--fork',
@@ -87,6 +92,7 @@ export const chatCommand = new Command('chat')
   .option('--profile <name>', 'session profile: auto | code | infra | full | <custom>')
   .option('--infra', 'shortcut for --profile infra')
   .option('--code', 'shortcut for --profile code')
+  .option('--trust-project-plugins', 'trust this project’s plugins for this invocation only')
   .option('--no-plugins', 'load no plugins, not even the global ones')
   .option(
     '--plugin <path>',
@@ -97,7 +103,9 @@ export const chatCommand = new Command('chat')
   .option('--log-level <level>', 'log level: trace|debug|info|warn|error|silent')
   .option('--debug', 'enable verbose debug logging (level debug + file sink)')
   .action(
-    async (opts: {
+    // También se entra aquí tras cerrar una sesión con /sessions resume.
+    async function chat(opts: {
+      resumedInChat?: boolean;
       provider?: string;
       model?: string;
       resume?: string;
@@ -108,9 +116,11 @@ export const chatCommand = new Command('chat')
       profile?: string;
       infra?: boolean;
       code?: boolean;
+      daemon?: boolean;
       plugins?: boolean;
+      trustProjectPlugins?: boolean;
       plugin?: string[];
-    }) => {
+    }): Promise<void> {
       const profileFlag = sessionProfileFlag(opts);
       if (!profileFlag.ok) {
         process.stderr.write(`${profileFlag.error}\n`);
@@ -125,7 +135,19 @@ export const chatCommand = new Command('chat')
         process.exit(1);
       }
 
-      await offerProjectConfig(process.cwd());
+      if (opts.daemon) {
+        const id = await daemonSession(opts, profileFlag.profile);
+        if (id) {
+          process.stdout.write(
+            'Sesión ' +
+              id +
+              ' · Desktop → Código · /quit desconecta y deja el trabajo en marcha.\n',
+          );
+          await attachCommand.parseAsync([id], { from: 'user' });
+        }
+        return;
+      }
+      if (!opts.resumedInChat) await offerProjectConfig(process.cwd());
 
       let config;
       try {
@@ -301,13 +323,15 @@ export const chatCommand = new Command('chat')
       // `SessionHost`, así que los carga aquí; un fallo de uno queda en el
       // informe (`/plugins`) y nunca impide arrancar.
       const version = resolveVersion();
-      const plugins = await loadPlugins({
+      const pluginOptions = {
         cwd: process.cwd(),
         config,
         version,
         disabled: opts.plugins === false,
+        trustProject: opts.trustProjectPlugins,
         paths: opts.plugin ?? [],
-      });
+      };
+      const plugins = await loadPlugins({ ...pluginOptions, askTrust: askPluginTrust });
       for (const s of plugins.report().skipped) {
         process.stderr.write(`[plugins] ${s.id ?? s.entry ?? '?'}: ${s.reason}\n`);
       }
@@ -319,7 +343,7 @@ export const chatCommand = new Command('chat')
         sessionId,
         readOnly: opts.readOnly === true || resumedReadOnly,
         ...(requestedProfile ? { sessionProfile: requestedProfile } : {}),
-        ...(plugins.size > 0 ? { plugins } : {}),
+        plugins,
       });
       plugins.startSession({
         sessionId,
@@ -431,14 +455,45 @@ export const chatCommand = new Command('chat')
       });
       await bridge?.start();
 
-      const restoreBackground = applyTerminalBackground(process.stdout, config.tui.background);
-      const logoPreRendered = await animateStartupLogo({ stdout: process.stdout });
+      let restoreBackground: () => void = () => undefined;
+      const onTheme = (name: ThemeName) => {
+        restoreBackground();
+        const bg = config.tui.background;
+        restoreBackground = applyTerminalBackground(
+          process.stdout,
+          name === 'light' && bg === '#000000' ? '#F8FAFC' : bg,
+        );
+      };
+      applyTheme(config.tui.theme);
+      onTheme(config.tui.theme);
+      if (opts.resumedInChat) process.stdout.write('\x1b[2J\x1b[3J\x1b[H');
+      const logoPreRendered =
+        opts.resumedInChat || (await animateStartupLogo({ stdout: process.stdout }));
 
       // La ventana de un subagente va en la pantalla alternativa (no borra el historial).
       const altScreen = createAltScreen(process.stdout);
       // Cada fotograma de Ink, entre ?2026h y ?2026l: sin parpadeo al repintar la región viva.
       const restoreSyncOutput = installSyncOutput(process.stdout);
-      const { waitUntilExit } = render(
+      // El id identifica también al auditor, permisos, snapshots y publicador.
+      // Se cambia el conjunto entero, una vez guardada la sesión anterior.
+      let nextSession: string | undefined;
+      const onResume = async (id: string) => {
+        if (id === sessionId) throw new Error('Esta sesión ya está abierta.');
+        const decision = resumeDecision(id, await whoHostsSession(id), false);
+        if (decision.action === 'refuse') throw new Error(decision.message);
+        store.load(id);
+        if (agent.jobs?.list().some((job) => job.status === 'running'))
+          throw new Error('Hay trabajos en curso. Consulta /jobs antes de cambiar de sesión.');
+        if (ownership.state !== 'owner') throw new Error('La sesión se está traspasando.');
+        if (agent.getMessages().some((msg) => msg.role === 'user')) {
+          const saved = await checkpointer.saveFinal();
+          if (saved.forkedFrom)
+            process.stderr.write('Sesión anterior guardada como ' + saved.id + '\n');
+        }
+        if (ownership.state !== 'owner') throw new Error('La sesión se está traspasando.');
+        nextSession = id;
+      };
+      const { waitUntilExit, cleanup } = render(
         React.createElement(App, {
           agent,
           altScreen,
@@ -452,6 +507,10 @@ export const chatCommand = new Command('chat')
           auditor,
           interactions,
           plugins,
+          pluginOptions,
+          onTheme,
+          onResume,
+          resumedInChat: opts.resumedInChat,
           onCheckpoint: () => {
             void checkpointer.checkpoint();
             // Modelo, perfil o read-only pueden haber cambiado entre turnos.
@@ -467,7 +526,7 @@ export const chatCommand = new Command('chat')
                     bridge.expectRun(turn),
                   sessionChanged: () => bridge.sessionChanged(),
                   ownership,
-                  detach: () => bridge.detach(),
+                  detach: () => detachToDaemon(bridge),
                 },
               }
             : {}),
@@ -482,6 +541,7 @@ export const chatCommand = new Command('chat')
       } catch {
         // exit() was called — normal shutdown
       }
+      cleanup();
       altScreen.leave();
       restoreSyncOutput();
       restoreBackground();
@@ -490,19 +550,19 @@ export const chatCommand = new Command('chat')
       process.off('SIGHUP', onFatalSignal);
       // M10: la sesión sigue viva en el daemon. Lo que queda aquí es una copia
       // guardada hasta el traspaso y el desmontaje de lo de este proceso.
-      if (bridge?.handedOff)
-        process.stderr.write(`${handedOffNotice(sessionId)}
-`);
+      if (bridge?.handedOff) process.stderr.write(`${handedOffNotice(sessionId)}\n`);
 
       // -----------------------------------------------------------------------
       // Guardar sesión al salir. Va ANTES del teardown: si el cierre de MCP o de
       // SSH lanzase, antes se perdía la conversación entera.
       // -----------------------------------------------------------------------
       try {
-        const savedSession = await checkpointer.saveFinal(router.getActive(), auditor.scope);
+        const savedSession = nextSession
+          ? undefined
+          : await checkpointer.saveFinal(router.getActive(), auditor.scope);
         // El aviso de los huérfanos ya está guardado en la sesión: ahora sí.
         subagentStore.commitDeferred();
-        if (savedSession.forkedFrom) {
+        if (savedSession?.forkedFrom) {
           process.stderr.write(
             `La sesión ${savedSession.forkedFrom} se guardó desde otra terminal mientras ` +
               `estaba abierta aquí; para no perder ninguna de las dos, esta conversación ` +
@@ -533,5 +593,16 @@ export const chatCommand = new Command('chat')
       await settle('lsp dispose', () => agent.dispose());
       await settle('auditor shutdown', () => auditor.dispose());
       await flushLogging();
+      if (nextSession && !bridge?.handedOff) {
+        return chat({
+          ...opts,
+          resume: nextSession,
+          fork: false,
+          resumedInChat: true,
+          readOnly: agent.isReadOnly(),
+          provider: router.providerName,
+          model: router.model,
+        });
+      }
     },
   );

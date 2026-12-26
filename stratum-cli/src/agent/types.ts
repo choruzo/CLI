@@ -73,7 +73,7 @@ export type ProfileMode = 'primary' | 'subagent' | 'all';
 
 /** De dónde salió un perfil (Hito 15): para `/agents` y `stratum agents list`. */
 export interface ProfileSource {
-  scope: 'builtin' | 'global' | 'project';
+  scope: 'builtin' | 'plugin' | 'global' | 'project';
   /** Fichero del perfil. Ausente en el builtin. */
   path?: string;
 }

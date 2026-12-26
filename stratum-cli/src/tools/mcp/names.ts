@@ -39,7 +39,15 @@ function nameSegment(raw: string): string {
  * original para que dos nombres largos con el mismo principio no colisionen).
  */
 export function mcpToolName(serverName: string, toolName: string): string {
-  const name = `mcp__${nameSegment(serverName)}__${nameSegment(toolName)}`;
+  return namespacedToolName('mcp', serverName, toolName);
+}
+
+export function namespacedToolName(
+  prefix: 'mcp' | 'plugin',
+  serverName: string,
+  toolName: string,
+): string {
+  const name = `${prefix}__${nameSegment(serverName)}__${nameSegment(toolName)}`;
   if (name.length <= MCP_TOOL_NAME_MAX) return name;
   const suffix = `_${shortHash(`${serverName}\u0000${toolName}`)}`;
   return name.slice(0, MCP_TOOL_NAME_MAX - suffix.length) + suffix;

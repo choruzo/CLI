@@ -154,6 +154,7 @@ pub fn run() {
             commands::desktop_set_read_only,
             commands::desktop_set_session_profile,
             commands::desktop_inspect_session,
+            commands::desktop_session_extensions,
             commands::desktop_ask_session,
             commands::desktop_session_turns,
             commands::desktop_background_jobs,

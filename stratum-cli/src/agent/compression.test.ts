@@ -12,6 +12,7 @@
  * El bloque `live` corre contra un backend real solo si se define
  * `STRATUM_LIVE_LLM_URL` (p. ej. `http://localhost:8080/v1`).
  */
+import { PluginHost } from '../plugins/host.js';
 import { describe, it, expect } from 'vitest';
 import {
   COMPRESSOR_PREFIX_CLOSE,
@@ -69,6 +70,40 @@ function longAgenticTurn(iterations: number, toolOutputChars = 2000): Message[] 
   }
   return messages;
 }
+
+it('PL2: el compresor recibe contexto adicional sin cambiar la zona protegida', async () => {
+  const plugins = PluginHost.empty();
+  await plugins.add(
+    {
+      id: 'extra',
+      apiVersion: 1,
+      setup(api) {
+        api.on('compaction.context', () => ['preservar las rutas']);
+      },
+    },
+    { source: 'flag', entry: 'demo', options: {} },
+  );
+  const provider = fakeCompressor('resumen');
+  const cm = new ContextManager(
+    4000,
+    2,
+    provider,
+    'm',
+    0.8,
+    undefined,
+    undefined,
+    undefined,
+    false,
+    plugins,
+  );
+  const messages = longAgenticTurn(8);
+  const last = messages.at(-1);
+  await cm.compress(messages);
+  expect(provider.requests[0]?.messages[0]?.content).toContain(
+    '# Plugin context\n[extra] preservar las rutas',
+  );
+  expect(messages.at(-1)).toEqual(last);
+});
 
 function consecutiveAssistants(messages: Message[]): number[] {
   const at: number[] = [];

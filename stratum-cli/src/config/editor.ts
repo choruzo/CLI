@@ -216,6 +216,7 @@ export const CONFIG_SECTIONS: readonly SectionInfo[] = [
     id: 'ui',
     label: 'Interfaz, logs y traza',
     fields: [
+      { key: 'tui.theme', label: 'Paleta de color' },
       { key: 'tui.verbosity', label: 'Detalle de los turnos cerrados' },
       {
         key: 'tui.background',

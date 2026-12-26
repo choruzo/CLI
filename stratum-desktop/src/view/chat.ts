@@ -150,7 +150,9 @@ export function composerMode(
   if (session.host.kind === 'peer') {
     return {
       kind: 'none',
-      reason: 'Esta sesión la aloja una terminal: escribe allí, o pásala al daemon con /detach.',
+      reason: session.host.connected
+        ? 'Para continuar aquí, escribe /desktop o /detach en la terminal que abrió esta sesión.'
+        : 'La terminal que aloja esta sesión está desconectada.',
     };
   }
   return { kind: 'ask' };

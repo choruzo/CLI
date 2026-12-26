@@ -49,6 +49,7 @@ export interface SystemPromptEnv {
    * subagentes: el índice es el mismo para todos y ningún hijo redescubre.
    */
   skills?: string;
+  pluginBlocks?: string;
   /**
    * M19 — bloque `# Memory index` ya renderizado (`buildMemoryIndex`): los
    * títulos de lo que recuerda esta sesión. Solo el agente principal; va tras
@@ -593,6 +594,7 @@ ${testing}`;
   if (env?.skills && env.skills.trim()) {
     prompt += `\n\n${env.skills.trim()}`;
   }
+  if (env?.pluginBlocks) prompt += '\n\n' + env.pluginBlocks;
 
   // Agent profiles (Hito 15): a quién delegar. Siempre inline — con guías por
   // puntero, `work-routing.md` dice CUÁNDO delegar pero ya no lista a quién.

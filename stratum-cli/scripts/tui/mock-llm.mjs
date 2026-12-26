@@ -82,7 +82,7 @@ export function defaultScript({ said, last }) {
  * Arranca el servidor en un puerto libre de 127.0.0.1.
  * `script({ body, messages, last, said, n })` devuelve pasos o `httpError()`.
  */
-export function startMockLlm(script = defaultScript) {
+export function startMockLlm(script = defaultScript, metadata = {}) {
   const requests = [];
   const chunk = (delta, finish = null) => ({
     id: 'chatcmpl-tui',
@@ -95,7 +95,12 @@ export function startMockLlm(script = defaultScript) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (req.method === 'GET' && url.pathname.endsWith('/models')) {
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ object: 'list', data: [{ id: MODEL }, { id: 'otro-modelo' }] }));
+      res.end(
+        JSON.stringify({
+          object: 'list',
+          data: [{ id: MODEL, ...metadata }, { id: 'otro-modelo' }],
+        }),
+      );
       return;
     }
     if (req.method !== 'POST' || !url.pathname.endsWith('/chat/completions')) {
@@ -131,7 +136,9 @@ export function startMockLlm(script = defaultScript) {
     for (const step of plan) {
       await sleep(step.delay ?? 0);
       if (closed) return;
-      const data = step.usage ? { ...chunk({}), choices: [], usage: step.usage } : chunk(step.delta);
+      const data = step.usage
+        ? { ...chunk({}), choices: [], usage: step.usage }
+        : chunk(step.delta);
       res.write(`data: ${JSON.stringify(data)}\n\n`);
     }
     const finish = plan.some((s) => s.toolCall) ? 'tool_calls' : 'stop';

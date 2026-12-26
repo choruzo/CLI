@@ -1,3 +1,4 @@
+import { pluginResourceRoots } from '../../plugins/index.js';
 import { Command } from 'commander';
 import { ProfileLoader } from '../../agent/profiles.js';
 import { formatProfilesReport, profilesToJson } from '../../agent/profiles-report.js';
@@ -13,7 +14,10 @@ const listSub = new Command('list')
   .option('--json', 'print machine-readable JSON')
   .action((opts: { json?: boolean }) => {
     const cwd = process.cwd();
-    const loader = new ProfileLoader([findWorktreeRoot(cwd).worktree, cwd]);
+    const loader = new ProfileLoader(
+      [findWorktreeRoot(cwd).worktree, cwd],
+      pluginResourceRoots(cwd),
+    );
     if (opts.json) {
       process.stdout.write(
         JSON.stringify(

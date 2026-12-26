@@ -18,6 +18,7 @@ export function modelHint(info: ModelInfo | undefined, isCurrent: boolean): stri
   const parts: string[] = [];
   if (isCurrent) parts.push('actual');
   if (info?.contextWindow) parts.push(`${formatWindow(info.contextWindow)} ctx`);
-  if (info?.reasoning === true) parts.push('razona');
+  if (info?.effort?.levels.length) parts.push('razona · /reasoning');
+  else if (info?.reasoning === true) parts.push('razona');
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }

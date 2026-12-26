@@ -177,6 +177,12 @@ async fn main() {
                 agent: text("agent"),
                 cwd: text("cwd"),
             }),
+            "extensions" => serde_json::from_value(msg["action"].clone())
+                .ok()
+                .map(|action| CallAction::SessionExtensions {
+                    session_id: session_id.clone(),
+                    action,
+                }),
             "history" => Some(CallAction::History {
                 session_id: session_id.clone(),
                 before: text("before"),

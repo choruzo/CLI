@@ -18,6 +18,8 @@ const FINGERPRINTS: Record<number, string> = {
   3: '563e71f4079c19fd',
   // Modo código de Desktop — `sessions.init` y `sessions.reloadMcp`.
   4: 'd34c8391f0dc3102',
+  // PL5.5 — extensiones interactivas de la sesión de código.
+  5: '15dbca2e85805a92',
 };
 
 function fingerprint(): string {

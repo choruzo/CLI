@@ -7,20 +7,23 @@
  *   2. `plugins.entries` de la config **global**
  *   3. `~/.stratum/plugins/` (ficheros sueltos y subcarpetas de un nivel)
  *
- * Los orígenes de proyecto (config y `.stratum/plugins/` del repo) no se cargan
- * hasta que haya confianza de proyecto (PL4): un id declarado solo en la config
- * de proyecto queda en `skipped` con su motivo.
+ *   4–5. Config y directorio de proyecto solo después de comprobar su huella.
  */
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs';
+import { installedPackage, readManifest } from './packages.js';
+import { MARKER_FILE } from '../runtime/managed-install.js';
+import { existsSync, readdirSync, realpathSync, statSync } from 'fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'path';
 import { expandHome } from '../config/paths.js';
 import type { PluginsConfig } from '../config/schema.js';
 
-export type PluginSource = 'flag' | 'config' | 'directory';
+export type PluginSource = 'flag' | 'config' | 'directory' | 'project';
 
 export interface PluginCandidate {
   /** Ruta real (`realpath`) del módulo a importar. */
   entry: string;
+  folder?: string;
+  declarative?: boolean;
+  requireId?: boolean;
   source: PluginSource;
   /** Id que se espera: la clave de la config, o el nombre del fichero o carpeta. */
   expectedId?: string;
@@ -28,7 +31,7 @@ export interface PluginCandidate {
 }
 
 export interface PluginSkip {
-  source: PluginSource | 'project';
+  source: PluginSource;
   id?: string;
   entry?: string;
   reason: string;
@@ -90,10 +93,7 @@ export function resolveFolderEntry(folder: string): { entry: string } | { reason
   const pkgPath = join(folder, 'package.json');
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as {
-        main?: unknown;
-        stratum?: { plugin?: unknown };
-      };
+      const pkg = readManifest(folder);
       const fromStratum = pkg.stratum?.plugin;
       if (typeof fromStratum === 'string') declared = fromStratum;
       else if (typeof pkg.main === 'string') declared = pkg.main;
@@ -130,7 +130,9 @@ export function resolveFolderEntry(folder: string): { entry: string } | { reason
 }
 
 /** Un fichero o una carpeta de plugin, a su entry real. */
-function resolveEntry(path: string): { entry: string } | { reason: string } {
+function resolveEntry(
+  path: string,
+): { entry: string; folder?: string; declarative?: boolean } | { reason: string } {
   if (!existsSync(path)) return { reason: 'no existe' };
   let stat;
   try {
@@ -138,7 +140,22 @@ function resolveEntry(path: string): { entry: string } | { reason: string } {
   } catch (err) {
     return { reason: err instanceof Error ? err.message : String(err) };
   }
-  if (stat.isDirectory()) return resolveFolderEntry(path);
+  if (stat.isDirectory()) {
+    let folder = path;
+    if (existsSync(join(path, MARKER_FILE))) {
+      const managed = installedPackage(path);
+      if (!managed) return { reason: 'Instalación de plugin incompleta o inválida' };
+      folder = managed.folder;
+    }
+    const result = resolveFolderEntry(folder);
+    if ('entry' in result) return { ...result, folder };
+    if (
+      result.reason.startsWith('sin entry:') &&
+      ['skills', 'agents', 'commands'].some((name) => existsSync(join(folder, name)))
+    )
+      return { entry: folder, folder, declarative: true };
+    return result;
+  }
   if (!isPluginFile(path)) return { reason: 'no es un .js, .mjs ni .ts' };
   try {
     return { entry: realpathSync(path) };
@@ -179,7 +196,7 @@ export function discoverPlugins(opts: DiscoverOptions): Discovery {
       skipped.push({ source: base.source, id: base.expectedId, entry: resolved.entry, reason: ts });
       return;
     }
-    candidates.push({ ...base, entry: resolved.entry });
+    candidates.push({ ...base, ...resolved });
   };
 
   // 1. `--plugin`: explícito, así que ni `enabled: false` lo apaga.
@@ -192,13 +209,23 @@ export function discoverPlugins(opts: DiscoverOptions): Discovery {
   for (const [id, entry] of Object.entries(opts.globalEntries)) {
     if (entry.enabled === false) continue;
     if (entry.package && !entry.path) {
-      skipped.push({
-        source: 'config',
-        id,
-        reason: `paquete "${entry.package}": la instalación de paquetes todavía no existe (PL3)`,
-      });
+      const path = opts.pluginsDir && join(opts.pluginsDir, id);
+      const installed = path && installedPackage(path);
+      if (installed && installed.marker.package === entry.package)
+        accept(
+          resolveEntry(installed.folder),
+          { source: 'config', expectedId: id, options: entry.options ?? {} },
+          installed.folder,
+        );
+      else
+        skipped.push({
+          source: 'config',
+          id,
+          reason: 'Falta la instalación solicitada. Usa stratum plugin add ' + entry.package,
+        });
       continue;
     }
+    if (!entry.path && opts.pluginsDir && existsSync(join(opts.pluginsDir, id))) continue;
     if (!entry.path) {
       skipped.push({ source: 'config', id, reason: 'la entrada no tiene "path"' });
       continue;
@@ -234,6 +261,7 @@ export function discoverPlugins(opts: DiscoverOptions): Discovery {
       }
       if (!isDir && !isPluginFile(name)) continue;
       const expectedId = isDir ? name.toLowerCase() : idFromName(name);
+      if (opts.globalEntries[expectedId]?.package && !disabled.has(expectedId)) continue;
       // Apagado en la config: ni se importa (importar ya ejecuta su código).
       if (disabled.has(expectedId)) {
         skipped.push({
@@ -255,8 +283,7 @@ export function discoverPlugins(opts: DiscoverOptions): Discovery {
     skipped.push({
       source: 'project',
       id,
-      reason:
-        'declarado en la config de proyecto: los plugins de proyecto aún no se cargan (necesitan confianza de proyecto, PL4)',
+      reason: 'declarado en la config de proyecto: se necesita confianza de proyecto',
     });
   }
 

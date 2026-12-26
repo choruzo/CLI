@@ -104,6 +104,16 @@ nada que apruebe ni apague el daemon), `src/client/client.test.ts`, `src/view/vi
 > `ConversationHost`, retención, Ajustes editables, onboarding, trayectoria) se retiró en M12; lo
 > de la ventana, las carpetas de conversación y el sistema operativo sigue vigente.
 
+## Extensiones de Código (PL5.5)
+
+Con una sesión de **Código** abierta en `stratumd`, escribe `/panels` o pulsa el icono **Paneles y comandos de plugins**. Solo se refrescan los paneles desplegados y visibles. Usa el buscador de los selectores, Tab para recorrer el formulario y Esc para cancelar. Un comando puede mostrar un resultado o proponer un mensaje. Pulsa **Enviar al agente** para incorporarlo a la conversación.
+
+- `/` autocompleta los comandos de plugins junto a los nativos. Los nombres propios de Desktop tienen prioridad. También hay un campo de argumentos junto a cada comando del panel.
+- `/plugins` muestra los plugins cargados u omitidos. Sigue la [guía de la CLI](../stratum-cli/README.md#paneles-y-comandos-en-desktop-código) para configurar el ejemplo Docker. La recarga en caliente de Ink afecta a su sesión local.
+- Si la terminal aún aloja el chat, usa `/desktop` en reposo. Si el daemon no anuncia `session-extensions`, actualiza la CLI que usa Desktop y reinicia el daemon cuando termine el trabajo pendiente.
+
+El plugin se ejecuta en el host de la sesión. El webview presenta datos validados. Chat, Dot y las aprobaciones nativas quedan fuera de esta interfaz.
+
 ## Chat de asistente (D1)
 
 ```

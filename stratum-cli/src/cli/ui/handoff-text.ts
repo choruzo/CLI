@@ -50,7 +50,7 @@ export function describeDetachRefusalEs(code: string, reason?: string): string {
 /** Lo que se dice cuando la sesión ya es del daemon. */
 export function handedOffNoticeEs(sessionId: string): string {
   return (
-    `La sesión ${sessionId} ya la aloja stratumd: esta terminal deja de ejecutarla. ` +
-    `Continúa con: stratum attach ${sessionId}`
+    `stratumd ya aloja la sesión ${sessionId}.\n` +
+    `Continúa en Desktop → Código o ejecuta\n  stratum attach ${sessionId}`
   );
 }

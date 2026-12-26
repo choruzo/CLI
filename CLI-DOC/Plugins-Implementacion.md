@@ -531,7 +531,7 @@ Contrastado con `stratum-cli/src` en `fb8705700` por una investigación de solo 
 | R7 | Decidido: mutex del host para `tool.before` (11.2) | §3.2 |
 | R8 | Corregido como limitación declarada | §3.3 |
 | R9 | Corregido: `plugin__*` en `infra` | §3.3, §6.2 |
-| R10 | Abierto, aplica a PL2 (comandos, bloques, `notify`) | §6.3 |
+| R10 | Cubierto en PL2 (§13) (comandos, bloques, `notify`) | §6.3 |
 | R11 | Corregido: `init` no carga plugins | §6.2 |
 | R12 | Sigue válido: además, la rama `legacy` de `markerEntry` no comprueba contención | §4.1 |
 
@@ -569,8 +569,83 @@ Código en `stratum-cli/src/plugins/`; detalle de área en `.claude/docs/plugins
 - **`dispose()` entrega antes lo que quede en cola** (eventos, `session.start`) y después `session.end`, todo dentro de un plazo.
 - R2 y R3 tal como los corrige §11: `DispatchResult.presented` y `tool.before` antes de `readOnlyVeto ?? preflight`. La unión de la fuente del veto estaba en **cuatro** sitios, no en uno: `agent/events.ts`, `vetoed()` en `tools/registry.ts`, `trace/records.ts` y el protocolo (`protocol/events.ts` y `blockSource` de `schemas.ts`), más la etiqueta del recorder. Anotado en `docs/protocol.md` §17.
 
-### 12.3 Pendiente
+### 12.3 Pendiente tras PL1
 
 - PL2 (tools, comandos, bloques de prompt, `compaction.context`, `notify`, entry `./plugin` con `.d.ts`). R10 aplica ahí.
 - Los fixtures viven junto a los tests (`src/plugins/fixtures/`), como los de MCP y LSP, no en `fixtures/plugins/`.
 - R1, R4 y R5 siguen abiertos para PL4/PL5. De R5 ya está lo mínimo: se mira la señal antes de cada handler, cada handler recibe una señal propia que se aborta con el turno o su plazo, y un resultado tardío se descarta.
+
+## 13. PL2 implementado
+
+El contrato está en [api.ts](../stratum-cli/src/plugins/api.ts) y se publica en `stratum-cli/plugin`. El [ejemplo ejecutable](../stratum-cli/src/plugins/fixtures/pl2.mjs) añade un comando local, uno que pide un turno y una herramienta. Desde `stratum-cli/` se prueba con `node dist/index.js chat --plugin ./src/plugins/fixtures/pl2.mjs`.
+
+- Las contribuciones se registran en `setup`. Las herramientas admiten parámetros JSON Schema, plazo y confirmación destructiva. El dispatcher aplica la política de sesión. Como las MCP sin destino, no conocen el entorno de producción y se ejecutan como barrera incluso si el plugin pide paralelismo.
+- Los bloques estáticos del agente principal sobreviven a los cambios de modelo y a la recarga de memoria. El contexto de compresión solo afecta a los resúmenes en línea. Los subagentes heredan los vetos y el catálogo filtrado.
+- `notify` entrega avisos en el turno y en reposo en el chat. `dataDir` crea la carpeta al consultarla. Los comandos se completan en ambas pantallas del chat y aparecen en `/help`. Las respuestas se limitan a 30 000 caracteres, los avisos a 1 000 y los bloques de prompt a 4 000 por plugin.
+- Las pruebas de integración están en `scripts/tui/smoke.mjs` y las de contrato en `src/plugins/extensions.test.ts`. Las fases siguientes se describen a continuación.
+
+## 14. PL3 y PL4 implementados
+
+- `stratum plugin add <spec>`, `update [id]` y `remove <id>` administran paquetes npm. Se comparte `src/runtime/managed-install.ts` con MCP. Se prepara el paquete fuera del destino con `--ignore-scripts` y se registra su versión e integridad antes de promoverlo. No se eliminan directorios sin marcador válido.
+- Los recursos declarativos se leen de `skills/`, `agents/` y `commands/`. Los comandos de usuario y de proyecto admiten `$ARGUMENTS`. `/plugins disable|enable <id>` suspende y reactiva las contribuciones de la sesión entre turnos, sin volver a ejecutar `setup`. `session.end` sigue disponible para limpiar el módulo.
+- Para R1 se incluye `node_modules` en la huella, junto a las plantillas y la sección de configuración de plugins. La clave es la ruta real del proyecto. Se rechazan enlaces y se vuelven a verificar los contenidos al crear la copia privada de la sesión. Un hook de Node limita los imports al paquete y los módulos nativos. Los ficheros sueltos comparten el directorio de plugins. El JavaScript autorizado sigue pudiendo usar el sistema de archivos, la red y el resto de capacidades de Node.
+- El consentimiento se pide con readline antes de arrancar la UI, como la oferta de configuración de proyecto. El daemon solo usa decisiones persistidas. `init` independiente sigue el cierre de R11 y no monta plugins. Una configuración de confianza dañada bloquea la carga automática. El indicador `--trust-project-plugins` autoriza una invocación explícita.
+- `npm run tui:plugins` comprueba chat, revocación y el ciclo npm con un registro de pruebas local. `npm run tui:detach` y `npm run smoke:clients` de Desktop comprueban la continuidad de sesiones.
+
+## 15. PL5.1 a PL5.4 · chat local
+
+Los cuatro bloques están disponibles en el chat Ink. Véanse los [comandos de uso](../stratum-cli/README.md#plugins-y-paneles-durante-el-chat), el [contrato TypeScript](../stratum-cli/src/plugins/api.ts) y el [ejemplo Docker](../stratum-cli/examples/plugins/docker.mjs). La sección 16 describe cómo se utilizan los mismos paneles y diálogos en Desktop.
+
+### PL5.1 · recarga y diagnóstico
+
+`/plugins reload` prepara un host nuevo, valida sus módulos y sustituye los registros del host de la sesión. Los observadores del agente conservan el mismo objeto. Las herramientas viejas se retiran por identidad, se vuelven a crear los catálogos y se recompone el mensaje de sistema. Un plugin que mantiene temporizadores o conexiones debe liberarlos en `session.end`, también con el motivo `reloaded`. La recarga no puede deshacer efectos secundarios de JavaScript. Al cambiar dependencias instaladas conviene reiniciar el proceso, pues Node conserva cachés de módulos.
+
+`/plugins reload <id>` permite actualizar un plugin global o explícito de forma individual. Los recursos del proyecto se verifican en conjunto y un cambio de huella requiere renovar el consentimiento. `/plugins watch` agrupa eventos de disco, aplaza la recarga si hay un turno o un diálogo y nunca acepta huellas nuevas. La confianza de una sola invocación se limita a la versión autorizada. `/plugins info <id>` muestra el tiempo de setup y la actividad más reciente. `/plugins errors` reúne omisiones, fallos y hooks dados de baja.
+
+### PL5.2 y PL5.3 · contrato de presentación
+
+`api.registerPanel({id, title, refreshInterval, render})` recibe un contexto con `signal`. El intervalo se expresa en milisegundos, por defecto 5000 y como mínimo 1000. El panel se actualiza mientras está visible, sin solapar solicitudes, con el plazo de los hooks. La barra lateral y el selector usan el mismo modelo de datos. Se preserva el historial estático y se reserva una fila de la terminal para el cursor.
+
+```ts
+api.registerCommand('servicios', {
+  description: 'Selecciona servicios para un informe',
+  async handler(_, { ui }) {
+    if (!ui) return { text: 'Abre el chat interactivo.' };
+    const servicios = await ui.multiSelect({ title: 'Servicios', options: ['api', 'web'] });
+    const campos = await ui.form({
+      title: 'Informe',
+      fields: [
+        { name: 'titulo', label: 'Título', required: true },
+        { name: 'limite', label: 'Filas', defaultValue: '10',
+          validate: v => /^[1-9]\d*$/.test(v) ? undefined : 'Usa un entero positivo' }
+      ]
+    });
+    if (!await ui.confirm({ title: '¿Mostrar el informe?' })) return;
+    ui.progress('Preparando tabla', 0.5);
+    await ui.show({
+      title: campos.titulo,
+      content: { type: 'table', columns: ['Servicio'],
+        rows: servicios.slice(0, Number(campos.limite)).map(s => [s]) }
+    });
+  }
+});
+```
+
+`ui.select` devuelve una etiqueta y `ui.input` un texto. `show` admite texto, progreso de 0 a 1, tablas y líneas de logs o diff. Las tablas se limitan a 12 columnas y 500 filas. Los visores conservan las últimas 1000 líneas de log o las primeras 1000 de un diff. Se navega con flechas y PgUp/PgDn. Esc cancela el comando y aborta su señal. El tiempo de espera del usuario queda fuera del presupuesto del handler. El diálogo está identificado con el plugin y `ui.confirm` no concede permisos al dispatcher.
+
+### PL5.4 · sesiones
+
+El panel de sesiones se suscribe al resumen de `stratumd` como observador. El gestor usa el rol de operador y abre la suscripción al transcript únicamente al seleccionar una sesión. El canal de aprobación se crea para una sola resolución explícita y exige la capacidad `approve`. El gestor respeta el origen de la solicitud, su identificador, la sesión y la frase de confirmación. Salir del gestor cierra las suscripciones correspondientes y conserva el turno remoto.
+
+`npm run build` y `npm run tui:pl5` ejercitan el recorrido con un modelo simulado, una terminal real, un daemon y un segundo cliente en un directorio temporal.
+
+## 16. PL5.5 · extensiones compartidas con Desktop Código
+
+Un plugin registra una sola vez `registerPanel` y `registerCommand`. El chat local usa Ink. Desktop usa React y el [contrato de presentación](../stratum-cli/src/protocol/extensions.ts) de `sessions.extensions`. Ambos reciben el mismo contenido de `PluginHost`. El proceso de la sesión conserva los callbacks, validadores, permisos y plazos.
+
+1. En Código, `/panels` consulta los plugins de la sesión montada. Se muestran hasta 128 paneles y 256 comandos. El listado también alimenta el menú `/`. El panel solicita un render cada vez que se despliega y programa el siguiente después de recibir la respuesta. Al ocultarlo se detienen los refrescos. Las tablas, registros, diferencias, texto y progreso se muestran como datos.
+2. El comando requiere una sesión en reposo. Se pueden usar `select`, `multiSelect`, `input`, `form`, `confirm`, `show` y `progress`. El daemon valida cada respuesta. Si hay un error, el formulario conserva los valores y enfoca el campo que hay que revisar. El resultado `{ prompt }` necesita una acción explícita en Desktop antes de iniciar un turno.
+3. Esc, cambiar de sesión o desconectarse cancela la invocación. Las preguntas caducan tras cinco minutos de inactividad. Los diálogos son privados de la conexión de origen y no se guardan en la conversación. `ui.confirm` no resuelve aprobaciones, preguntas del agente ni planes.
+4. `stratumd` carga sus plugins globales y los proyectos con autorización guardada. No acepta rutas ni código del webview. El traspaso de una conversación no transporta módulos locales, preguntas de plugin ni decisiones temporales de confianza. La recarga de PL5.1 sigue en Ink.
+
+**Prueba compartida.** `npm run tui:pl5` en la CLI y `npm run smoke:clients` en Desktop usan [el mismo módulo de prueba](../stratum-cli/scripts/tui/pl5-plugin.mjs). Compila antes la CLI y `dot-probe` con `cargo build -p dot-link --bin dot-probe` en `stratum-dot`. El segundo ensayo pasa por el perfil nativo Desktop, un daemon real y una sesión traspasada por la terminal.

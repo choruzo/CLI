@@ -168,9 +168,10 @@ export class ProfileLoader {
    * del repo. Con un solo root se comporta como la versión anterior. Los roots
    * duplicados (p.ej. cwd === worktreeRoot) se cargan una sola vez.
    */
-  constructor(projectRoots: string | string[]) {
+  constructor(projectRoots: string | string[], packages: readonly string[] = []) {
     const roots = Array.isArray(projectRoots) ? projectRoots : [projectRoots];
     const dirs: Array<{ dir: string; scope: ProfileSource['scope'] }> = [
+      ...packages.map((root) => ({ dir: join(root, 'agents'), scope: 'plugin' as const })),
       { dir: join(homedir(), '.stratum', 'agents'), scope: 'global' },
       ...roots.map((r) => ({ dir: join(r, '.stratum', 'agents'), scope: 'project' as const })),
     ];

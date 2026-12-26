@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REASONING_EFFORTS } from '../providers/reasoning.js';
 import { unsafeReasonProblem } from '../security/secrets.js';
 import { LSP_PRESETS } from '../lsp/presets.js';
 import { CANARY_LANGUAGES } from '../voice/manifest.js';
@@ -92,7 +93,7 @@ const ProviderConfigSchema = z.object({
            * manda y decide el backend, que en un modelo local suele ser no
            * razonar. Solo declarado: hay servidores que rechazan el campo.
            */
-          reasoningEffort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']).optional(),
+          reasoningEffort: z.enum(REASONING_EFFORTS).optional(),
         })
         .strict(),
     )
@@ -700,7 +701,7 @@ export const PluginsConfigSchema = z.object({
       z
         .object({
           path: z.string().min(1).optional(),
-          /** Paquete npm instalado (llega en PL3): hoy se informa y no se carga. */
+          /** Paquete npm instalado explícitamente con stratum plugin add. */
           package: z.string().min(1).optional(),
           enabled: z.boolean().optional(),
           options: z.record(z.unknown()).optional(),
@@ -1324,6 +1325,7 @@ export const StratumConfigSchema = z.object({
       background: z
         .union([z.literal('terminal'), z.string().regex(/^#[0-9a-fA-F]{6}$/)])
         .default('#000000'),
+      theme: z.enum(['classic', 'ocean', 'orchid', 'light']).default('classic'),
       verbosity: z.enum(['compact', 'standard', 'verbose']).default('standard'),
     })
     .default({}),

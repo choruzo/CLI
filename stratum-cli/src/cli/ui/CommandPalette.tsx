@@ -37,9 +37,13 @@ export function CommandPalette({ items, selectedIndex, maxVisible = 8 }: Props) 
               {active ? '▶ ' : '  '}
             </Text>
             <Text color={active ? theme.accent : theme.textMuted} bold={active}>
-              {cmd.name.padEnd(nameWidth)}
+              {cmd.file && cmd.name.length > 52
+                ? '@…' + cmd.name.slice(-48)
+                : cmd.name.padEnd(Math.min(nameWidth, 54))}
             </Text>
-            <Text color={active ? theme.textResponse : theme.textDisabled}>{cmd.description}</Text>
+            <Text color={active ? theme.textResponse : theme.textDisabled}>
+              {cmd.file ? 'Tab · completar' : cmd.description}
+            </Text>
           </Text>
         );
       })}

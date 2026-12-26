@@ -289,6 +289,19 @@ pub async fn desktop_inspect_session(
         .await
 }
 
+/// Extensiones de la sesión de código. Solo el enlace principal de Desktop.
+#[tauri::command]
+pub async fn desktop_session_extensions(
+    state: State<'_, DesktopState>,
+    session_id: String,
+    action: dot_link::ExtensionAction,
+) -> Result<Value, CommandError> {
+    state
+        .link
+        .call(CallAction::SessionExtensions { session_id, action })
+        .await
+}
+
 /// Modo código: pregunta lateral (`/btw`). El modelo de la sesión contesta sin
 /// tools y nada entra en la conversación; la pregunta no se registra.
 #[tauri::command]

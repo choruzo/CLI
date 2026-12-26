@@ -171,7 +171,11 @@ describe('parámetros: estrictos', () => {
     );
     // `host.publish` es un flujo, no una operación con identidad propia; los
     // pasos de un traspaso tras `host.handoffBegin` se identifican por su `handoffId`.
+    // Los diálogos se identifican por conexión, token y paso. No almacenar respuestas
+    // de formularios en la caché de operaciones ni repetirlas tras una reconexión.
+    expect(hasKey(PARAMS['sessions.extensions'], 'operationId')).toBe(false);
     const flows: MethodName[] = [
+      'sessions.extensions',
       'host.publish',
       'host.handoffChunk',
       'host.handoffCommit',

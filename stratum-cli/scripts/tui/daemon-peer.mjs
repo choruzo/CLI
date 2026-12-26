@@ -9,7 +9,7 @@
  * JSON): `dist/` es un bundle y no exporta `StratumClient`.
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { launch, sleep } from './harness.mjs';
@@ -147,6 +147,51 @@ try {
     }, 10_000);
   });
 
+  await check(
+    'al reanudar, el daemon publica solo la nueva sesión y conserva los dos historiales',
+    t,
+    async () => {
+      const sessionsDir = join(t.home, '.stratum', 'sessions');
+      mkdirSync(sessionsDir, { recursive: true });
+      const id = 'sess_prueba_resume';
+      const date = new Date().toISOString();
+      writeFileSync(
+        join(sessionsDir, id + '.json'),
+        JSON.stringify({
+          id,
+          createdAt: date,
+          updatedAt: date,
+          provider: 'mock',
+          model: 'mock-model',
+          project: t.project,
+          messages: [
+            { role: 'user', content: 'pregunta inicial' },
+            { role: 'assistant', content: 'respuesta guardada' },
+          ],
+        }),
+      );
+      // Espera al eco de Ink para que Enter no se agrupe con la ruta como un pegado.
+      await t.type('/sessions resume ' + id);
+      await t.waitFor(/❯❯ \/sessions resume sess_prueba_resume/);
+      await t.key('enter');
+      await t.waitFor(/respuesta guardada/);
+      await until(async () => {
+        const { sessions } = await operator.request('sessions.list');
+        return sessions.length === 1 && sessions[0].id === id && sessions[0].host.connected;
+      }, 10000);
+      await t.type('turno tras reanudar');
+      await t.waitFor(/❯❯ turno tras reanudar/);
+      await t.key('enter');
+      await t.waitForIdle();
+      await until(
+        () => readFileSync(join(sessionsDir, id + '.json'), 'utf8').includes('turno tras reanudar'),
+        10000,
+      );
+      const previous = readFileSync(join(sessionsDir, sessionId + '.json'), 'utf8');
+      assert.match(previous, /responde despacio/);
+      assert.doesNotMatch(previous, /turno tras reanudar/);
+    },
+  );
   await check('al salir del chat la sesión desaparece del daemon', t, async () => {
     await t.submit('/quit');
     await until(() => t.exited());

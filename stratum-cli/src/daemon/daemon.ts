@@ -1,3 +1,4 @@
+import { pluginResourceRoots } from '../plugins/index.js';
 /**
  * `stratumd`: el plano de control local. Un proceso que aloja sesiones, las
  * publica a varios clientes y atiende sus órdenes por el Stratum Protocol.
@@ -759,6 +760,7 @@ export class Stratumd {
         daemon.traces.dropClient(conn);
         // Las sesiones que alojaba quedan sin anfitrión; no se cierran.
         daemon.peers.disconnected(conn);
+        for (const session of daemon.sessions.values()) session.disconnectExtensions(conn.id);
         // M25 fase 4 — su push-to-talk a medias se tira con la conexión.
         daemon.voiceUploads?.dropConnection(conn.id);
       },
@@ -1807,7 +1809,10 @@ export class Stratumd {
         if (params.cwd !== undefined && !isAbsolute(params.cwd)) {
           throw invalid('cwd', 'cwd must be an absolute path');
         }
-        const loader = new ProfileLoader(params.cwd ? [params.cwd] : []);
+        const loader = new ProfileLoader(
+          params.cwd ? [params.cwd] : [],
+          pluginResourceRoots(params.cwd),
+        );
         return {
           // Los agentes embebidos (M12, M14) van primero; un perfil con su
           // nombre no se puede abrir como tal (`sessions.open` elige el embebido).
@@ -1843,7 +1848,12 @@ export class Stratumd {
         const config = assistant ? this.opts.config : this.configFor(params.cwd);
         if (!config.skills.enabled) return { skills: [] };
         // El asistente no mira ningún directorio: su `cwd` no se usa.
-        const registry = sessionSkills(config, embedded ?? 'coding', params.cwd ?? '');
+        const registry = sessionSkills(
+          config,
+          embedded ?? 'coding',
+          params.cwd ?? '',
+          assistant ? [] : pluginResourceRoots(params.cwd),
+        );
         // Sin ruta ni cuerpo: un cliente no lee ficheros del anfitrión.
         return {
           skills: registry.entries.map((e) => ({
@@ -1997,6 +2007,8 @@ export class Stratumd {
           params.profile,
         ),
       }),
+      'sessions.extensions': ({ sessionId, action }) =>
+        this.mounted(sessionId, 'Plugins').extensionRequest(conn.id, action),
       // Solo leen y nunca montan: de una sesión guardada no hay nada montado que enseñar.
       'sessions.inspect': (params) => ({
         inspection: this.mounted(params.sessionId, 'Its setup').inspect(),

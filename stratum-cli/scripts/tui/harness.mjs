@@ -82,6 +82,8 @@ export function launch({
     LOCALAPPDATA: join(home, 'AppData', 'Local'),
     // Sin la pregunta de config de proyecto de `chat`; un escenario la pide con `''`.
     STRATUM_NO_PROJECT_PROMPT: '1',
+    // El pty emula xterm aunque el proceso que lanza el test herede TERM=dumb.
+    TERM: 'xterm-256color',
     ...env,
   };
   delete childEnv.NO_COLOR;

@@ -94,7 +94,15 @@ interface Props {
   now?: number;
 }
 
-function ExpandedOutput({ text, tail = false }: { text: string; tail?: boolean }) {
+function ExpandedOutput({
+  text,
+  tail = false,
+  tool,
+}: {
+  text: string;
+  tail?: boolean;
+  tool?: string;
+}) {
   const lines = text.split('\n');
   const visible = tail ? lines.slice(-MAX_EXPANDED_LINES) : lines.slice(0, MAX_EXPANDED_LINES);
   const hidden = lines.length - visible.length;
@@ -113,8 +121,18 @@ function ExpandedOutput({ text, tail = false }: { text: string; tail?: boolean }
         </Text>
       )}
       {visible.map((line, i) => (
-        <Text key={i} color={theme.textFaint} dimColor wrap="truncate-end">
-          {line || ' '}
+        <Text key={i} color={theme.textFaint} wrap="truncate-end">
+          {tool === 'web_search' && /^\d+\. /.test(line) ? (
+            <Text color={theme.accentBright} bold>
+              {line}
+            </Text>
+          ) : tool === 'web_search' && /^\s+https?:/.test(line) ? (
+            <Text color={theme.code}>{line}</Text>
+          ) : tool === 'grep' || tool === 'read_file' ? (
+            <NumberedLine line={line} />
+          ) : (
+            line || ' '
+          )}
         </Text>
       ))}
       {!tail && hidden > 0 && (
@@ -181,6 +199,17 @@ function DiffBody({ lines, trailer }: { lines: DiffLine[]; trailer: string }) {
 }
 
 /** Cuerpo expandido según la intención: diff coloreado, terminal en cola, resto tal cual. */
+function NumberedLine({ line }: { line: string }) {
+  const parts = /^((?:.*?:)?\d+:)(.*)$/.exec(line);
+  return parts ? (
+    <>
+      <Text color={theme.accent}>{parts[1]}</Text>
+      <Text color={theme.textResponse}>{parts[2]}</Text>
+    </>
+  ) : (
+    <>{line || ' '}</>
+  );
+}
 function ExpandedBody({ state, text }: { state: ToolCallState; text: string }) {
   const intent = toolIntent(state.name);
   if (intent === 'diff') {
@@ -194,7 +223,9 @@ function ExpandedBody({ state, text }: { state: ToolCallState; text: string }) {
     const body = execSummary(text).body;
     return body !== '' ? <ExpandedOutput text={body} tail /> : <ExpandedOutput text={text} />;
   }
-  return <ExpandedOutput text={text} />;
+  return (
+    <ExpandedOutput text={text} tool={state.status === 'completed' ? state.name : undefined} />
+  );
 }
 
 export function ToolCallBlock({

@@ -56,7 +56,7 @@ export const detachCommand = new Command('detach')
         { status: result.status, session: result.session },
         result.status === 'detached'
           ? `Session ${sessionId} is now hosted by stratumd. Its terminal may exit.\n` +
-              `Continue with: stratum attach ${sessionId}`
+              `Continue in Desktop → Code or run\n  stratum attach ${sessionId}`
           : `Session ${sessionId} was already hosted by stratumd.`,
       );
     } catch (err) {

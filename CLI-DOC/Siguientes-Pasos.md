@@ -544,3 +544,6 @@ global. Probado en la TUI real: `/plugins` y un veto de `--plugin` sin pedir con
    de `@`), panel de contexto vivo y `/sessions resume` en caliente (cambiar el id publicado exige cerrar y
    registrar otra sesión).
 4. Revert en Dot: exige decidir si se rompe «el aprobador solo resuelve» o se abre otra lista de métodos.
+## 10. Actualización de la CLI
+
+PL2 y las mejoras de terminal de la sección 9.3 están implementados. Las tarjetas de herramienta ya distinguían los tipos y ahora detallan las búsquedas. El chat ofrece `@./ruta`, `/theme`, `/context live` y `/reasoning`. Al reanudar se guarda y cierra la sesión anterior, incluida su publicación en el daemon. También están implementados los paquetes de PL3, la confianza de proyecto de PL4 y la continuidad en Desktop Código con `/desktop`, `chat --daemon` y `run --background`. Queda la línea de infraestructura. Ver el [roadmap vigente](Roadmap.md).

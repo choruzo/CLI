@@ -16,6 +16,8 @@
  * cerrar cada turno se guardan además sus ajustes y su foto, de modo que se
  * puede volver a montar tras reiniciar el daemon (`HostedSession.restore`).
  */
+import { SessionExtensions } from './session-extensions.js';
+import type { ExtensionAction } from '../protocol/extensions.js';
 import type { StratumConfig } from '../config/schema.js';
 import { PLAN_MODE_PROMPT } from '../agent/plan.js';
 import { ProtocolError } from '../ipc/codec.js';
@@ -196,6 +198,19 @@ export class HostedSession {
   /** Cierre de M14 — va a archivarse: nada arranca ya. */
   private archiving = false;
   private carryOver: CarryOver | null = null;
+  private extensions?: SessionExtensions;
+
+  extensionRequest(owner: number, action: ExtensionAction) {
+    if (this.closing || this.archiving)
+      throw new ProtocolError('UNAVAILABLE', 'Session is closing.');
+    this.assertCodingAgent('does not support plugins');
+    if (action.kind === 'start') this.assertIdle();
+    this.extensions ??= new SessionExtensions(this.host.plugins);
+    return this.extensions.request(owner, action);
+  }
+  disconnectExtensions(owner: number) {
+    this.extensions?.disconnect(owner);
+  }
 
   private constructor(
     readonly host: SessionHost,
@@ -675,6 +690,8 @@ export class HostedSession {
   private assertIdle(running = 'Not while a run is in progress.'): void {
     if (this.closing) throw new ProtocolError('UNAVAILABLE', 'Session is closing.');
     if (this.pump) throw new ProtocolError('BUSY', running);
+    if (this.extensions?.busy)
+      throw new ProtocolError('BUSY', 'Hay un comando de plugin en curso.');
     if (this.reverting) throw new ProtocolError('BUSY', 'The session is reverting files.');
     if (this.reloadingMcp) {
       throw new ProtocolError('BUSY', 'The session is reloading its MCP servers.');
@@ -1137,6 +1154,7 @@ export class HostedSession {
    */
   close(reason: StateEventData['session.closed']['reason']): Promise<void> {
     this.closing ??= (async () => {
+      this.extensions?.close();
       this.host.cancel();
       this.asking?.abort();
       // Un revert no se corta a medias: termina antes de desmontar.

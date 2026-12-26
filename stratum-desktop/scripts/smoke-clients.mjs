@@ -20,6 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { plugin } from '../../stratum-cli/scripts/tui/pl5-plugin.mjs';
 import { launch } from '../../stratum-cli/scripts/tui/harness.mjs';
 import { mockConfig, startMockLlm, text, toolCall } from '../../stratum-cli/scripts/tui/mock-llm.mjs';
 import { checker, sleep, startProbe, until } from '../../stratum-dot/scripts/probe.mjs';
@@ -71,13 +72,18 @@ const mock = await startMockLlm(({ said, messages, last }) => {
 });
 
 // Un HOME aislado para todo: la CLI (que arranca el daemon), Desktop y Dot lo comparten.
-const t = launch({ config: mockConfig(mock.baseUrl, { daemon: { autoStart: true } }) });
+const t = launch({
+  config: mockConfig(mock.baseUrl, { daemon: { autoStart: true } }),
+  homeFiles: { '.stratum/plugins/muestra.mjs': plugin(1) },
+  env: { STRATUM_NO_PLUGINS: '0' },
+});
 const env = {
   ...process.env,
   HOME: t.home,
   USERPROFILE: t.home,
   APPDATA: join(t.home, 'AppData', 'Roaming'),
   LOCALAPPDATA: join(t.home, 'AppData', 'Local'),
+  STRATUM_NO_PLUGINS: '0',
   STRATUM_DOT_CLI: CLI,
   STRATUM_DESKTOP_CLI: CLI,
 };
@@ -194,6 +200,47 @@ try {
     assert.deepEqual(replies(after), ['Anotado.', 'Me dijiste: mango.']);
   });
 
+  await check('PL5.5 · Código usa el panel y el comando de Ink tras /detach, sin añadir turnos', async () => {
+    assert.ok(desktop.connection.features.includes('session-extensions'));
+    const ext = async (action) => {
+      const r = await desktop.order('extensions', { sessionId: peerSession, action });
+      assert.equal(r.ok, true, JSON.stringify(r));
+      return r.result;
+    };
+    const catalog = await ext({ kind: 'catalog' });
+    assert.equal(catalog.commands[0].name, '/muestra');
+    assert.equal(catalog.panels[0].title, 'Servicios');
+    const panel = await ext({ kind: 'panel', id: 'muestra' });
+    assert.deepEqual(panel.content.rows, [['prueba-1', 'ok']]);
+    let view = await ext({ kind: 'start', name: '/muestra', args: '' });
+    async function advance() {
+      for (let i = 0; i < 50 && view.kind === 'running'; i++) {
+        await sleep(50);
+        view = await ext({ kind: 'poll', token: view.token });
+      }
+    }
+    async function answer(kind, values) {
+      await advance();
+      assert.equal(view.dialog?.kind, kind, JSON.stringify(view));
+      view = await ext({ kind: 'answer', token: view.token, step: view.step, values });
+    }
+    await answer('select', ['redis']);
+    await answer('multiSelect', ['dos']);
+    await answer('form', ['4']);
+    assert.equal(view.dialog.fields[0].error, 'Se requieren tres');
+    await answer('form', ['3']);
+    await answer('form', ['Ana', 'sur']);
+    await answer('confirm', ['yes']);
+    await advance();
+    assert.equal(view.dialog.content.type, 'diff');
+    await answer('show', []);
+    await advance();
+    assert.deepEqual(view, { kind: 'done', text: 'redis / dos / 3 / true' });
+    assert.deepEqual(userTexts(await desktop.photo(peerSession)), ['Mi fruta es mango', '¿Qué te dije?']);
+    const blocked = await desktop.order('extensions', { sessionId: desktopSession, action: { kind: 'catalog' } });
+    assert.equal(blocked.ok, false);
+  });
+
   await check('cerrar Desktop no cierra nada: las dos sesiones siguen en el daemon', async () => {
     await desktop.close();
     desktop = null;
@@ -220,6 +267,27 @@ try {
     await ask(desktop, desktopSession, '¿Qué te dije?');
     const after = await desktop.photo(desktopSession);
     assert.equal(replies(after).at(-1), 'Me dijiste: kiwi.');
+  });
+
+  await check('Código retoma una sesión de stratum run --background con el proyecto y el historial de la terminal', async () => {
+    const started = spawnSync(process.execPath, [CLI, 'run', '--background', '--output-format', 'json', 'Mi fruta es mango'], {
+      env, cwd: t.project, encoding: 'utf-8', timeout: 60000,
+    });
+    assert.equal(started.status, 0, started.stderr);
+    const { sessionId, runId } = JSON.parse(started.stdout);
+    await until('Desktop descubre la sesión de código', () => desktop.sessionIds.includes(sessionId));
+    desktop.send({ cmd: 'focus', sessionId });
+    await until('termina el trabajo en segundo plano', () => {
+      const current = desktop.sessions.get(sessionId);
+      return current?.run?.id === runId && current.run.status === 'completed';
+    }, 40000);
+    const photo = await desktop.photo(sessionId);
+    assert.equal(photo.session.host.kind, 'daemon');
+    assert.equal(photo.session.origin, 'cli');
+    assert.equal(photo.session.cwd, t.project);
+    assert.equal(photo.session.agent, 'general');
+    await ask(desktop, sessionId, '¿Qué te dije?');
+    assert.equal(replies(await desktop.photo(sessionId)).at(-1), 'Me dijiste: mango.');
   });
 
   await check('cerrar la sesión desde Desktop: desaparece para todos (también guardada)', async () => {

@@ -1,4 +1,5 @@
 import type { StratumConfig, ProviderConfig } from '../config/schema.js';
+import type { ReasoningEffort } from '../providers/reasoning.js';
 import type { ProviderRouter } from '../providers/router.js';
 import type { ToolRegistry } from '../tools/registry.js';
 import type { IProvider } from '../providers/base.js';
@@ -262,7 +263,7 @@ export class StratumAgent {
   private readonly extractionAnalyzed = new Set<string>();
   private readonly memoryManager: MemoryManager;
   /** Perfiles de subagente (Hito 8): descubiertos al arrancar, pasados al loop. */
-  private readonly profiles: ProfileLoader;
+  private profiles: ProfileLoader;
   private _toolCallCount = 0;
   /**
    * M18 — `provider/modelo` del que ya se avisó de que no tiene visión con la
@@ -332,7 +333,7 @@ export class StratumAgent {
    * Skills de la sesión (Hito 12): se descubren una vez y los hijos heredan el
    * mismo registro. Es además el conjunto cerrado que `read_skill` sirve.
    */
-  private readonly skills: SkillRegistry | undefined;
+  private skills: SkillRegistry | undefined;
   /**
    * Índice `# Skills` del system prompt, renderizado de `skills`. M20: se
    * rehace con `setExtraSkills` (las skills de los conectores del `companion`).
@@ -432,9 +433,10 @@ export class StratumAgent {
     this.snapshotsHome = options?.snapshotsHome;
     // PL1: el hook `event` es un observador más (`observe()` cubre `run()` y
     // `runDelegate()`). Fire-and-forget: no retrasa el stream.
-    this.plugins = options?.plugins;
+    this.plugins = (options?.promptPreset ?? 'coding') === 'coding' ? options?.plugins : undefined;
     const plugins = this.plugins;
     if (plugins) {
+      plugins.registerTools(registry);
       this.observe((o) => {
         if (o.type === 'event') plugins.notifyEvent(o.event);
       });
@@ -518,7 +520,8 @@ export class StratumAgent {
     // subdirectorio del repo (p.ej. `stratum-cli/.stratum/agents/`). El cwd gana
     // en conflictos por ser el más específico. Si coinciden, se carga una vez.
     this.profiles =
-      options?.profileLoader ?? new ProfileLoader([findWorktreeRoot(cwd).worktree, cwd]);
+      options?.profileLoader ??
+      new ProfileLoader([findWorktreeRoot(cwd).worktree, cwd], plugins?.resourceRoots);
 
     // Skills (Hito 12): mismos roots que los perfiles, más las de serie. El
     // índice entra en el system prompt; el cuerpo de cada skill se lee bajo
@@ -527,7 +530,7 @@ export class StratumAgent {
     // El asistente solo ve las de serie que declaran `assistant`: no trabaja
     // en un proyecto, y nunca materializa la tabla (escribiría en su carpeta).
     if (config.skills.enabled) {
-      this.skills = sessionSkills(config, this.preset, cwd);
+      this.skills = sessionSkills(config, this.preset, cwd, plugins?.resourceRoots);
       this.skillsBlock = this.skills.promptBlock();
       if (this.preset === 'coding') {
         this.skills.writeRegistryFile(resolvePath(cwd, config.skills.registryFile));
@@ -861,10 +864,17 @@ ${this.skillsBlock}`;
     // Desde aquí hay un run que pausar; la pausa es suya y termina con él.
     this.pause.begin();
     const untrace = this.tracePause(trace);
+    this.plugins?.setRunning(true);
     this.notify({ type: 'turn_started', kind, input });
     let stopReason: string | null = null;
     try {
       for await (const event of turn) {
+        if (this.plugins)
+          for (const message of this.plugins.takeNotices()) {
+            const notice: AgentEvent = { type: 'warning', message };
+            this.notify({ type: 'event', event: notice });
+            yield notice;
+          }
         if (event.type === 'done') stopReason = event.stopReason;
         this.notify({ type: 'event', event });
         yield event;
@@ -873,6 +883,7 @@ ${this.skillsBlock}`;
       // Antes de dar el turno por cerrado: ninguna espera de pausa lo sobrevive.
       untrace();
       this.pause.end();
+      this.plugins?.setRunning(false);
       this.notify({ type: 'turn_ended', kind, stopReason });
     }
   }
@@ -1188,6 +1199,40 @@ ${this.skillsBlock}`;
     this.rebuildSystemPrompt();
   }
 
+  /** Cambio local en reposo. No se vuelve a importar el módulo ni a ejecutar setup. */
+  setPluginEnabled(id: string, enabled: boolean): void {
+    if (!this.plugins) throw new Error('No hay plugins cargados.');
+    const previous = this.plugins.resourceRoots;
+    if (this._activeProfile?.source?.scope === 'plugin')
+      throw new Error('Cambia antes a un perfil sin plugin con /agent.');
+    this.plugins.setEnabled(id, enabled, this.registry);
+    this.refreshPluginResources(previous.length !== this.plugins.resourceRoots.length);
+  }
+
+  async replacePlugins(next: PluginHost, target?: string) {
+    if (!this.plugins || this._activeProfile?.source?.scope === 'plugin') {
+      await next.dispose('discarded');
+      throw new Error('Cambia antes a un perfil sin plugin con /agent.');
+    }
+    await this.plugins.replace(next, this.registry, target);
+    this.refreshPluginResources(true);
+  }
+
+  private refreshPluginResources(refresh: boolean) {
+    const cwd = this.env.cwd;
+    const roots = this.plugins?.resourceRoots ?? [];
+    if (refresh) {
+      this.profiles = new ProfileLoader([findWorktreeRoot(cwd).worktree, cwd], roots);
+      if (this.skills) {
+        this.skills = sessionSkills(this.config, this.preset, cwd, roots);
+        this.skillsBlock = this.skills.promptBlock();
+        this.skills.writeRegistryFile(resolvePath(cwd, this.config.skills.registryFile));
+        this.syncReadSkill();
+      }
+    }
+    this.rebuildSystemPrompt();
+  }
+
   /** Recompone `messages[0]` desde la config y el estado actuales (sin recargar memoria). */
   private rebuildSystemPrompt(): void {
     const newSystemContent = this.buildSystemContent();
@@ -1314,6 +1359,7 @@ ${this.skillsBlock}`;
         this.config.agent.compressionTimeoutMs,
         this.router.providerName,
         this.config.agent.compressionReusePrefix,
+        this.plugins,
       );
       // M11 — con memoria de sesión, lo antiguo se compacta ahí (nunca se trunca).
       this.contextManager.attachSession(this.sessionCompactor());
@@ -1551,6 +1597,13 @@ ${this.skillsBlock}`;
     return this.config;
   }
 
+  get reasoningOverride(): ReasoningEffort | undefined {
+    return this.router.reasoningOverride;
+  }
+  setReasoningEffort(level?: ReasoningEffort): void {
+    this.router.setReasoningEffort(level);
+  }
+
   /** Config del provider activo (con cambios en caliente aplicados). Para /model y /config_provider. */
   getActiveProviderConfig(): ProviderConfig {
     return this.router.getActiveConfig();
@@ -1639,6 +1692,7 @@ ${this.skillsBlock}`;
         ? { name: active.name, fragment: active.systemPromptFragment }
         : undefined,
       skills: this.skillsBlock,
+      pluginBlocks: this.plugins?.promptBlocks(),
       readOnly: this._readOnly,
       testing,
       // Guías por puntero (§3 de gentle-pi): se recalculan con el perfil, porque

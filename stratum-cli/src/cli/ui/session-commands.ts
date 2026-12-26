@@ -13,6 +13,7 @@ export interface SessionCommand {
    * espacio final (espera argumentos) en lugar de ejecutarse directamente.
    */
   hasArgs: boolean;
+  file?: boolean;
 }
 
 export const SESSION_COMMANDS: SessionCommand[] = [
@@ -48,6 +49,11 @@ export const SESSION_COMMANDS: SessionCommand[] = [
     hasArgs: true,
   },
   {
+    name: '/reasoning',
+    description: 'Elegir el esfuerzo de razonamiento del modelo activo o restablecerlo con default',
+    hasArgs: false,
+  },
+  {
     name: '/model',
     description: 'Selector de modelos del provider activo (solo esta sesión)',
     hasArgs: false,
@@ -67,6 +73,43 @@ export const SESSION_COMMANDS: SessionCommand[] = [
     name: '/tools',
     description: 'Lista todas las tools disponibles (built-in + MCP)',
     hasArgs: false,
+  },
+  {
+    name: '/plugins reload',
+    description: 'Recarga todos los plugins o el indicado',
+    hasArgs: true,
+  },
+  { name: '/plugins watch', description: 'Activa o detiene la recarga automática', hasArgs: false },
+  {
+    name: '/plugins info',
+    description: 'Muestra origen, tiempo y registros de un plugin',
+    hasArgs: true,
+  },
+  { name: '/plugins errors', description: 'Muestra errores de plugins', hasArgs: false },
+  { name: '/panels', description: 'Explora y fija paneles', hasArgs: false },
+  { name: '/panel pin', description: 'Fija un panel por id', hasArgs: true },
+  { name: '/panel hide', description: 'Oculta un panel por id', hasArgs: true },
+  { name: '/layout compact', description: 'Pliega los paneles en una línea', hasArgs: false },
+  { name: '/layout split', description: 'Muestra la barra lateral si cabe', hasArgs: false },
+  {
+    name: '/layout reset',
+    description: 'Quita los paneles y restaura la distribución',
+    hasArgs: false,
+  },
+  {
+    name: '/sessions live',
+    description: 'Inspecciona y controla sesiones de stratumd',
+    hasArgs: false,
+  },
+  {
+    name: '/plugins enable',
+    description: 'Reactiva un plugin de esta sesión',
+    hasArgs: true,
+  },
+  {
+    name: '/plugins disable',
+    description: 'Desactiva un plugin de esta sesión',
+    hasArgs: true,
   },
   {
     name: '/plugins',
@@ -113,6 +156,11 @@ export const SESSION_COMMANDS: SessionCommand[] = [
     name: '/compact',
     description: 'Fuerza la compresión del contexto ahora, sin esperar al umbral',
     hasArgs: false,
+  },
+  {
+    name: '/theme',
+    description: 'Cambiar paleta de color: classic, ocean, orchid o light',
+    hasArgs: true,
   },
   {
     name: '/context',
@@ -174,6 +222,11 @@ export const SESSION_COMMANDS: SessionCommand[] = [
     hasArgs: true,
   },
   {
+    name: '/context live',
+    description: 'Mostrar u ocultar el desglose de contexto en directo',
+    hasArgs: false,
+  },
+  {
     name: '/verbosity',
     description:
       'Detalle de los turnos cerrados: compact (solo recuentos), standard (agrupa lecturas) o verbose (todo)',
@@ -210,6 +263,11 @@ export const SESSION_COMMANDS: SessionCommand[] = [
     hasArgs: true,
   },
   {
+    name: '/desktop',
+    description: 'Continúa en Desktop → Código con el mismo historial (sesión en reposo)',
+    hasArgs: false,
+  },
+  {
     name: '/detach',
     description:
       'Pasa la sesión a stratumd (mismo id y contexto): sigue viva al cerrar la terminal',
@@ -228,6 +286,8 @@ export const SESSION_COMMANDS: SessionCommand[] = [
 const BUSY_COMMAND_NAMES = new Set([
   '/help',
   '/context',
+  '/context live',
+  '/theme',
   '/todo',
   '/changes',
   '/jobs',
@@ -245,6 +305,16 @@ const BUSY_COMMAND_NAMES = new Set([
   '/memory list',
   '/memory search',
   '/sessions list',
+
+  '/plugins info',
+  '/plugins errors',
+  '/panels',
+  '/panel pin',
+  '/panel hide',
+  '/layout compact',
+  '/layout split',
+  '/layout reset',
+  '/sessions live',
   '/config get',
 ]);
 
@@ -287,7 +357,11 @@ export function filterCommands(
   if (!trimmed.startsWith('/')) return [];
   const needle = trimmed.slice(1).toLowerCase();
   if (!needle) return commands;
-  return commands.filter((c) => c.name.slice(1).toLowerCase().includes(needle));
+  const found = commands.filter((c) => c.name.slice(1).toLowerCase().includes(needle));
+  // Enter sobre un nombre completo ejecuta ese comando aunque tenga subcomandos.
+  const exact = found.findIndex((c) => c.name.toLowerCase() === '/' + needle);
+  if (exact > 0) found.unshift(...found.splice(exact, 1));
+  return found;
 }
 
 /**
@@ -325,13 +399,27 @@ export function slashCommandName(input: string): string | null {
 export const COMMAND_GROUPS: ReadonlyArray<{ title: string; commands: readonly string[] }> = [
   {
     title: 'Conversación',
-    commands: ['/help', '/clear', '/compact', '/context', '/btw', '/verbosity', '/debug', '/todo'],
+    commands: [
+      '/help',
+      '/clear',
+      '/compact',
+      '/context',
+      '/context live',
+      '/theme',
+      '/btw',
+      '/verbosity',
+      '/debug',
+      '/todo',
+    ],
   },
   {
     title: 'Planificar y delegar',
     commands: ['/plan', '/init', '/agents', '/agent', '/subagents'],
   },
-  { title: 'Modelo y provider', commands: ['/model', '/provider', '/config_provider'] },
+  {
+    title: 'Modelo y provider',
+    commands: ['/model', '/reasoning', '/provider', '/config_provider'],
+  },
   {
     title: 'Cambios y procesos',
     commands: ['/changes', '/undo', '/rewind', '/jobs', '/jobs cancel'],
@@ -343,7 +431,26 @@ export const COMMAND_GROUPS: ReadonlyArray<{ title: string; commands: readonly s
   },
   {
     title: 'Herramientas',
-    commands: ['/tools', '/plugins', '/mcp reload', '/auditor', '/auditor stop'],
+    commands: [
+      '/tools',
+      '/plugins',
+      '/plugins reload',
+      '/plugins watch',
+      '/plugins info',
+      '/plugins errors',
+      '/panels',
+      '/panel pin',
+      '/panel hide',
+      '/layout compact',
+      '/layout split',
+      '/layout reset',
+      '/sessions live',
+      '/plugins enable',
+      '/plugins disable',
+      '/mcp reload',
+      '/auditor',
+      '/auditor stop',
+    ],
   },
   {
     title: 'Sesión y configuración',
@@ -352,6 +459,7 @@ export const COMMAND_GROUPS: ReadonlyArray<{ title: string; commands: readonly s
       '/sessions resume',
       '/sessions delete',
       '/detach',
+      '/desktop',
       '/config get',
       '/config set',
       '/quit',

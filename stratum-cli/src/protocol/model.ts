@@ -23,7 +23,7 @@ export interface ProtocolAgent {
   name: string;
   description: string;
   mode: 'subagent' | 'primary' | 'all';
-  origin: 'builtin' | 'global' | 'project';
+  origin: 'builtin' | 'plugin' | 'global' | 'project';
   /** `null` = todas las tools. */
   allowedTools: string[] | null;
   provider?: string;
@@ -37,7 +37,7 @@ export interface ProtocolAgent {
 export interface ProtocolSkill {
   name: string;
   description: string;
-  scope: 'builtin' | 'user' | 'project';
+  scope: 'builtin' | 'plugin' | 'user' | 'project';
   presets: ('coding' | 'assistant' | 'companion')[];
 }
 

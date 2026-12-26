@@ -51,7 +51,7 @@ async function until(probe, timeoutMs = 30_000) {
 }
 
 /** Cliente mínimo del protocolo: handshake y peticiones correlacionadas por id. */
-async function connect(home, roles) {
+async function connect(home, roles, kind = 'other') {
   const endpoint = JSON.parse(
     readFileSync(join(home, '.stratum', 'daemon', 'endpoint.json'), 'utf-8'),
   );
@@ -83,7 +83,7 @@ async function connect(home, roles) {
   await request('core.hello', {
     protocol: endpoint.protocol,
     token: endpoint.token,
-    client: { kind: 'other', name: 'tui-test', version: '0' },
+    client: { kind, name: 'tui-test', version: '0' },
     roles,
   });
   return { request, close: () => socket.destroy() };
@@ -185,6 +185,23 @@ try {
     );
   });
 
+  const toCode = launch({ beside: chat, args: ['chat'] });
+  others.push(toCode);
+  await check('/desktop cede el mismo id a Código sin perder el contexto', toCode, async () => {
+    await toCode.waitForBanner();
+    const peer = await until(async () =>
+      (await operator.request('sessions.list')).sessions.find((s) => s.host.kind === 'peer'),
+    );
+    await toCode.submit('kiwi');
+    await toCode.waitFor(/Anotado\./);
+    await toCode.waitForIdle();
+    await toCode.submit('/desktop');
+    await toCode.waitFor(/Desktop → Code/);
+    await until(() => toCode.exited());
+    const { snapshot } = await operator.request('sessions.get', { sessionId: peer.id });
+    assert.equal(snapshot.session.host.kind, 'daemon');
+    assert.ok(snapshot.messages.some((m) => m.text === 'kiwi'));
+  });
   // Otra sesión de chat, para traspasarla desde fuera.
   const chat2 = launch({ beside: chat, args: ['chat'] });
   others.push(chat2);
@@ -222,6 +239,115 @@ try {
     assert.equal(again.code, 0, again.out);
     assert.match(again.out, /already hosted/);
   });
+
+  await check(
+    'run --background termina, Desktop Código encuentra el turno vivo y puede continuarlo',
+    chat,
+    async () => {
+      const desktop = await connect(chat.home, ['operator'], 'desktop');
+      try {
+        const r = stratum(chat, [
+          'run',
+          '--background',
+          '--read-only',
+          '--output-format',
+          'json',
+          'kiwi, responde despacio',
+        ]);
+        assert.equal(r.code, 0, r.out);
+        const { sessionId: id, runId } = JSON.parse(r.out);
+        const current = await until(async () =>
+          (await desktop.request('sessions.list')).sessions.find((s) => s.id === id),
+        );
+        assert.equal(current.host.kind, 'daemon');
+        assert.equal(current.origin, 'cli');
+        assert.equal(current.currentRunId, runId);
+        assert.equal(current.readOnly, true);
+        assert.equal(current.cwd, chat.project);
+        assert.notEqual(current.agent, 'assistant');
+        const idle = () =>
+          until(
+            async () =>
+              !(await desktop.request('sessions.get', { sessionId: id })).snapshot.session
+                .currentRunId,
+          );
+        await idle();
+        await desktop.request('runs.start', {
+          sessionId: id,
+          operationId: 'desktop-continue',
+          input: '¿Qué te dije antes?',
+        });
+        await idle();
+        const { snapshot } = await desktop.request('sessions.get', { sessionId: id });
+        assert.ok(snapshot.messages.some((m) => m.text?.includes('Me dijiste: kiwi.')));
+        const resumed = launch({ beside: chat, args: ['chat', '--daemon', '--resume', id] });
+        others.push(resumed);
+        await resumed.waitFor(new RegExp('Attached to ' + id));
+        await resumed.waitFor(/Me dijiste: kiwi/);
+        await resumed.submit('/quit');
+        await until(() => resumed.exited());
+        assert.equal(
+          (await desktop.request('sessions.list')).sessions.filter((s) => s.id === id).length,
+          1,
+        );
+      } finally {
+        desktop.close();
+      }
+    },
+  );
+  const persistent = launch({ beside: chat, args: ['chat', '--daemon'] });
+  others.push(persistent);
+  await check(
+    'chat --daemon permite salir con /quit mientras stratumd sigue trabajando',
+    persistent,
+    async () => {
+      await persistent.waitFor(/Attached to /);
+      await persistent.submit('kiwi, responde despacio');
+      const run = await until(async () =>
+        (await operator.request('runs.list', { active: true })).runs.find((r) =>
+          r.input.includes('despacio'),
+        ),
+      );
+      await persistent.submit('/quit');
+      await until(() => persistent.exited());
+      const { snapshot } = await operator.request('sessions.get', { sessionId: run.sessionId });
+      assert.equal(snapshot.session.host.kind, 'daemon');
+      assert.equal(snapshot.session.currentRunId, run.id);
+      await until(
+        async () =>
+          !(await operator.request('sessions.get', { sessionId: run.sessionId })).snapshot.session
+            .currentRunId,
+      );
+    },
+  );
+  const cold = launch({ config: mockConfig(mock.baseUrl, { daemon: { autoStart: false } }) });
+  others.push(cold);
+  await check(
+    '/desktop arranca stratumd bajo demanda cuando el chat empezó sin daemon',
+    cold,
+    async () => {
+      let client;
+      try {
+        await cold.waitForBanner();
+        await cold.submit('kiwi');
+        await cold.waitFor(/Anotado\./);
+        await cold.waitForIdle();
+        assert.equal(stratum(cold, ['daemon', 'status']).code, 1);
+        await cold.submit('/desktop');
+        client = await until(() => connect(cold.home, ['operator'], 'desktop').catch(() => null));
+        await until(() => cold.exited());
+        const { sessions } = await client.request('sessions.list');
+        assert.equal(sessions.length, 1);
+        assert.equal(sessions[0].host.kind, 'daemon');
+        assert.equal(sessions[0].cwd, cold.project);
+      } finally {
+        if (client) {
+          await client.request('core.shutdown', { force: true }).catch(() => undefined);
+          client.close();
+        } else stratum(cold, ['daemon', 'stop', '--force']);
+      }
+    },
+  );
 } finally {
   await operator?.request('core.shutdown', { force: true }).catch(() => undefined);
   operator?.close();

@@ -44,7 +44,7 @@ const REGISTRY_HEADER = '<!-- Generado por Stratum. No editar a mano. -->';
 const FINGERPRINT_RE = /<!--\s*stratum-skill-registry\s+v(\d+)\s+fingerprint:\s*([0-9a-f]+)\s*-->/;
 
 /** `builtin`: las que trae Stratum en su paquete (`skills/`), las de menor precedencia. */
-export type SkillScope = 'builtin' | 'project' | 'user';
+export type SkillScope = 'builtin' | 'plugin' | 'user' | 'project';
 
 /** Agentes para los que una skill vale (frontmatter `presets`). */
 export type SkillPreset = 'coding' | 'assistant' | 'companion';
@@ -97,6 +97,7 @@ const BUNDLED_MARKER = '.stratum-builtin-skills';
  * los directorios del usuario son de su agente de código.
  */
 export interface SkillRegistryOptions {
+  packages?: readonly string[];
   /** Fija el home en vez de leer el del sistema (tests). */
   home?: string;
   /** Solo entran las skills que declaran este preset. Default `coding`. */
@@ -118,9 +119,15 @@ export function skillDirs(
   projectRoots: string[],
   home: string = homedir(),
   builtinDir: string | null = null,
+  packages: readonly string[] = [],
 ): SkillDir[] {
   const dirs: SkillDir[] = [
     ...(builtinDir ? [{ dir: builtinDir, scope: 'builtin' as const, source: 'stratum' }] : []),
+    ...packages.map((root) => ({
+      dir: join(root, 'skills'),
+      scope: 'plugin' as const,
+      source: 'plugin',
+    })),
     { dir: join(home, '.claude', 'skills'), scope: 'user', source: '.claude/skills' },
     { dir: join(home, '.stratum', 'skills'), scope: 'user', source: '.stratum/skills' },
   ];
@@ -156,7 +163,7 @@ export class SkillRegistry {
         : opts.builtinDir === undefined
           ? bundledSkillsDir()
           : opts.builtinDir;
-    const dirs = skillDirs(roots, opts.home, builtinDir).filter(
+    const dirs = skillDirs(roots, opts.home, builtinDir, opts.packages).filter(
       (d) => d.scope === 'builtin' || opts.userAndProject !== false,
     );
     const parts: string[] = [`v${SKILL_REGISTRY_SCHEMA}`];
@@ -264,12 +271,13 @@ export function sessionSkills(
   config: StratumConfig,
   preset: SkillPreset,
   cwd: string,
+  packages?: readonly string[],
 ): SkillRegistry {
   const builtin = config.skills.builtin;
   // Los agentes embebidos (asistente, companion) solo ven las de serie.
   return preset !== 'coding'
     ? new SkillRegistry([], { preset, builtin, userAndProject: false })
-    : new SkillRegistry([findWorktreeRoot(cwd).worktree, cwd], { preset, builtin });
+    : new SkillRegistry([findWorktreeRoot(cwd).worktree, cwd], { preset, builtin, packages });
 }
 
 /** Lista los ficheros de skill de un directorio: `<dir>/<n>/SKILL.md` y `<dir>/<n>.md`. */

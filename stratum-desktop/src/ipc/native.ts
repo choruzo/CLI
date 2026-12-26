@@ -13,6 +13,7 @@
  * responder, aprobar un plan) solo sale si la persona lo confirma en una
  * ventana nativa. Este fichero no recibe ni devuelve la clave.
  */
+import type { ExtensionAction } from '../protocol';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { NewProviderInput, SettingsChange, SettingsOp, SettingsValue, SettingsView } from './settings';
@@ -255,6 +256,7 @@ export interface NativeBridge {
   setSessionProfile(sessionId: string, profile: string): Promise<unknown>;
   /** Modo código: cómo está montada la sesión (`sessions.inspect`); solo lectura. */
   inspectSession(sessionId: string): Promise<unknown>;
+  sessionExtensions(sessionId: string, action: ExtensionAction): Promise<unknown>;
   /** Modo código: pregunta lateral (`sessions.ask`); nada entra en la conversación. */
   askSession(sessionId: string, question: string): Promise<unknown>;
   /** Modo código: los turnos que se pueden deshacer (`sessions.turns`); solo lectura. */
@@ -373,6 +375,7 @@ export const tauriBridge: NativeBridge = {
   setSessionProfile: (sessionId, profile) =>
     invoke<unknown>('desktop_set_session_profile', { sessionId, profile }),
   inspectSession: (sessionId) => invoke<unknown>('desktop_inspect_session', { sessionId }),
+  sessionExtensions: (sessionId, action) => invoke<unknown>('desktop_session_extensions', { sessionId, action }),
   askSession: (sessionId, question) => invoke<unknown>('desktop_ask_session', { sessionId, question }),
   sessionTurns: (sessionId) => invoke<unknown>('desktop_session_turns', { sessionId }),
   initSession: (sessionId, focus) => invoke<unknown>('desktop_init_session', { sessionId, focus: focus ?? null }),

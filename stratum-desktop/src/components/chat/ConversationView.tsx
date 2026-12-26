@@ -10,7 +10,7 @@ import { InputArea, type ComposerModel, type InputAreaHandle } from './InputArea
 import { MessageList } from './MessageList';
 import { ModelPicker, type ModelChoice, type ModelsOffer } from './ModelPicker';
 import { TodoPanel } from './TodoPanel';
-import type { CommandName } from './commands';
+import type { CommandName, SlashCommand } from './commands';
 import { ICON, StrokeIcon } from './icons';
 import { userMessageAnchor } from '../layout/OutlinePanel';
 import { AppLogo } from '../onboarding/AppLogo';
@@ -97,6 +97,7 @@ export const ConversationView = forwardRef(function ConversationView(
     onLoadOlder,
     onDismissNotice,
     onCommand,
+    extensionCommands,
     onVisibleTurn,
     models,
     onPickModel,
@@ -113,6 +114,7 @@ export const ConversationView = forwardRef(function ConversationView(
     onControl?: (action: 'pause' | 'resume' | 'cancel') => void;
     onLoadOlder: () => void;
     onDismissNotice: (id: number) => void;
+    extensionCommands?: SlashCommand[];
     onCommand?: (name: CommandName, arg: string) => string | void;
     onVisibleTurn?: (turnId: string | null) => void;
     models?: ModelsOffer | null;
@@ -343,6 +345,7 @@ export const ConversationView = forwardRef(function ConversationView(
         steer={composer.kind === 'steer'}
         onSend={send}
         onCommand={onCommand}
+        extensionCommands={extensionCommands}
         attachments={composer.kind === 'ask' && stream.cwd ? attachments : undefined}
         onCancel={onCancel}
         placeholder={placeholderOf(composer, stream.sending)}

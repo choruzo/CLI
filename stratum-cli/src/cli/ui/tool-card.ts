@@ -151,6 +151,18 @@ export function cardSummary(state: ToolCallState): string | null {
     if (lines === 0) return null;
     return lines === 1 ? '1 línea' : `${lines} líneas`;
   }
+  if (state.name === 'grep' || state.name === 'glob' || state.name === 'web_search') {
+    if (/^\(no (matches|results|files)/i.test(state.output)) return 'sin resultados';
+    const rows = state.output
+      .split('\n')
+      .filter((line) =>
+        state.name === 'web_search' ? /^\d+\. /.test(line) : line.trim() && !line.startsWith('('),
+      );
+    if (!rows.length) return null;
+    const noun =
+      state.name === 'glob' ? 'fichero' : state.name === 'grep' ? 'coincidencia' : 'resultado';
+    return rows.length + ' ' + noun + (rows.length === 1 ? '' : 's');
+  }
   if (state.name === 'read_file') {
     // Salida real: líneas `12: texto`; el pie `(File has more lines…)` no cuenta.
     const lines = state.output.split('\n').filter((l) => /^\d+: /.test(l));

@@ -251,6 +251,15 @@ describe('cardSummary', () => {
     );
   });
 
+  it('búsqueda y web cuentan los resultados y omiten los avisos', () => {
+    expect(cardSummary(completed('grep', {}, 'src/a:1:text\nsrc/b:2:otro\n(omitidos)'))).toBe(
+      '2 coincidencias',
+    );
+    expect(cardSummary(completed('glob', {}, '(no matches)'))).toBe('sin resultados');
+    expect(
+      cardSummary(completed('web_search', {}, '1. Título\n   https://example.com\n   Texto')),
+    ).toBe('1 resultado');
+  });
   it('list_directory y read_skill no resumen', () => {
     expect(cardSummary(completed('list_directory', { path: 'src' }, 'a.ts\nb.ts\n'))).toBeNull();
     expect(cardSummary(completed('read_skill', { name: 'x' }, '1: paso'))).toBeNull();

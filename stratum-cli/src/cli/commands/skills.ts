@@ -1,3 +1,4 @@
+import { pluginResourceRoots } from '../../plugins/index.js';
 import { Command } from 'commander';
 import { loadConfig } from '../../config/loader.js';
 import { sessionSkills, type SkillEntry } from '../../skills/registry.js';
@@ -48,7 +49,12 @@ const skillsList = new Command('list')
       return;
     }
     // Lo mismo que vería una sesión nueva de ese agente en este directorio.
-    const registry = sessionSkills(config, opts.assistant ? 'assistant' : 'coding', process.cwd());
+    const registry = sessionSkills(
+      config,
+      opts.assistant ? 'assistant' : 'coding',
+      process.cwd(),
+      opts.assistant ? [] : pluginResourceRoots(process.cwd()),
+    );
     process.stdout.write(
       opts.json ? skillsJson(registry.entries) + '\n' : formatSkills(registry.entries),
     );

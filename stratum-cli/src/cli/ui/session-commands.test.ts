@@ -93,8 +93,13 @@ describe('cobertura de la tabla de §5.2 (Hito 10)', () => {
     );
   });
 
-  it('"/sessions" ofrece los tres subcomandos', () => {
+  it('prioriza el nombre completo sobre los subcomandos y coincidencias parciales', () => {
+    for (const name of ['/plugins', '/plugins reload', '/agent', '/panels', '/sessions live'])
+      expect(filterCommands(name)[0]?.name).toBe(name);
+  });
+  it('"/sessions" ofrece los cuatro subcomandos', () => {
     expect(filterCommands('/sessions').map((c) => c.name)).toEqual([
+      '/sessions live',
       '/sessions list',
       '/sessions resume',
       '/sessions delete',

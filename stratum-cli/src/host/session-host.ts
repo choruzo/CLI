@@ -359,8 +359,7 @@ export class SessionHost {
           cwd: opts.env.cwd,
           config,
           ...(opts.version !== undefined ? { version: opts.version } : {}),
-          ...(opts.plugins?.disabled ? { disabled: true } : {}),
-          ...(opts.plugins?.paths ? { paths: opts.plugins.paths } : {}),
+          ...opts.plugins,
         });
     return new SessionHost(opts, { config, registry, mcp, mcpWarnings, plugins, connectors });
   }

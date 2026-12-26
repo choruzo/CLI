@@ -182,7 +182,7 @@ host ownership  !=  operator control  !=  approver authority
 
 ## 6. Métodos
 
-`M` = cambia estado (no se reenvía a ciegas, admite `operationId`).
+`M` = cambia estado. No se reenvía a ciegas. Admite `operationId` salvo en los flujos con identidad propia.
 
 | Método                                                                                 | Capacidad   | M   | Notas                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------------------------------------------- | ----------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -199,6 +199,7 @@ host ownership  !=  operator control  !=  approver authority
 | `sessions.ask` | control | ✓ | Pregunta lateral (`/btw`): `{ sessionId, question }` → `{ answer, truncated }`; no entra en la conversación (§28) |
 | `sessions.turns` | observe | | Los turnos con cambios que se pueden deshacer, el más reciente primero (§28) |
 | `sessions.init` | control | ✓ | `/init`: `{ sessionId, focus? }` → `{ run }`, el run que crea o actualiza el `STRATUM.md` del proyecto (§28) |
+| `sessions.extensions` | control | ✓ | Paneles y diálogos de los plugins de Código (§28). Flujo de conexión sin `operationId` |
 | `sessions.reloadMcp` | control | ✓ | `/mcp reload`: relanza los servers MCP de una sesión parada: `{ connected, total, warnings }` (§28) |
 | `jobs.background` | control | ✓ | Pasa a jobs los `exec` en primer plano de la sesión: `{ moved, errors }` (§28) |
 | `memory.documents` | observe | | Los `STRATUM.md` (proyecto y global) que ve una sesión de código (§28) |
@@ -1345,6 +1346,7 @@ Correcciones hechas a la v1 antes de congelarla:
 | M23             | Evento de estado `health.notice` (`{ notice: ProtocolHealthNotice }`, en `OVERVIEW_EVENT_TYPES`, §34); `HEALTH_LIMITS`. En `doctor.run`, `connector.<id>` refleja la última comprobación de acceso | Aditivo: un servidor anterior no lo emite. Un cliente que valide la unión de eventos tiene que aceptarlo; los del árbol validan con `schemas.ts`, que ya lo incluye |
 | M25 (revisión 2) | `ProtocolDoctorArea` admite `voice` (§33): `voice.enabled`, `voice.runtime`, `voice.model`, `voice.device` y `voice.last`. `STRATUM_PROTOCOL_REVISION` pasa a 2 | **No es aditivo para un cliente que valide**: Dot 0.4.0 rechaza el informe entero de un daemon con voz y su panel *Health* da error; la revisión 2 hace que avise del desfase. Los del árbol validan con `schemas.ts`, que ya lo incluye |
 | Modo código (revisión 4) | Métodos `sessions.init` y `sessions.reloadMcp` (`control`, §28); `INIT_LIMITS`. `STRATUM_PROTOCOL_REVISION` pasa a 4 (la 3 son los `voice.*` de push-to-talk) | Aditivo: métodos nuevos; un servidor anterior contesta `METHOD_NOT_FOUND` |
+| PL5.5 (revisión 5) | `sessions.extensions` (`control`, §28) y `session-extensions` en `core.hello.features` | Aditivo. Desktop comprueba la extensión antes de pedir el catálogo |
 
 ## 18. Continuidad: traspasar una sesión de la CLI al daemon (M10)
 
@@ -2322,7 +2324,24 @@ Lo que `chat` da con `/btw`, Ctrl+B, `/rewind`, `/memory`, `/init` y `/mcp reloa
   `INSPECT_LIMITS.reasonChars`), no un error. Agente embebido, `INVALID_PARAMS`; par,
   `UNAVAILABLE` (`peer-hosted`). No publica eventos: el resultado se ve con `sessions.inspect`.
 
-Tests: `stratum-cli/src/daemon/daemon-code-mode.test.ts`.
+### Paneles y comandos de plugins (PL5.5)
+
+`sessions.extensions { sessionId, action }` requiere `control` y una sesión de código viva alojada en el daemon. Se anuncia como `session-extensions`. Una sesión par o sin montar da `UNAVAILABLE`. Un agente embebido da `INVALID_PARAMS`. Solo el perfil Desktop del enlace nativo incluye este método. El [contrato](../stratum-cli/src/protocol/extensions.ts) y sus [esquemas](../stratum-cli/src/protocol/schemas.ts) fijan la forma de los mensajes.
+
+| `action.kind` | Entrada adicional | Resultado |
+| --- | --- | --- |
+| `catalog` | — | Paneles con id, propietario, título e intervalo, y comandos con nombre, propietario y descripción |
+| `panel` | `id` | Contenido declarativo saneado por el host |
+| `start` | `name` con barra inicial y `args` | Inicia un único comando en reposo y entrega un `token` de diálogo |
+| `poll` | `token` | `running` con progreso opcional, `dialog` con `step` o `done` con texto o mensaje propuesto |
+| `answer` | `token`, `step` y `values` | Valida y continúa. Los errores de campo se devuelven en el mismo paso |
+| `cancel` | `token` | Aborta el comando y devuelve `done` |
+
+`values` contiene etiquetas seleccionadas, campos en orden, `["yes"]` o `["no"]` para confirmar y `[]` para cerrar un visor. El diálogo pertenece a su conexión y sesión. Un token ajeno o vencido da `NOT_FOUND` y un paso desfasado da `INVALID_PARAMS`. El servidor libera el estado al desconectar, cerrar o cancelar. El plazo de inactividad es de 30 segundos, ampliado a cinco minutos mientras se espera una respuesta humana.
+
+Es un flujo sin repetición automática, caché de operaciones ni eventos de conversación. El cliente no aporta módulos, código ni validadores. Los controles del plugin no acceden al canal de aprobación.
+
+Pruebas en `stratum-cli/src/daemon/daemon-code-mode.test.ts` y `stratum-cli/src/daemon/session-extensions.test.ts`.
 
 ## 29. Conectores del asistente (M20)
 

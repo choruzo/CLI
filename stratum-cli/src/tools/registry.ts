@@ -221,8 +221,8 @@ export class ToolRegistry {
    * tools de un server que ya no conecta no queden apuntando a un cliente
    * muerto. Devuelve true si la tool existía.
    */
-  unregister(name: string): boolean {
-    this.disabledTools.delete(name);
+  unregister(name: string, preserveFailures = false): boolean {
+    if (!preserveFailures) this.disabledTools.delete(name);
     return this.tools.delete(name);
   }
 

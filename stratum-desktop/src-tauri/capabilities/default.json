@@ -43,6 +43,7 @@
     "allow-desktop-set-read-only",
     "allow-desktop-set-session-profile",
     "allow-desktop-inspect-session",
+    "allow-desktop-session-extensions",
     "allow-desktop-ask-session",
     "allow-desktop-init-session",
     "allow-desktop-reload-mcp",

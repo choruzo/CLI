@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Text, useInput } from 'ink';
+import { theme } from '../theme.js';
 import { applyKey, type InputEdit } from './text-input-edit.js';
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
   focus?: boolean;
   mask?: string;
   showCursor?: boolean;
+  fileReferences?: boolean;
 }
 
 /**
@@ -45,7 +47,7 @@ export default function TextInput(props: Props) {
         return;
       }
       const before = edit.current;
-      const next = applyKey(before, input, key, movable);
+      const next = applyKey(before, input, key, movable, latest.current.fileReferences);
       if (!next) return;
       edit.current = next;
       repaint((n) => n + 1);
@@ -70,8 +72,21 @@ export default function TextInput(props: Props) {
   // Un emoji son dos unidades: se invierte entero, no media pareja.
   const under = shown.slice(cursor)[Symbol.iterator]().next().value ?? ' ';
   return (
-    <Text>
-      {shown.slice(0, cursor)}
+    <Text color={theme.textPrimary}>
+      {props.fileReferences && !mask && shown.includes('@')
+        ? shown
+            .slice(0, cursor)
+            .split(/(?<!\S)(@(?:\.\/[^\s"]+|"[^"\n]+"))(?=\s)/g)
+            .map((part, i) =>
+              i % 2 ? (
+                <Text key={i} color={theme.accentBright} bold>
+                  {part}
+                </Text>
+              ) : (
+                part
+              ),
+            )
+        : shown.slice(0, cursor)}
       <Text inverse>{under}</Text>
       {shown.slice(cursor + under.length)}
     </Text>

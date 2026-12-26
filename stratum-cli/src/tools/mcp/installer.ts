@@ -27,14 +27,12 @@
  *   (sin red, `autoInstall: false`), se sigue usando con un aviso.
  */
 
-import { execa } from 'execa';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'fs';
+import { managedInstall, MARKER_FILE, NPM_TIMEOUT_MS } from '../../runtime/managed-install.js';
+export { MARKER_FILE, NPM_TIMEOUT_MS };
+import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { join, isAbsolute, relative, resolve, sep } from 'path';
-import { randomBytes } from 'crypto';
 import { z } from 'zod';
 import { expandHome } from '../../config/paths.js';
-import { writeFileAtomic } from '../../config/writer.js';
-import { renameWithRetry } from '../fs/file-io.js';
 import { sanitizeSegment } from './bridge.js';
 import type { McpServer } from '../../config/schema.js';
 
@@ -71,12 +69,8 @@ export interface InstallOptions {
   runNpm?: (spec: string, prefix: string) => Promise<void>;
 }
 
-export const MARKER_FILE = '.stratum-install.json';
-export const NPM_TIMEOUT_MS = 5 * 60_000;
 /** Tras un fallo de auto-instalación, no se relanza npm durante este tiempo. */
 export const FAILURE_BACKOFF_MS = 60_000;
-/** Restos de staging/papelera más viejos que esto son de un proceso que murió. */
-const STALE_LEFTOVER_MS = 60 * 60_000;
 
 const MarkerSchema = z.object({
   schemaVersion: z.literal(1),
@@ -217,31 +211,6 @@ function resolveBinEntry(spec: string, root: string): string {
   return entry;
 }
 
-/**
- * Borra restos de instalaciones de procesos que murieron: carpetas de staging
- * y papeleras de más de una hora. Best-effort: en Windows una papelera con
- * ficheros aún abiertos no se puede borrar y se reintenta la próxima vez.
- */
-function sweepLeftovers(root: string): void {
-  let names: string[];
-  try {
-    names = readdirSync(root);
-  } catch {
-    return;
-  }
-  const now = Date.now();
-  for (const name of names) {
-    if (!name.startsWith('.staging-') && !name.startsWith('.trash-')) continue;
-    const p = join(root, name);
-    try {
-      if (now - statSync(p).mtimeMs < STALE_LEFTOVER_MS) continue;
-      rmSync(p, { recursive: true, force: true });
-    } catch {
-      /* se reintenta en la próxima instalación */
-    }
-  }
-}
-
 /** Instalaciones en curso en este proceso, por carpeta destino. */
 const inflight = new Map<string, Promise<void>>();
 
@@ -277,123 +246,32 @@ async function doInstall(
   opts: InstallOptions,
 ): Promise<void> {
   const root = ensureInstallDir(installDir);
-  sweepLeftovers(root);
-  const dir = serverInstallPath(installDir, serverCfg.name);
   const segment = sanitizeSegment(serverCfg.name);
-  const staging = join(
+  const installed = await managedInstall(
+    'mcp',
     root,
-    `.staging-${segment}-${process.pid}-${randomBytes(4).toString('hex')}`,
+    segment,
+    spec,
+    opts,
+    (staging) => {
+      const entry = resolveBinEntry(spec, staging);
+      const marker: InstallMarker = {
+        schemaVersion: 1,
+        server: serverCfg.name,
+        package: spec,
+        entry: relative(staging, entry).split(sep).join('/'),
+        installedAt: new Date().toISOString(),
+      };
+      return marker;
+    },
+    () => !opts.force && installState(serverCfg, root).kind === 'installed',
+    onLog,
   );
-  const timeoutMs = opts.timeoutMs ?? NPM_TIMEOUT_MS;
-
-  try {
-    mkdirSync(staging, { recursive: true });
-    // package.json mínimo para aislar la instalación (npm no escala al padre).
-    writeFileAtomic(
-      join(staging, 'package.json'),
-      JSON.stringify({ name: `stratum-mcp-${segment}`, private: true }, null, 2),
-    );
-
-    onLog?.(`Instalando '${spec}' en ${dir} ...`);
-    try {
-      if (opts.runNpm) {
-        await opts.runNpm(spec, staging);
-      } else {
-        await execa(
-          'npm',
-          ['install', spec, '--prefix', staging, '--no-audit', '--no-fund', '--loglevel=error'],
-          {
-            cwd: staging,
-            timeout: timeoutMs,
-            cancelSignal: opts.signal,
-            forceKillAfterDelay: 2000,
-          },
-        );
-      }
-    } catch (err) {
-      const e = err as { timedOut?: boolean; isCanceled?: boolean; shortMessage?: string };
-      if (e.timedOut) {
-        throw new Error(
-          `npm install de '${spec}' superó ${Math.round(timeoutMs / 1000)} s y se abortó.`,
-        );
-      }
-      if (e.isCanceled) throw new Error(`Instalación de '${spec}' cancelada.`);
-      throw new Error(`npm install de '${spec}' falló: ${e.shortMessage ?? String(err)}`);
-    }
-
-    const entry = resolveBinEntry(spec, staging);
-    const marker: InstallMarker = {
-      schemaVersion: 1,
-      server: serverCfg.name,
-      package: spec,
-      entry: relative(staging, entry).split(sep).join('/'),
-      installedAt: new Date().toISOString(),
-    };
-    // El marcador va lo último: sin él, la carpeta nunca cuenta como instalada.
-    writeFileAtomic(join(staging, MARKER_FILE), JSON.stringify(marker, null, 2));
-
-    if (promote(staging, dir, serverCfg, root, opts.force === true)) {
-      onLog?.(`Server '${serverCfg.name}' instalado.`);
-    } else {
-      onLog?.(`Server '${serverCfg.name}' ya lo instaló otro proceso; se usa esa instalación.`);
-    }
-  } finally {
-    // Tras promover, `staging` ya no existe; si algo falló o se descartó, se borra aquí.
-    rmSync(staging, { recursive: true, force: true });
-  }
-}
-
-/**
- * Sustituye `dir` por `staging`. Devuelve `false` si se descartó `staging`
- * porque otro proceso terminó antes la misma instalación. Si `dir` no se puede
- * apartar (Windows con el server en ejecución), la instalación anterior queda
- * intacta y se lanza.
- */
-function promote(
-  staging: string,
-  dir: string,
-  serverCfg: McpServer,
-  root: string,
-  force: boolean,
-): boolean {
-  if (!existsSync(dir)) {
-    try {
-      renameWithRetry(staging, dir);
-      return true;
-    } catch (err) {
-      // Otro proceso promovió entre medias: vale si es la misma instalación.
-      if (installState(serverCfg, root).kind === 'installed') return false;
-      throw err;
-    }
-  }
-  if (!force && installState(serverCfg, root).kind === 'installed') return false;
-
-  const trash = join(
-    root,
-    `.trash-${sanitizeSegment(serverCfg.name)}-${process.pid}-${randomBytes(4).toString('hex')}`,
+  onLog?.(
+    installed
+      ? `Server '${serverCfg.name}' instalado.`
+      : `Server '${serverCfg.name}' ya lo instaló otro proceso; se usa esa instalación.`,
   );
-  try {
-    renameWithRetry(dir, trash);
-  } catch (err) {
-    throw new Error(
-      `No se pudo reemplazar la instalación de '${serverCfg.name}' en ${dir}: ` +
-        `${(err as Error).message}. ¿Está el server en uso por otra sesión de Stratum? ` +
-        'Ciérrala y repite la instalación.',
-    );
-  }
-  try {
-    renameWithRetry(staging, dir);
-  } catch (err) {
-    // Devolver la instalación anterior a su sitio antes de fallar.
-    try {
-      renameWithRetry(trash, dir);
-    } catch {
-      /* queda en la papelera; sin carpeta, el siguiente arranque reinstala */
-    }
-    throw err;
-  }
-  rmSync(trash, { recursive: true, force: true, maxRetries: 3 });
-  return true;
 }
 
 /** Último fallo de auto-instalación por carpeta: evita relanzar npm en cada reconexión. */

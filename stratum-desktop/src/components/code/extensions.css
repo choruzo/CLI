@@ -1,0 +1,208 @@
+/* PL5.5 · superficies de Código. El plugin proporciona datos, nunca estilos. */
+.extension-list,
+.extension-dialog {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.extension-list > section {
+  min-width: 0;
+}
+.extension-block {
+  border-bottom: 1px solid var(--color-borderSubtle);
+  padding: 4px 0 8px;
+}
+.extension-toggle,
+.extension-command strong,
+.extension-command > div,
+.extension-dialog header,
+.extension-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.extension-toggle,
+.extension-options button,
+.extension-options label {
+  width: 100%;
+  min-height: 38px;
+  color: var(--color-textPrimary);
+  text-align: left;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 6px;
+}
+.extension-toggle:hover,
+.extension-options button:hover,
+.extension-options label:hover {
+  background: color-mix(in srgb, var(--color-accent) 9%, transparent);
+}
+.extension-toggle svg {
+  color: var(--color-textMuted);
+  flex-shrink: 0;
+}
+.extension-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+  color: var(--color-accentBright);
+}
+.extension-toggle span {
+  font-weight: 600;
+}
+.extension-list small {
+  font: 11px var(--font-mono);
+  color: var(--color-textMuted);
+  margin-left: auto;
+}
+.extension-command {
+  padding: 10px 2px 14px;
+}
+.extension-command p {
+  margin: 5px 0 10px;
+  color: var(--color-textMuted);
+  line-height: 1.45;
+}
+.extension-command code {
+  color: var(--color-accentBright);
+}
+.extension-command input {
+  min-width: 0;
+}
+.extension-data {
+  max-width: 100%;
+  overflow: auto;
+  max-height: min(250px, 40vh);
+  background: var(--color-bgApp);
+  border: 1px solid var(--color-borderSubtle);
+  border-radius: 8px;
+  font: 12px/1.6 var(--font-mono);
+  user-select: text;
+  scrollbar-gutter: stable;
+}
+.extension-text,
+.extension-lines {
+  padding: 10px;
+  white-space: pre-wrap;
+  margin: 0;
+}
+.extension-lines {
+  white-space: pre;
+}
+.extension-lines span[data-sign='+'] {
+  color: var(--color-success);
+}
+.extension-lines span[data-sign='-'],
+.extension-dialog [role='alert'],
+.extension-list [role='alert'] {
+  color: var(--color-error);
+}
+.extension-data table {
+  border-collapse: collapse;
+  text-align: left;
+  width: 100%;
+  white-space: nowrap;
+}
+.extension-data th,
+.extension-data td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--color-borderSubtle);
+}
+.extension-data th {
+  position: sticky;
+  top: 0;
+  background: var(--color-bgPanel);
+  font-family: var(--font-ui, sans-serif);
+  font-weight: 600;
+}
+.extension-data tr:last-child td {
+  border: 0;
+}
+.extension-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin: 8px 0;
+}
+.extension-progress progress {
+  accent-color: var(--color-accent);
+  grid-column: 1/-1;
+  width: 100%;
+  height: 9px;
+}
+.extension-layer {
+  position: fixed;
+  inset: var(--titlebar-height, 0px) 0 0;
+  display: grid;
+  place-items: center;
+  z-index: 110;
+}
+.extension-layer .settings-layer__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 48%);
+}
+.extension-dialog {
+  position: relative;
+  width: min(520px, 92vw);
+  max-height: 82vh;
+  overflow: auto;
+  padding: 20px;
+  background: var(--color-bgPanel);
+  color: var(--color-textPrimary);
+  border: 1px solid var(--color-borderMedium);
+  box-shadow: 0 12px 52px rgb(0 0 0 / 32%);
+  border-radius: 14px;
+  outline: 0;
+}
+.extension-dialog:has(.extension-data) {
+  width: min(820px, 92vw);
+}
+.extension-dialog .extension-data {
+  max-height: 54vh;
+}
+.extension-dialog header {
+  justify-content: space-between;
+  color: var(--color-accentBright);
+  font: 12px var(--font-mono);
+}
+.extension-dialog h2 {
+  font-size: 17px;
+  margin: 16px 0;
+  line-height: 1.4;
+}
+.extension-field {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+.extension-dialog input {
+  padding: 9px 10px;
+  accent-color: var(--color-accent);
+}
+.extension-dialog input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+.extension-options {
+  max-height: 42vh;
+  overflow: auto;
+  margin-top: 8px;
+}
+.extension-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.extension-actions {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.extension-actions .button {
+  min-height: 34px;
+  min-width: 74px;
+}
+.extension-dialog :focus-visible,
+.extension-list :focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}

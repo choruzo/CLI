@@ -12,7 +12,7 @@ import type { Attachments } from '../../hooks/useAttachments';
 import type { SentAttachment } from '../../view/model';
 import { DraftChips } from './files/AttachmentChips';
 import type { AppMode } from '../../view/mode';
-import { matchCommands, parseCommand, type CommandName, type SlashCommand } from './commands';
+import { commandLabel, matchCommands, parseCommand, type CommandName, type SlashCommand } from './commands';
 
 /** Trazos de los botones del composer (misma rejilla 24×24 que el sidebar). */
 const PLUS = 'M12 5v14M5 12h14';
@@ -64,6 +64,7 @@ export const InputArea = forwardRef<
     onSend: (text: string, attachments: SentAttachment[]) => void;
     onCancel: () => void;
     /** Un slash-command válido; sin él, no hay menú de comandos. */
+    extensionCommands?: SlashCommand[];
     onCommand?: (name: CommandName, arg: string) => string | void;
     /** Sin él (tests, sidecar sin workspaces), no hay botón de adjuntar. */
     attachments?: Attachments;
@@ -81,6 +82,7 @@ export const InputArea = forwardRef<
     onSend,
     onCancel,
     onCommand,
+    extensionCommands,
     attachments,
     placeholder = 'Escribe un mensaje…',
     model,
@@ -114,7 +116,7 @@ export const InputArea = forwardRef<
     el.style.height = `${Math.min(el.scrollHeight + border, MAX_HEIGHT)}px`;
   }, [text]);
 
-  const matches = onCommand && !menuClosed ? matchCommands(text, mode) : null;
+  const matches = onCommand && !menuClosed ? matchCommands(text, mode, extensionCommands) : null;
   const menu = matches && matches.length > 0 ? matches : null;
   useEffect(() => setSelected(0), [menu?.length]);
 
@@ -122,7 +124,7 @@ export const InputArea = forwardRef<
   // Redirigir lleva solo texto: los adjuntos esperan al siguiente mensaje.
   const ready = steering ? [] : (attachments?.items.filter((a) => a.status === 'ready' && a.path) ?? []);
   const hasContent = text.trim().length > 0 || ready.length > 0;
-  const isCommand = onCommand !== undefined && parseCommand(text, mode) !== null;
+  const isCommand = onCommand !== undefined && parseCommand(text, mode, extensionCommands) !== null;
   const canSend =
     !disabled &&
     (isCommand || ((!generating || steering) && !attachments?.busy && hasContent));
@@ -140,7 +142,7 @@ export const InputArea = forwardRef<
 
   const submit = () => {
     if (!canSend) return;
-    const parsed = onCommand ? parseCommand(text, mode) : null;
+    const parsed = onCommand ? parseCommand(text, mode, extensionCommands) : null;
     if (parsed) {
       if (!parsed.ok) {
         setCommandError(parsed.error);
@@ -159,7 +161,7 @@ export const InputArea = forwardRef<
 
   const choose = (cmd: SlashCommand) => {
     if (cmd.args) {
-      setText(`/${cmd.name} `);
+      setText(`/${commandLabel(cmd)} `);
       setMenuClosed(true);
       textareaRef.current?.focus();
     } else {
@@ -192,9 +194,9 @@ export const InputArea = forwardRef<
         // Enter sobre un comando ya escrito entero lo ejecuta tal cual (`/model`
         // sin argumento abre el selector); Tab siempre completa. Uno que exige
         // argumento (`/imagen`) pasa por `parseCommand`, que avisa.
-        const whole = text.trim().toLowerCase() === `/${cmd.name}`;
+        const whole = text.trim().toLowerCase() === `/${commandLabel(cmd).toLowerCase()}`;
         if (e.key === 'Enter' && whole && cmd.argRequired) {
-          const parsed = parseCommand(text, mode);
+          const parsed = parseCommand(text, mode, extensionCommands);
           if (parsed && !parsed.ok) setCommandError(parsed.error);
         } else if (e.key === 'Enter' && whole) runCommand(cmd.name, '');
         else choose(cmd);
@@ -246,7 +248,7 @@ export const InputArea = forwardRef<
               onMouseEnter={() => setSelected(i)}
             >
               <span className="slash-menu__name">
-                /{cmd.name}
+                /{commandLabel(cmd)}
                 {cmd.args && <span className="slash-menu__args"> {cmd.args}</span>}
               </span>
               <span className="slash-menu__description">{cmd.description}</span>

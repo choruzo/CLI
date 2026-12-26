@@ -25,7 +25,7 @@ locales. El asistente de Dot trabaja en una caja con su propia memoria.
 
 Otros pendientes sin fecha
 
-- **CLI**. [Plugins PL2–PL4](Plugins-Implementacion.md) para herramientas y comandos, paquetes y confianza de proyecto. Antes de cambiar el alojamiento de `chat`, resolver cómo conservar el entorno de la terminal. Sigue abierto el endurecimiento de la identidad del cliente en el daemon (PRD §22, Q1 y Q2).
+- **CLI**. [Plugins PL2–PL5.5](Plugins-Implementacion.md), recarga en caliente, paneles y diálogos compartidos con Desktop Código, `/sessions live`, referencias, temas, contexto en vivo, cambio de sesión y `/reasoning` están implementados en desarrollo. `run --background` y `chat --daemon` alojan el trabajo en `stratumd` desde el inicio. `/desktop` traspasa un chat en reposo a Código. Antes de cambiar el alojamiento por defecto, resolver cómo conservar el entorno de la terminal. Sigue abierto el endurecimiento de la identidad del cliente en el daemon (PRD §22, Q1 y Q2).
 - **Evaluaciones**. Repetir las mediciones de M24 en Linux. El corte de lecturas idénticas deja pasar consultas que varían un argumento en cada vuelta. Véase la [guía de evaluación](../stratum-cli/docs/eval.md).
 - **Dot**. Ampliar las pruebas de voz de extremo a extremo y estudiar los eventos de Home Assistant por WebSocket. Hoy los vigilantes comprueban periódicamente las condiciones.
 - **Desktop**. [Propuestas visuales](../stratum-desktop/MEJORAS_VISUALES.md) como tema claro, avisos flotantes y resaltado de sintaxis. El razonamiento por modelo se configura desde la CLI.

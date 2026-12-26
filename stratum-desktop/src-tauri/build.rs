@@ -21,6 +21,7 @@ const COMMANDS: &[&str] = &[
     "desktop_set_read_only",
     "desktop_set_session_profile",
     "desktop_inspect_session",
+    "desktop_session_extensions",
     "desktop_ask_session",
     "desktop_session_turns",
     "desktop_background_jobs",

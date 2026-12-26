@@ -1,3 +1,5 @@
+import { daemonSession } from '../daemon-session.js';
+import { askPluginTrust } from '../plugin-trust.js';
 import { Command } from 'commander';
 import { createInterface } from 'readline';
 import { askLine, dismissOn } from '../readline-prompt.js';
@@ -48,6 +50,7 @@ export const runCommand = new Command('run')
   .option('--model <id>', 'use a specific model of the provider for this run')
   .option('--allow-destructive', 'approve all destructive operations without prompting')
   .option('--deny-destructive', 'block all destructive operations automatically')
+  .option('-b, --background', 'start in stratumd and return the session and run ids')
   .option('--plan', 'plan-and-execute mode: produce a plan, approve, then execute step by step')
   .option('--yes, --approve-plan', 'auto-approve the plan in --plan mode (no prompt)')
   .option(
@@ -73,6 +76,7 @@ export const runCommand = new Command('run')
   .option('--profile <name>', 'session profile: auto | code | infra | full | <custom>')
   .option('--infra', 'shortcut for --profile infra')
   .option('--code', 'shortcut for --profile code')
+  .option('--trust-project-plugins', 'trust this project’s plugins for this invocation only')
   .option('--no-plugins', 'load no plugins, not even the global ones')
   .option(
     '--plugin <path>',
@@ -102,7 +106,9 @@ export const runCommand = new Command('run')
         infra?: boolean;
         code?: boolean;
         outputFormat?: string;
+        background?: boolean;
         plugins?: boolean;
+        trustProjectPlugins?: boolean;
         plugin?: string[];
       },
     ) => {
@@ -139,6 +145,11 @@ export const runCommand = new Command('run')
       if (opts.logLevel && !isLogLevel(opts.logLevel)) {
         process.stderr.write(`[fatal] Invalid --log-level: ${opts.logLevel}\n`);
         process.exit(1);
+      }
+
+      if (opts.background) {
+        await daemonSession(opts, profileFlag.profile, task);
+        return;
       }
 
       let config;
@@ -217,7 +228,12 @@ export const runCommand = new Command('run')
           readOnly: opts.readOnly === true,
           ...(profileFlag.profile ? { sessionProfile: profileFlag.profile } : {}),
         },
-        plugins: { disabled: opts.plugins === false, paths: opts.plugin ?? [] },
+        plugins: {
+          disabled: opts.plugins === false,
+          trustProject: opts.trustProjectPlugins,
+          askTrust: askPluginTrust,
+          paths: opts.plugin ?? [],
+        },
       });
       for (const w of host.mcpWarnings) {
         process.stderr.write(`[mcp] ${w.message}\n`);

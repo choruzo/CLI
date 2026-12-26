@@ -35,6 +35,11 @@ import type {
 
 export { classifyEvent, parseOverviewSnapshot, parseSessionSnapshot };
 
+export function parseExtension(raw: unknown) {
+  const parsed = RESULTS['sessions.extensions'].safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
 export function parseOpenedSession(raw: unknown): ProtocolSession | null {
   const parsed = RESULTS['sessions.open'].safeParse(raw);
   return parsed.success ? parsed.data.session : null;

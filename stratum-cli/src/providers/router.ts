@@ -1,5 +1,6 @@
 import { DEFAULT_CONTEXT_WINDOW } from '../config/schema.js';
 import type { StratumConfig, ProviderConfig, ModelVision } from '../config/schema.js';
+import type { ReasoningEffort } from './reasoning.js';
 import type { IProvider } from './base.js';
 import { OpenAICompatible } from './openai-compatible.js';
 import { classifyBackendByUrl, discoveredContextWindow } from './utils.js';
@@ -23,15 +24,37 @@ export function providerClient(cfg: ProviderConfig): IProvider {
   return makeClient(cfg);
 }
 
-function makeClient(cfg: ProviderConfig): IProvider {
+function makeClient(
+  cfg: ProviderConfig,
+  efforts?: ReadonlyMap<string, ReasoningEffort>,
+): IProvider {
   return new OpenAICompatible(cfg.baseUrl, cfg.apiKey, cfg.model, {
     timeouts: cfg.timeouts,
     cache: cacheCapabilitiesOf(cfg),
-    reasoningEffort: (model) => cfg.models?.[model]?.reasoningEffort,
+    reasoningEffort: (model) => efforts?.get(model) ?? cfg.models?.[model]?.reasoningEffort,
   });
 }
 
 export class ProviderRouter {
+  // Los clientes de compresión pueden sobrevivir al cambio de modelo. Cada
+  // cliente conserva el mapa de su alias, incluso durante un fallback.
+  private readonly efforts = new Map<string, Map<string, ReasoningEffort>>();
+  private sessionEfforts() {
+    let values = this.efforts.get(this.activeKey);
+    if (!values) {
+      values = new Map();
+      this.efforts.set(this.activeKey, values);
+    }
+    return values;
+  }
+  get reasoningOverride(): ReasoningEffort | undefined {
+    return this.sessionEfforts().get(this.model);
+  }
+  setReasoningEffort(value: ReasoningEffort | undefined): void {
+    if (value === undefined) this.sessionEfforts().delete(this.model);
+    else this.sessionEfforts().set(this.model, value);
+  }
+
   private activeKey: string;
   private activeConfig: ProviderConfig;
   private provider: IProvider;
@@ -81,7 +104,7 @@ export class ProviderRouter {
     // Copia propia: los cambios en caliente (switchModel/reconfigure) no deben
     // mutar el objeto de config cargado desde disco.
     this.activeConfig = { ...provCfg };
-    this.provider = makeClient(provCfg);
+    this.provider = makeClient(provCfg, this.sessionEfforts());
   }
 
   /**
@@ -110,7 +133,7 @@ export class ProviderRouter {
     }
     this.activeKey = name;
     this.activeConfig = { ...cfg };
-    this.provider = makeClient(cfg);
+    this.provider = makeClient(cfg, this.sessionEfforts());
     // El cambio manual reinicia el estado de fallback: el nuevo activo deja de
     // considerarse "fallido" aunque lo hubiera estado antes.
     this.resetFallback();
@@ -124,6 +147,7 @@ export class ProviderRouter {
     if (name === this.activeKey) {
       throw new Error(`"${name}" es el provider activo: cambia antes a otro.`);
     }
+    this.efforts.delete(name);
     delete this.providers[name];
     const index = this.fallbackOrder.indexOf(name);
     if (index !== -1) this.fallbackOrder.splice(index, 1);
@@ -136,7 +160,7 @@ export class ProviderRouter {
    */
   reconfigure(cfg: ProviderConfig): void {
     this.activeConfig = { ...cfg };
-    this.provider = makeClient(cfg);
+    this.provider = makeClient(cfg, this.sessionEfforts());
   }
 
   // -------------------------------------------------------------------------
@@ -196,7 +220,7 @@ export class ProviderRouter {
         });
         this.activeKey = primary;
         this.activeConfig = { ...cfg };
-        this.provider = makeClient(cfg);
+        this.provider = makeClient(cfg, this.sessionEfforts());
         return { name: primary, model: cfg.model, primaryRetry: true };
       }
       log.error('fallback exhausted', { tried: [...this.failedKeys] });
@@ -206,7 +230,7 @@ export class ProviderRouter {
     log.warn('provider fallback', { from: this.activeKey, to: next, model: cfg.model });
     this.activeKey = next;
     this.activeConfig = { ...cfg };
-    this.provider = makeClient(cfg);
+    this.provider = makeClient(cfg, this.sessionEfforts());
     return { name: next, model: cfg.model };
   }
 

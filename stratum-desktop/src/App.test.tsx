@@ -32,8 +32,8 @@ vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }));
 const SID = 'ses_20261012_abc123';
 const DAEMON = { kind: 'daemon' as const, client: 'daemon' as const, connected: true };
 
-function connected(capabilities = ['observe', 'control']): ConnectionState {
-  return { kind: 'connected', serverVersion: '0.9', serverPlatform: 'x', serverRevision: STRATUM_PROTOCOL_REVISION, protocol: 1, capabilities, features: [] };
+function connected(capabilities = ['observe', 'control'], features: string[] = []): ConnectionState {
+  return { kind: 'connected', serverVersion: '0.9', serverPlatform: 'x', serverRevision: STRATUM_PROTOCOL_REVISION, protocol: 1, capabilities, features };
 }
 
 const msg = (seq: number, kind: 'user' | 'assistant', text: string, runId = `run_${seq}`): ProtocolChatMessage => ({
@@ -148,6 +148,7 @@ function rig() {
       },
     })),
     initSession: vi.fn(async () => ({})),
+    sessionExtensions: vi.fn(async () => ({ kind: 'catalog', commands: [], panels: [] })),
     reloadMcp: vi.fn(async () => ({ connected: 0, total: 0, warnings: [] })),
     askSession: vi.fn(async () => ({ answer: 'respuesta lateral', truncated: false })),
     sessionTurns: vi.fn(async () => ({ turns: [] })),
@@ -558,6 +559,71 @@ describe('modo Chat | Código', () => {
     await waitFor(() => expect(radio('Código').getAttribute('aria-checked')).toBe('true'));
     expect(screen.getByRole('combobox', { name: 'Perfil de agente' })).toBeTruthy();
     await waitFor(() => expect(native.gitChanges).toHaveBeenCalledWith(CODE));
+  });
+
+  it('PL5.5 abre un panel bajo demanda y ejecuta /demo2 solo en Código, con envío explícito', async () => {
+    uiStore.set({ selectedId: CODE, pending: [], notices: [] });
+    const { native, emit } = rig();
+    const sessionExtensions = vi.fn<NativeBridge['sessionExtensions']>(async (_, action) => {
+      switch (action.kind) {
+        case 'catalog':
+          return {
+            kind: 'catalog',
+            panels: [{ id: 'demo', title: 'Servicios', plugin: 'demo', refreshInterval: 10000 }],
+            commands: [{ name: '/demo2', plugin: 'demo', description: 'Ver servicio' }],
+          };
+        case 'panel':
+          return { kind: 'panel', id: 'demo', content: { type: 'table', columns: ['Servicio'], rows: [['redis']] } };
+        case 'start':
+          return {
+            kind: 'running', plugin: 'demo', token: 'ca37a826-727f-46a9-9af7-b5c70b5b95df',
+            progress: { label: 'Consultando', value: 0.3 },
+          };
+        case 'poll':
+          return {
+            kind: 'dialog', plugin: 'demo', token: action.token, step: 1,
+            dialog: { kind: 'select', title: 'Elige servicio', options: ['redis', 'postgres'] },
+          };
+        case 'answer':
+          return { kind: 'done', prompt: 'Revisa ' + action.values[0] };
+        default:
+          return { kind: 'done' };
+      }
+    });
+    native.sessionExtensions = sessionExtensions;
+    render(<App native={native} />);
+    await emit({ type: 'connection', state: connected() });
+    await emit(overview([codeSession()]));
+    await emit({ type: 'snapshot', sessionId: CODE, snapshot: sampleSnapshot({ session: codeSession(), run: null, messages: [] }) });
+    expect(sessionExtensions).not.toHaveBeenCalled();
+    await waitFor(() => expect(radio('Código').getAttribute('aria-checked')).toBe('true'));
+    await emit({ type: 'connection', state: connected(undefined, ['session-extensions']) });
+    await waitFor(() => expect(sessionExtensions).toHaveBeenCalledWith(CODE, { kind: 'catalog' }));
+    const box = screen.getByLabelText('Mensaje para el asistente');
+    const enter = (value: string) => {
+      fireEvent.change(box, { target: { value } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+    };
+    enter('/panels');
+    const panel = await screen.findByRole('button', { name: 'Servicios · demo' });
+    expect(sessionExtensions).not.toHaveBeenCalledWith(CODE, { kind: 'panel', id: 'demo' });
+    fireEvent.click(panel);
+    expect(await screen.findByRole('cell', { name: 'redis' })).toBeTruthy();
+    fireEvent.click(panel);
+    expect(screen.queryByRole('table')).toBeNull();
+    fireEvent.change(box, { target: { value: '/dem' } });
+    expect(screen.getByRole('option', { name: /demo2/ })).toBeTruthy();
+    enter('/demo2 informe');
+    expect(await screen.findByRole('progressbar', { name: 'Consultando' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Elige servicio' })).toBeTruthy();
+    expect(sessionExtensions).toHaveBeenCalledWith(CODE, { kind: 'start', name: '/demo2', args: 'informe' });
+    fireEvent.click(screen.getByRole('button', { name: 'redis' }));
+    expect(await screen.findByText('Revisa redis')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cerrar · Esc' }));
+    expect(native.startRun).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar al agente' }));
+    await waitFor(() => expect(native.startRun).toHaveBeenCalledWith(CODE, 'Revisa redis', []));
+    expect(native.startRun).toHaveBeenCalledTimes(1);
   });
 
   it('el primer mensaje abre la sesión en la carpeta elegida; sin carpeta no se envía', async () => {

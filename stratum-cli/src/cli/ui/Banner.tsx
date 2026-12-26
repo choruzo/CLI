@@ -6,7 +6,9 @@ import { getAsciiArt } from './ascii-art.js';
 import { resolveLayout } from './layout.js';
 import { MCPStartup } from './MCPStartup.js';
 import { CommandPalette } from './CommandPalette.js';
-import { SESSION_COMMANDS, filterCommands, filterProfiles } from './session-commands.js';
+import { SESSION_COMMANDS, type SessionCommand } from './session-commands.js';
+import { usePalette } from './use-palette.js';
+import { completeReference } from './file-references.js';
 import type { McpManager } from '../../tools/mcp/manager.js';
 import { shortPath, type RecentSessionRow } from './banner-info.js';
 
@@ -22,6 +24,7 @@ interface Props {
    */
   mcpStartup?: { manager: McpManager; timeouts: Record<string, number> };
   /** Perfiles invocables con `@perfil`, para la paleta (Hito 15). */
+  commands?: SessionCommand[];
   profiles?: Array<{ name: string; description: string }>;
   /** Con qué se empieza: provider y modelo, carpeta y sesiones para reanudar. */
   info?: BannerInfo;
@@ -39,6 +42,7 @@ export function Banner({
   onSend,
   logoPreRendered,
   mcpStartup,
+  commands = SESSION_COMMANDS,
   profiles = [],
   info,
 }: Props) {
@@ -73,11 +77,7 @@ export function Banner({
   // ----- Paleta de /comandos y @perfiles (§5.2), igual que en la conversación -----
   const [paletteIndex, setPaletteIndex] = useState(0);
   const [paletteDismissed, setPaletteDismissed] = useState(false);
-  const paletteItems = paletteDismissed
-    ? []
-    : inputValue.trimStart().startsWith('@')
-      ? filterProfiles(inputValue, profiles)
-      : filterCommands(inputValue, SESSION_COMMANDS);
+  const paletteItems = usePalette(inputValue, !paletteDismissed, profiles, commands);
   const effPaletteIndex = Math.min(paletteIndex, Math.max(paletteItems.length - 1, 0));
 
   // Ctrl+U llega también al TextInput, que lo inserta como una «u»: el cambio
@@ -107,7 +107,8 @@ export function Banner({
     else if (key.escape) setPaletteDismissed(true);
     else if (key.tab) {
       const sel = paletteItems[effPaletteIndex];
-      if (sel) handleChange(sel.hasArgs ? `${sel.name} ` : sel.name);
+      if (sel?.file) handleChange(completeReference(inputValue, sel.name));
+      else if (sel) handleChange(sel.hasArgs ? `${sel.name} ` : sel.name);
     }
   });
 
@@ -115,7 +116,7 @@ export function Banner({
     if (!value.trim()) return;
     // Enter con la paleta abierta: ejecutar (o completar) el comando seleccionado
     const sel = paletteItems[effPaletteIndex];
-    if (sel && sel.name !== value.trim()) {
+    if (sel && !sel.file && sel.name !== value.trim()) {
       if (sel.hasArgs) handleChange(`${sel.name} `);
       else onSend(sel.name);
       return;
@@ -213,7 +214,7 @@ export function Banner({
                 <Text color={theme.textFaint}>
                   {'  '}
                   <Text color={theme.textMuted}>/</Text> comandos ·{' '}
-                  <Text color={theme.textMuted}>@</Text> perfiles ·{' '}
+                  <Text color={theme.textMuted}>@</Text> perfiles y ficheros ·{' '}
                   <Text color={theme.textMuted}>/help</Text> ayuda
                 </Text>
                 <Text> </Text>
@@ -231,6 +232,7 @@ export function Banner({
                 onChange={handleChange}
                 onSubmit={handleSubmit}
                 placeholder="Escribe tu primer mensaje…"
+                fileReferences
                 showCursor
                 focus
               />

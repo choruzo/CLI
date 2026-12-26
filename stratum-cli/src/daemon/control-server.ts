@@ -17,6 +17,7 @@ import { createServer, type Server, type Socket } from 'net';
 import {
   FEATURE_APPROVAL_GRANTS,
   FEATURE_REMOTE_APPROVALS,
+  FEATURE_SESSION_EXTENSIONS,
   HANDSHAKE_TIMEOUT_MS,
   MAX_MESSAGE_BYTES,
   MAX_UNAUTHENTICATED_MESSAGE_BYTES,
@@ -440,7 +441,10 @@ export class ControlServer {
       server: this.opts.server,
       connectionId: conn.id,
       capabilities,
-      features: this.opts.approver ? [FEATURE_REMOTE_APPROVALS, FEATURE_APPROVAL_GRANTS] : [],
+      features: [
+        FEATURE_SESSION_EXTENSIONS,
+        ...(this.opts.approver ? [FEATURE_REMOTE_APPROVALS, FEATURE_APPROVAL_GRANTS] : []),
+      ],
     };
   }
 

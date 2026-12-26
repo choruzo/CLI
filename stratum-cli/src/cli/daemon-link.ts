@@ -85,3 +85,22 @@ export function createCliBridge(opts: {
     ...opts.overrides,
   });
 }
+
+/** Un traspaso solicitado por la persona también funciona si no había daemon
+ * al abrir el chat. Se espera al registro del puente, nunca se repite el commit. */
+export async function detachToDaemon(bridge: PeerHostBridge) {
+  if (!bridge.connected) {
+    try {
+      if ((await locateLiveDaemon()).status !== 'found') await startDaemonAndWait(15000);
+      const until = Date.now() + 10000;
+      while (!bridge.connected && !bridge.handedOff && Date.now() < until) await sleep(100);
+    } catch {
+      return {
+        status: 'kept',
+        code: 'UNAVAILABLE',
+        message: 'No se pudo iniciar stratumd.',
+      } as const;
+    }
+  }
+  return bridge.detach();
+}

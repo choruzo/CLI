@@ -188,6 +188,7 @@ describe('el webview solo conoce el contrato', () => {
       'desktop_revert_plan',
       'desktop_revoke_grant',
       'desktop_save_pasted_image',
+      'desktop_session_extensions',
       'desktop_session_turns',
       'desktop_set_agent',
       'desktop_set_model',

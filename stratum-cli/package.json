@@ -34,11 +34,19 @@
   "license": "Apache-2.0",
   "author": "Javier (choruzo)",
   "type": "module",
+  "exports": {
+    "./plugin": {
+      "types": "./dist/plugin.d.ts",
+      "import": "./dist/plugin.js"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "stratum": "./dist/index.js"
   },
   "files": [
     "dist/",
+    "examples/plugins/docker.mjs",
     "evals/scenarios/",
     "skills/",
     "connectors/",
@@ -70,6 +78,8 @@
     "tui:approvals": "node scripts/tui/daemon-approvals.mjs",
     "tui:pause": "node scripts/tui/daemon-pause.mjs",
     "tui:detach": "node scripts/tui/daemon-detach.mjs",
+    "tui:pl5": "node scripts/tui/pl5.mjs",
+    "tui:plugins": "node scripts/tui/plugins.mjs",
     "release": "bash scripts/release.sh"
   },
   "dependencies": {

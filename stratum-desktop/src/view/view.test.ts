@@ -97,6 +97,7 @@ describe('composerMode: qué hace el campo, según el daemon y quien aloja la se
   it('una sesión de la terminal en reposo no se conduce desde aquí; cerrada, tampoco', () => {
     const peer = sampleSnapshot({ session: sampleSession({ currentRunId: null, state: 'idle' }) });
     expect(composerMode(connected(), peer)).toMatchObject({ kind: 'none', reason: expect.stringContaining('/detach') });
+    expect(composerMode(connected(), peer)).toMatchObject({ kind: 'none', reason: expect.stringContaining('/desktop') });
     const closed = sampleSnapshot({ session: sampleSession({ state: 'closed', currentRunId: null }) });
     expect(composerMode(connected(), closed).kind).toBe('none');
   });

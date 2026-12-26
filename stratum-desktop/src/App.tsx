@@ -47,6 +47,9 @@ import { ChangesPanel } from './components/code/ChangesPanel';
 import { CodeBar, GENERAL_AGENT } from './components/code/CodeBar';
 import { SubagentsPanel } from './components/code/SubagentsPanel';
 import { JobsPanel } from './components/code/JobsPanel';
+import { FEATURE_SESSION_EXTENSIONS } from './protocol';
+import { useExtensions } from './client/extensions';
+import { ExtensionsPanel, ExtensionDialogView } from './components/code/ExtensionsPanel';
 import { SetupPanel } from './components/code/SetupPanel';
 import { SideAnswer, type SideQuestion } from './components/code/SideAnswer';
 import { ProjectPicker } from './components/code/ProjectPicker';
@@ -423,6 +426,23 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
           : ui.pending.some((p) => p.kind === 'set-model' && p.sessionId === selectedId)
             ? 'Aplicando el cambio…'
             : null;
+  const extensionReason = !codeSession || !selectedId
+    ? 'Abre una sesión de código para ver sus extensiones.'
+    : codeSession.host.kind !== 'daemon'
+      ? 'Usa /desktop en la terminal de origen para traspasar la sesión.'
+      : connection.kind !== 'connected'
+        ? 'Sin conexión con Stratum.'
+        : !connection.features.includes(FEATURE_SESSION_EXTENSIONS)
+          ? 'Actualiza y reinicia stratumd para usar los paneles de plugins.'
+          : !connection.capabilities.includes('control')
+            ? 'Esta conexión no tiene permiso de control.'
+            : null;
+  const extensions = useExtensions(native, extensionReason ? null : selectedId);
+  const [pinned, setPinned] = useState<string[]>([]);
+  useEffect(() => setPinned([]), [selectedId, mode]);
+  const toggleExtension = (id: string) =>
+    setPinned((previous) => previous.includes(id) ? previous.filter((p) => p !== id) : [...previous, id]);
+
   // Los cambios del proyecto se releen al empezar y al acabar cada turno.
   const changesState = useChanges(
     native,
@@ -447,7 +467,11 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
 
   const onCommand = useCallback(
     (name: CommandName, arg: string) => {
+      if (name.startsWith('plugin:')) return codeLock ?? extensions.start('/' + name.slice(7), arg);
       switch (name) {
+        case 'panels':
+          openPanel('extensions');
+          return;
         case 'btw': {
           if (!selectedId) return 'Abre primero una sesión: la pregunta lateral es sobre su conversación.';
           if (!connected) return 'Sin conexión con Stratum.';
@@ -604,6 +628,7 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
       profiles,
       codeSession,
       codeLock,
+      extensions.start,
       stream.activeTurnId,
       project,
       draftAgent,
@@ -723,6 +748,18 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
             undoBlocked={codeLock}
           />
         );
+      case 'extensions':
+        return sidebar.open ? (
+          <ExtensionsPanel
+            key={selectedId ?? 'none'}
+            native={native}
+            extensions={extensions}
+            reason={extensionReason}
+            locked={codeLock}
+            pinned={pinned}
+            toggle={toggleExtension}
+          />
+        ) : null;
       case 'setup':
         return (
           <SetupPanel
@@ -887,6 +924,7 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
               onLoadOlder={() => selectedId && void loadOlder(native, selectedId)}
               onDismissNotice={uiActions.dismiss}
               onCommand={onCommand}
+              extensionCommands={extensions.commands}
               onVisibleTurn={setVisibleTurn}
               mode={mode}
               intro={mode === 'code' ? CODE_INTRO : CHAT_INTRO}
@@ -987,6 +1025,19 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
 
         <StatusBar connection={connection} session={snapshot?.session ?? selected} working={working} />
 
+        {extensions.state && (
+          <ExtensionDialogView
+            state={extensions.state}
+            answer={extensions.answer}
+            cancel={extensions.cancel}
+            locked={codeLock}
+            send={(text) => {
+              if (codeLock || !selectedId) return;
+              extensions.cancel();
+              void onSend(text, []);
+            }}
+          />
+        )}
         {settingsOpen && (
           <SettingsPanel
             native={native}

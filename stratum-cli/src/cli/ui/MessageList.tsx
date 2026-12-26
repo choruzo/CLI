@@ -9,6 +9,7 @@ import { SubagentBlock, type SubagentBlockState } from './SubagentBlock.js';
 import type { Verbosity } from './tool-groups.js';
 
 interface Props {
+  sideWidth?: number;
   completedItems: ConvItem[];
   currentItem: ConvItem | null;
   focusedBlockId?: string | null;
@@ -106,11 +107,13 @@ export function MessageList({
   availableRows,
   verbosity = 'standard',
   historyOnly = false,
+  sideWidth = 0,
 }: Props) {
   const { stdout } = useStdout();
   // §9: en terminales anchas el contenido se limita para no leer líneas de 200 chars.
   const { contentWidth } = resolveLayout(stdout.columns ?? 80, stdout.rows ?? 24);
 
+  const liveWidth = Math.min(contentWidth, (stdout.columns ?? 80) - sideWidth);
   const terminalRows = availableRows ?? stdout.rows ?? 24;
   const liveActionLimit = Math.max(1, Math.min(6, Math.floor((terminalRows - 8) / 2)));
   const liveActions =
@@ -125,7 +128,7 @@ export function MessageList({
   const inspectExpanded = inspectable ? (expandedBlockIds?.has(inspectable.id) ?? false) : false;
 
   return (
-    <Box flexDirection="column" flexGrow={1} paddingX={1} width={contentWidth}>
+    <Box flexDirection="column" flexGrow={1} paddingX={1} width={liveWidth}>
       <Static items={completedItems}>
         {(item, i) =>
           renderItem(
@@ -169,7 +172,7 @@ export function MessageList({
           liveTextLines,
           // `paddingX={1}` resta dos columnas: con el ancho entero, las líneas
           // que envuelven se contaban de menos y el turno vivo no cabía.
-          contentWidth - 2,
+          liveWidth - 2,
           liveActionLimit,
         )}
     </Box>

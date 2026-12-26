@@ -383,6 +383,11 @@ pub enum CallAction {
     /// Desktop (modo código) — `sessions.inspect`: cómo está montada la sesión.
     /// Solo lectura; nunca la monta.
     InspectSession { session_id: String },
+    /// PL5.5. Solo acciones declarativas de plugins ya cargados por el daemon.
+    SessionExtensions {
+        session_id: String,
+        action: ExtensionAction,
+    },
     /// Desktop (modo código) — `sessions.ask`: pregunta lateral sobre la
     /// conversación. La pregunta no se registra.
     AskSession {
@@ -460,6 +465,31 @@ pub struct RoutinePatch {
     pub clear_limits: bool,
 }
 
+/// Diálogos del plugin. No contiene rutas de carga, métodos IPC ni decisiones de aprobación.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ExtensionAction {
+    Catalog {},
+    Panel {
+        id: String,
+    },
+    Start {
+        name: String,
+        args: String,
+    },
+    Poll {
+        token: String,
+    },
+    Answer {
+        token: String,
+        step: u32,
+        values: Vec<String>,
+    },
+    Cancel {
+        token: String,
+    },
+}
+
 impl CallAction {
     pub fn name(&self) -> &'static str {
         match self {
@@ -517,6 +547,7 @@ impl CallAction {
             CallAction::BrowserNavigate { .. } => "browser-navigate",
             CallAction::SetSessionProfile { .. } => "set-session-profile",
             CallAction::InspectSession { .. } => "inspect-session",
+            CallAction::SessionExtensions { .. } => "session-extensions",
             CallAction::AskSession { .. } => "ask-session",
             CallAction::SessionTurns { .. } => "session-turns",
             CallAction::InitSession { .. } => "init-session",
@@ -561,6 +592,7 @@ impl CallAction {
                 | CallAction::WatchesPause { .. }
                 | CallAction::WatchesResume { .. }
                 | CallAction::WatchesRemove { .. }
+                | CallAction::SessionExtensions { .. }
                 | CallAction::SetAgent { .. }
                 | CallAction::SetReadOnly { .. }
                 | CallAction::CancelJob { .. }

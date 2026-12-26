@@ -97,6 +97,9 @@ export interface HelloParams {
   approverKey?: string;
 }
 
+/** Paneles y comandos interactivos de los plugins de la sesión de código. */
+export const FEATURE_SESSION_EXTENSIONS = 'session-extensions';
+
 /**
  * Extensión que el servidor anuncia en `core.hello.features` cuando tiene
  * configurada una forma de acreditar aprobadores: solo entonces una solicitud
@@ -404,6 +407,11 @@ export interface ProtocolMethods {
   'sessions.setProfile': Spec<
     Mutation & { sessionId: string; profile: string },
     { session: ProtocolSession }
+  >;
+  /** PL5.5. Diálogo privado de la conexión que lo inició, ajeno a las aprobaciones. */
+  'sessions.extensions': Spec<
+    { sessionId: string; action: import('./extensions.js').ExtensionAction },
+    import('./extensions.js').ExtensionView
   >;
   /**
    * Modo código — cómo está montada una sesión viva del daemon: perfil de
@@ -972,6 +980,7 @@ export const METHODS: Readonly<Record<MethodName, MethodInfo>> = {
   'sessions.setReadOnly': write('control'),
   'sessions.setProfile': write('control'),
   'sessions.inspect': read('observe'),
+  'sessions.extensions': write('control'),
   'sessions.ask': write('control'),
   'sessions.turns': read('observe'),
   'sessions.init': write('control'),

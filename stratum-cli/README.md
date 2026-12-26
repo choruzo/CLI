@@ -165,6 +165,8 @@ stratum stats [--days n]                Estadísticas locales de tus sesiones
 stratum daemon run|start|stop|status    Plano de control local (stratumd)          [beta]
 stratum ps [--json] [--watch]           Sesiones vivas que conoce el daemon        [beta]
 stratum approvals list|approve|deny|answer|set-key   Lo que esperan las sesiones   [beta]
+stratum run --background "tarea"       Iniciar en stratumd y devolver los identificadores
+stratum chat --daemon                  Chat alojado en stratumd desde el inicio
 stratum detach <id> · attach <id>       Pasar una sesión de chat al daemon y retomarla [beta]
 ```
 
@@ -188,10 +190,135 @@ Dentro de `stratum chat`:
 /provider <name>             Cambia de provider en la sesión activa
 /model                       Selecciona modelo (descubrimiento en vivo)
 /memory list|search|forget   Memoria de decisiones desde el chat
-/tools                       Tools disponibles, incluidas las MCP
+/tools                       Herramientas integradas, MCP y de plugins
+/plugins                     Plugins cargados, herramientas, comandos y avisos
+/reasoning [nivel]           Selector de esfuerzo de razonamiento del modelo activo
+/theme <nombre>              classic, ocean, orchid o light
+/context live                Muestra u oculta el panel de contexto en directo
+/sessions resume <id>        Guarda la sesión y abre la elegida en la misma terminal
 /context · /compact · /clear Gestión del contexto de la conversación
+/desktop                     Continuar la sesión en Desktop → Código
 /detach                      Pasa la sesión viva a stratumd (sigue sin esta terminal)  [beta]
 ```
+
+### Dejar el trabajo en segundo plano
+
+Para cerrar la terminal mientras el agente trabaja, arranca la tarea en `stratumd` desde el directorio del proyecto.
+
+```bash
+stratum run --background --read-only "Analiza @src/index.ts y resume sus dependencias"
+stratum ps
+stratum attach <id>
+```
+
+`-b` equivale a `--background`. La orden termina cuando el daemon acepta el turno. `--output-format json` devuelve `sessionId`, `runId`, `host` y `status`. El resultado llega a la sesión. Si el agente pide permiso o presenta un plan, queda a la espera de una respuesta en un cliente con permisos.
+
+Para una conversación interactiva usa `stratum chat --daemon`. Abre el cliente ligero de `attach`, con ayuda en `/help`. `/quit` desconecta ese cliente incluso durante un turno. `stratum chat --daemon --resume <id>` recupera una sesión del daemon con sus propios ajustes. `stratum attach <id>` se conecta a una sesión viva.
+
+Si ya estás en el chat local, espera a que acaben el turno y los trabajos pendientes. Escribe `/desktop` o `/detach`. Se inicia el daemon si hace falta y, cuando acepta el traspaso, el chat local sale. Abre **Desktop → Código** y selecciona la conversación de la terminal. Se conserva el identificador, la carpeta y el historial. No hace falta copiar ni importar nada. El traspaso no abre la ventana de Desktop.
+
+El daemon usa su entorno y sus plugins. Las variables, los procesos y las decisiones temporales de la terminal se quedan en ella. Para plugins de proyecto en el daemon, guarda primero una decisión con `stratum plugin trust`. Cerrar el cliente deja el trabajo en marcha. Apagar el daemon o el equipo interrumpe los turnos activos.
+
+### Referencias y preferencias
+
+Escribe `Revisa @src/main.ts` o `Compara @"mis notas.md" con @README.md`. Usa ↑ y ↓ para elegir un fichero y Tab para completar la referencia. Esc cierra las sugerencias y Retroceso justo después de completar retira la referencia entera. Al principio del mensaje, `@perfil tarea` sigue delegando en el perfil. Con `@./nombre` puedes elegir un fichero que se llame igual.
+
+El chat envía al modelo las rutas verificadas del proyecto, hasta doce distintas por mensaje. Para ver el contenido el agente usa `read_file` con sus permisos y filtros habituales. Los correos, las rutas inexistentes y los paquetes sin un fichero local coincidente quedan como texto. La búsqueda de sugerencias omite enlaces simbólicos, rutas sensibles, dependencias y directorios de compilación.
+
+`/reasoning` consulta `/models` y permite elegir con las flechas y Enter. También puedes escribir `/reasoning high`. Se respeta la lista de niveles del servidor cuando está disponible. Si anuncia `reasoning_effort` sin enumerar valores, verás las opciones de Stratum y un aviso. El servidor puede admitir solo algunas. Cuando el catálogo solo da el identificador, Stratum también reconoce la configuración explícita `provider.providers.<alias>.models.<id>.reasoningEffort`. Si falta información, se conserva el valor actual. El cambio se limita al proveedor y modelo del agente de esta sesión. `/reasoning default` recupera la configuración inicial o deja decidir al servidor. `none` solicita desactivar el razonamiento en los modelos que lo admiten.
+
+El tema se guarda en `tui.theme`. `light` aclara el fondo predeterminado y respeta un fondo personalizado. El panel `/context live` muestra el reparto estimado de tokens y el umbral de compresión. Al cambiar de sesión se renuevan el historial, los permisos, la traza y el identificador publicado en `stratumd`. Termina los trabajos en curso antes de cambiar.
+
+### Instalar y gestionar plugins
+
+```bash
+stratum plugin add <paquete-npm>
+stratum plugin list
+stratum plugin update [id]
+stratum plugin remove <id>
+```
+
+El id se obtiene del nombre, quitando el scope npm y el prefijo `stratum-plugin-`. Por ejemplo, `@equipo/stratum-plugin-revision` se gestiona como `revision`. `update` respeta la versión o etiqueta solicitada al instalar. La CLI omite los scripts de instalación y guarda la versión resuelta y la integridad del paquete. Solo `add` y `update` instalan dependencias. Los cambios se aplican con `/plugins reload` o al abrir otra sesión.
+
+En el chat local, `/plugins` muestra el estado, `/plugins disable <id>` suspende las contribuciones de un plugin y `/plugins enable <id>` las reactiva durante la sesión. Suspender un plugin no revierte código que ya se ejecutó. Usa `--no-plugins` para evitar su carga desde el inicio.
+
+Un paquete puede incluir `skills/<nombre>/SKILL.md`, `agents/<nombre>.md` y `commands/<nombre>.md` sin JavaScript. Tus skills y perfiles prevalecen sobre los de los paquetes y los del proyecto tienen la última palabra. Para crear `/revisar` sin instalar nada, guarda este texto en `~/.stratum/commands/revisar.md`.
+
+```markdown
+---
+description: Revisa un fichero y señala riesgos
+---
+Revisa $ARGUMENTS y propón pruebas para los cambios que sugieras.
+```
+
+Prueba `/revisar @src/index.ts`. Los argumentos se insertan como texto sin ejecutar el shell. Los nombres de comandos nativos están reservados.
+
+### Plugins y paneles durante el chat
+
+| Comando | Uso |
+|---|---|
+| `/plugins reload [id]` | Vuelve a cargar los registros, el prompt, las skills y los perfiles entre turnos. Sin id incluye las plantillas y descubre altas y bajas. |
+| `/plugins watch` | Activa o detiene la vigilancia de archivos en esta sesión. El chat espera a que acabes de escribir y el agente quede libre. |
+| `/plugins info <id>` y `/plugins errors` | Muestra la procedencia, los registros, los tiempos y los errores de carga o ejecución. |
+| `/panels` | Elige con ↑↓, fija u oculta con Espacio, abre el detalle con Enter y vuelve con Esc. |
+| `/panel pin <id>` y `/panel hide <id>` | Controla `git`, `context`, `agents`, `jobs`, `sessions` y los paneles de plugins. |
+| `/layout compact`, `/layout split` y `/layout reset` | Pliega, muestra la barra lateral o quita los paneles fijados. La barra se pliega automáticamente por debajo de 100 columnas o 18 filas. |
+
+La recarga conserva la conversación y las suspensiones de la sesión. Si falla la importación o el inicio de una versión nueva, se mantiene la anterior siempre que siga autorizada. Los plugins de un proyecto comparten una huella y se vuelven a comprobar en conjunto. La vigilancia omite el código modificado hasta que revises su huella con `/plugins reload`. Cambia de perfil con `/agent off` antes de recargar si usas un perfil aportado por un plugin.
+
+Desde este directorio puedes probar el [ejemplo Docker](examples/plugins/docker.mjs) con `node dist/index.js chat --plugin ./examples/plugins/docker.mjs`. Escribe `/panel pin docker` para ver los contenedores y `/docker` para consultar sus registros. Necesitas Docker en el PATH y acceso al motor.
+
+### Paneles y comandos en Desktop Código
+
+En una sesión de código alojada en `stratumd`, abre **Extensiones** en la barra lateral o escribe `/panels`. Despliega un panel para actualizarlo mientras esté visible. Ejecuta los comandos con sus argumentos desde esa vista o escribiendo `/` en el chat. `/plugins` muestra el montaje de la sesión.
+
+Para compartir el ejemplo Docker con Ink, configura `plugins.entries.docker.path` en `~/.stratum/.stratumrc.json` con la ruta absoluta de `examples/plugins/docker.mjs` y abre una sesión nueva. El daemon necesita acceso a Docker. Para plugins de proyecto, revisa su código y guarda la autorización con `stratum plugin trust`. El traspaso con `/desktop` conserva la conversación. Los argumentos locales `--plugin` y la autorización temporal se quedan en la terminal.
+
+Los selectores, formularios y visores se generan con la misma API. Esc cancela el comando. Si devuelve `{ prompt }`, Desktop muestra el texto antes de enviarlo y espera a que pulses **Enviar al agente**. Las confirmaciones de un plugin solo contestan a ese plugin.
+
+### Sesiones en vivo
+
+En el chat local, `/sessions live` abre las sesiones que publica `stratumd`. Elige con ↑↓ y pulsa Enter para seguir la conversación. Usa **P** para solicitar la pausa en el próximo punto seguro, **R** para reanudar y **Esc** para volver. La sesión local conserva su historial y su directorio.
+
+En el detalle, **I** envía una indicación al turno en curso o inicia otro en una sesión del daemon. **B** pasa las ejecuciones locales compatibles a segundo plano. **J** abre las tareas y **X** pide confirmar la cancelación de la seleccionada. **A** abre una aprobación, un plan o una pregunta pendiente. La clave de aprobador se escribe en un campo enmascarado para esa operación. Las solicitudes restringidas al origen se resuelven allí.
+
+### Autorizar plugins de proyecto
+
+El proyecto puede incluir `.stratum/plugins/`, entradas `plugins.entries` con rutas bajo esa carpeta y plantillas en `.stratum/commands/`. Antes de confiar, revisa el código y sus dependencias. Los plugins tienen los permisos del proceso de Stratum.
+
+- `chat` y `run` locales ofrecen confiar, saltar o denegar. Sin terminal se omiten los recursos sin autorización.
+- `stratum plugin trust` guarda la autorización de la versión actual. `stratum plugin untrust` recuerda el rechazo. Un cambio en los archivos, las dependencias o la sección de plugins invalida la decisión.
+- `--trust-project-plugins` autoriza solo una invocación local. `stratum init` y los asistentes embebidos permanecen sin plugins.
+- Los módulos de proyecto requieren un Node con `module.registerHooks` (22.15+ en la rama 22). Se rechazan enlaces simbólicos y rutas fuera de la carpeta de plugins. El límite es de 20 000 ficheros y 128 MiB por proyecto.
+
+### Crear un plugin
+
+Guarda este ejemplo como `saludo.mjs` y arranca `stratum chat --plugin ./saludo.mjs`. Escribe `/saludo Ana`. El comando contesta en local. El agente también puede invocar `plugin__ejemplo__saludar`.
+
+```js
+/** @type {import('stratum-cli/plugin').StratumPlugin} */
+export default {
+  id: 'ejemplo',
+  apiVersion: 1,
+  setup(api) {
+    api.registerCommand('saludo', {
+      description: 'Saludo local',
+      handler: nombre => ({ text: `Hola, ${nombre || 'mundo'}` }),
+    });
+    api.registerTool({
+      name: 'saludar',
+      description: 'Saluda por nombre',
+      parameters: { type: 'object', properties: { nombre: { type: 'string' } }, required: ['nombre'] },
+      execute({ nombre }) {
+        if (typeof nombre !== 'string') throw new Error('Falta el nombre');
+        return `Hola, ${nombre}`;
+      },
+    });
+  },
+};
+```
+
+El plugin ejecuta código dentro del proceso. Usa solo código de confianza. También puedes instalar el fichero en `~/.stratum/plugins/` o desactivar la carga con `--no-plugins`. Los autores pueden importar el tipo `StratumPlugin` o la función `definePlugin` desde `stratum-cli/plugin`. Los comandos pueden devolver `{ prompt }` para iniciar un turno. La API incluye `addPromptBlock`, `notify`, `dataDir` y el hook `compaction.context` para resúmenes en línea.
 
 ## Enlaces
 

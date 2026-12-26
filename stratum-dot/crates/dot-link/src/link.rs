@@ -275,6 +275,7 @@ const DESKTOP_METHODS: &[MainMethod] = &[
     // `/profile`, `/tools`, `/env` y `/plugins`).
     MainMethod::SessionsSetProfile,
     MainMethod::SessionsInspect,
+    MainMethod::SessionsExtensions,
     // Modo código: pregunta lateral (`/btw`), turnos deshacibles (`/rewind`),
     // pasar a segundo plano (Ctrl+B) y los `STRATUM.md` del proyecto.
     MainMethod::SessionsAsk,
@@ -1460,6 +1461,38 @@ fn call_request_as(
             Ok((
                 MainMethod::SessionsSetProfile,
                 json!({ "sessionId": session_id, "profile": profile, "operationId": operation_id }),
+            ))
+        }
+        CallAction::SessionExtensions { session_id, action } => {
+            use crate::ExtensionAction::*;
+            if !profile.methods().contains(&MainMethod::SessionsExtensions) {
+                return Err(invalid("Extensions require the Desktop profile."));
+            }
+            let ok = match action {
+                Catalog {} => true,
+                Panel { id } => valid_id(id),
+                Start { name, args } => {
+                    name.starts_with('/') && name.len() <= 64 && args.chars().count() <= 8000
+                }
+                Poll { token } | Cancel { token } => valid_id(token),
+                Answer {
+                    token,
+                    step,
+                    values,
+                } => {
+                    valid_id(token)
+                        && *step > 0
+                        && values.len() <= 1000
+                        && values.iter().all(|v| v.chars().count() <= 4000)
+                }
+            };
+            if !valid_id(session_id) || !ok {
+                return Err(invalid("Invalid plugin request."));
+            }
+            // Los diálogos son de esta conexión. No repetir ni guardar respuestas en la caché de operaciones.
+            Ok((
+                MainMethod::SessionsExtensions,
+                json!({"sessionId":session_id,"action":action}),
             ))
         }
         CallAction::InspectSession { session_id } => {
@@ -3217,6 +3250,23 @@ mod tests {
         );
         assert!(call_request(&profile("  "), "op").is_err());
         assert!(call_request(&profile(&"x".repeat(MAX_NAME_CHARS + 1)), "op").is_err());
+        let extensions = CallAction::SessionExtensions {
+            session_id: "ses_1".into(),
+            action: crate::ExtensionAction::Panel { id: "demo".into() },
+        };
+        assert_eq!(
+            desktop(&extensions, "op"),
+            (
+                MainMethod::SessionsExtensions,
+                json!({"sessionId":"ses_1","action":{"kind":"panel","id":"demo"}})
+            )
+        );
+        assert!(extensions.mutating());
+        assert!(call_request(&extensions, "op").is_err());
+        assert!(serde_json::from_value::<crate::ExtensionAction>(
+            json!({"kind":"start","name":"/x","args":"","path":"otro"})
+        )
+        .is_err());
         let inspect = CallAction::InspectSession {
             session_id: "ses_1".into(),
         };

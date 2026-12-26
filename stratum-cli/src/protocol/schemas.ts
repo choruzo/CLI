@@ -210,7 +210,7 @@ export const agentSchema: z.ZodType<ProtocolAgent> = z.object({
   name: z.string(),
   description: z.string(),
   mode: z.enum(['subagent', 'primary', 'all']),
-  origin: z.enum(['builtin', 'global', 'project']),
+  origin: z.enum(['builtin', 'plugin', 'global', 'project']),
   allowedTools: z.array(z.string()).nullable(),
   provider: z.string().optional(),
   model: z.string().optional(),
@@ -219,7 +219,7 @@ export const agentSchema: z.ZodType<ProtocolAgent> = z.object({
 export const skillSchema: z.ZodType<ProtocolSkill> = z.object({
   name: z.string(),
   description: z.string(),
-  scope: z.enum(['builtin', 'user', 'project']),
+  scope: z.enum(['builtin', 'plugin', 'user', 'project']),
   presets: z.array(z.enum(['coding', 'assistant', 'companion'])),
 });
 
@@ -1329,6 +1329,106 @@ export const handoffContextSchema: z.ZodType<ProtocolHandoffContext> = z
   })
   .strict();
 
+// PL5.5. Solo datos declarativos. Ningún código, credencial de aprobación ni ruta de carga.
+const { extensionAction, extensionView } = (() => {
+  const plugin = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
+  const token = z.string().uuid();
+  const panel = z.string().regex(/^(?:[a-z0-9-]{1,32}\.)?[a-z][a-z0-9-]{0,40}$/);
+  const name = z.string().regex(/^\/[a-zA-Z][\w-]{0,62}$/);
+  const step = z.number().int().positive();
+  const label = z.string().max(150);
+  const fraction = z.number().min(0).max(1);
+  const extensionAction = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('catalog') }).strict(),
+    z.object({ kind: z.literal('panel'), id: panel }).strict(),
+    z.object({ kind: z.literal('start'), name, args: z.string().max(8000) }).strict(),
+    z.object({ kind: z.literal('poll'), token }).strict(),
+    z
+      .object({
+        kind: z.literal('answer'),
+        token,
+        step,
+        values: z.array(z.string().max(4000)).max(1000),
+      })
+      .strict(),
+    z.object({ kind: z.literal('cancel'), token }).strict(),
+  ]);
+  const cells = z.array(z.string().max(500)).max(12);
+  const content = z.discriminatedUnion('type', [
+    z.object({ type: z.literal('text'), text: z.string().max(30000) }).strict(),
+    z
+      .object({
+        type: z.literal('progress'),
+        value: fraction,
+        label: z.string().max(500).optional(),
+      })
+      .strict(),
+    z
+      .object({ type: z.literal('table'), columns: cells.min(1), rows: z.array(cells).max(500) })
+      .strict(),
+    z.object({ type: z.literal('log'), lines: z.array(z.string().max(2000)).max(1000) }).strict(),
+    z.object({ type: z.literal('diff'), lines: z.array(z.string().max(2000)).max(1000) }).strict(),
+  ]);
+  const options = z.array(z.string().max(250)).min(1).max(1000);
+  const field = z
+    .object({
+      label: z.string().max(100),
+      required: z.boolean(),
+      value: z.string().max(4000),
+      error: z.string().max(160).optional(),
+    })
+    .strict();
+  const dialog = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('select'), title: label, options }).strict(),
+    z.object({ kind: z.literal('multiSelect'), title: label, options }).strict(),
+    z.object({ kind: z.literal('confirm'), title: label }).strict(),
+    z
+      .object({ kind: z.literal('form'), title: label, fields: z.array(field).min(1).max(20) })
+      .strict(),
+    z.object({ kind: z.literal('show'), title: label, content }).strict(),
+  ]);
+  const extensionView = z.discriminatedUnion('kind', [
+    z
+      .object({
+        kind: z.literal('catalog'),
+        panels: z
+          .array(
+            z
+              .object({
+                id: panel,
+                plugin,
+                title: z.string().max(70),
+                refreshInterval: z.number().min(1000).max(3600000),
+              })
+              .strict(),
+          )
+          .max(128),
+        commands: z
+          .array(z.object({ name, plugin, description: z.string().max(300) }).strict())
+          .max(256),
+      })
+      .strict(),
+    z.object({ kind: z.literal('panel'), id: panel, content }).strict(),
+    z
+      .object({
+        kind: z.literal('running'),
+        token,
+        plugin,
+        progress: z.object({ label, value: fraction }).strict().optional(),
+      })
+      .strict(),
+    z.object({ kind: z.literal('dialog'), token, plugin, step, dialog }).strict(),
+    z
+      .object({
+        kind: z.literal('done'),
+        text: z.string().max(30000).optional(),
+        prompt: z.string().max(30000).optional(),
+      })
+      .strict(),
+  ]);
+  return { extensionAction, extensionView };
+})();
+
 const sessionRef = z.object({ sessionId: id }).strict();
 const sessionMutation = z.object({ sessionId: id, operationId }).strict();
 const subscriptionRef = z.object({ subscriptionId: id }).strict();
@@ -1436,6 +1536,7 @@ export const PARAMS: { [M in MethodName]: z.ZodType<MethodParams<M>, z.ZodTypeDe
   'sessions.setReadOnly': z.object({ sessionId: id, readOnly: z.boolean(), operationId }).strict(),
   'sessions.setProfile': z.object({ sessionId: id, profile: name, operationId }).strict(),
   'sessions.inspect': sessionRef,
+  'sessions.extensions': sessionRef.extend({ action: extensionAction }),
   'sessions.ask': z
     .object({
       sessionId: id,
@@ -1806,6 +1907,7 @@ export const RESULTS: { [M in MethodName]: z.ZodType<MethodResult<M>, z.ZodTypeD
   'sessions.setAgent': sessionResult,
   'sessions.setReadOnly': sessionResult,
   'sessions.setProfile': sessionResult,
+  'sessions.extensions': extensionView,
   'sessions.inspect': z.object({ inspection: sessionInspectionSchema }),
   'sessions.ask': z.object({
     answer: z.string().max(ASK_LIMITS.answerChars),

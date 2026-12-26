@@ -23,6 +23,8 @@ export type CommandName =
   | 'tools'
   | 'env'
   | 'plugins'
+  | 'panels'
+  | `plugin:${string}`
   | 'btw'
   | 'bg'
   | 'rewind'
@@ -79,6 +81,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: 'tools', description: 'Ver las tools de esta sesión (integradas y MCP)', mode: 'code' },
   { name: 'mcp', args: '[reload]', description: 'Ver los servers MCP de esta sesión o recargarlos', mode: 'code' },
   { name: 'env', description: 'Ver los entornos definidos, sus reglas y el contexto activo', mode: 'code' },
+  { name: 'panels', description: 'Ver los paneles y comandos interactivos de plugins', mode: 'code' },
   { name: 'plugins', description: 'Ver los plugins de esta sesión y los omitidos', mode: 'code' },
   { name: 'changes', description: 'Ver los cambios del árbol de trabajo (git)', mode: 'code' },
   {
@@ -120,28 +123,43 @@ export function imageRequest(description: string): string {
   return `Genera una imagen: ${description.trim()}`;
 }
 
+export function commandLabel(cmd: SlashCommand) {
+  return cmd.name.startsWith('plugin:') ? cmd.name.slice(7) : cmd.name;
+}
+
 /**
  * Comandos que encajan con lo escrito, o `null` si no hay que mostrar el menú:
  * solo mientras se escribe el nombre (empieza por `/` y aún no hay espacio).
  */
-export function matchCommands(input: string, mode: AppMode = 'chat'): SlashCommand[] | null {
+export function matchCommands(
+  input: string,
+  mode: AppMode = 'chat',
+  extra: SlashCommand[] = [],
+): SlashCommand[] | null {
   if (!input.startsWith('/') || /\s/.test(input)) return null;
   const q = input.slice(1).toLowerCase();
-  return commandsFor(mode).filter((c) => c.name.startsWith(q));
+  const all = mode === 'code' ? [...commandsFor(mode), ...extra] : commandsFor(mode);
+  const hits = all.filter((c) => commandLabel(c).toLowerCase().startsWith(q));
+  const exact = hits.findIndex((c) => commandLabel(c).toLowerCase() === q);
+  if (exact > 0) hits.unshift(...hits.splice(exact, 1));
+  return hits;
 }
 
-export type ParsedCommand =
-  | { ok: true; name: CommandName; arg: string }
-  | { ok: false; error: string };
+export type ParsedCommand = { ok: true; name: CommandName; arg: string } | { ok: false; error: string };
 
 /** `null` si no es un comando (no empieza por `/`): se envía como mensaje. */
-export function parseCommand(text: string, mode: AppMode = 'chat'): ParsedCommand | null {
+export function parseCommand(text: string, mode: AppMode = 'chat', extra: SlashCommand[] = []): ParsedCommand | null {
   const trimmed = text.trim();
   if (!trimmed.startsWith('/')) return null;
   const match = /^\/(\S+)\s*([\s\S]*)$/.exec(trimmed);
   const name = match?.[1]?.toLowerCase() ?? '';
   // `/etc/hosts no arranca…` es un mensaje, no un comando.
-  if (!/^[a-z][a-z_-]*$/.test(name)) return null;
+  if (mode === 'code' && !SLASH_COMMANDS.some((c) => c.name === name)) {
+    const plugin =
+      extra.find((c) => commandLabel(c) === match?.[1]) ?? extra.find((c) => commandLabel(c).toLowerCase() === name);
+    if (plugin) return { ok: true, name: plugin.name, arg: (match?.[2] ?? '').trim() };
+  }
+  if (!/^[a-z][a-z0-9_-]*$/.test(name)) return null;
   const cmd = SLASH_COMMANDS.find((c) => c.name === name);
   if (!cmd) return { ok: false, error: `Comando desconocido: /${name}. Escribe / para ver los disponibles.` };
   if (cmd.mode && cmd.mode !== mode) {

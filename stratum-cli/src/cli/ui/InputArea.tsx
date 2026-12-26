@@ -37,8 +37,11 @@ export function InputArea({ value, onChange, onSubmit, disabled, steering, reset
           value={value}
           onChange={onChange}
           onSubmit={onSubmit}
-          placeholder={steering ? '' : 'Escribe un mensaje o / para comandos…'}
+          placeholder={
+            steering ? '' : 'Escribe un mensaje o / para comandos · @ ficheros y perfiles…'
+          }
           focus={!disabled}
+          fileReferences
           showCursor
         />
       )}

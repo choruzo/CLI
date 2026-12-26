@@ -7,6 +7,7 @@ export default defineConfig([
   {
     entry: {
       index: 'src/cli/index.ts',
+      plugin: 'src/plugins/api.ts',
       // M20: server de fixtures de Renfe para `stratum eval` (nunca va en la imagen de la caja).
       'eval-connectors/renfe': 'src/connector-servers/renfe/fixture-server.ts',
       // M24: los demás, con fixtures o contra el mundo falso de los evals (tampoco van en la imagen).
@@ -20,6 +21,7 @@ export default defineConfig([
     format: ['esm'],
     target: 'node22',
     clean: true,
+    dts: { entry: { plugin: 'src/plugins/api.ts' } },
     shims: true,
     splitting: false,
     bundle: true,
