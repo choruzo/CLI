@@ -14,17 +14,13 @@ locales. El asistente de Dot trabaja en una caja con su propia memoria.
 
 | Entrega | Alcance |
 |---|---|
-| [CLI 0.19.0](../stratum-cli/CHANGELOG.md) | Evaluaciones del asistente, razonamiento por modelo y control de lecturas repetidas |
+| [CLI 0.20.0](../stratum-cli/CHANGELOG.md) | Documentos, OCR, informes y vigilantes de Drive en la caja v22 |
 | [Desktop 0.12.0](../stratum-desktop/CHANGELOG.md) | Chat y Código, ajustes de listas y proveedores, permisos temporales, `/init`, `/mcp reload` y panel de subagentes |
-| [Dot 0.5.0](../stratum-dot/CHANGELOG.md) | Preliminar. Chat con aprobaciones, agenda Today, memoria, sesiones, sistema y grabación de notas |
+| [Dot 0.6.0](../stratum-dot/CHANGELOG.md) | Preliminar. Adjuntos múltiples, descargas aprobadas y rutinas por cambios |
 
 ### Próximos trabajos
 
-1. **M26, documentos**. [M26.1](../docs/dot.md#documentos-en-el-asistente-m26-en-desarrollo) ya permite recibir y leer documentos en la caja desde Dot y Telegram. El 26 de diciembre se verificó la recepción por `getUpdates` de una factura reenviada por el usuario. Queda la publicación conjunta de CLI y Dot.
-   - **M26.2** está implementada, pendiente de publicación. La caja v19 genera XLSX, DOCX y PDF, edita copias sencillas y permite [entregarlas en Dot y Telegram](../docs/dot.md#formatos-y-límites-de-edición) con aprobación en Dot. En la prueba real se verificaron los importes y las descargas de Excel y PDF en ambos clientes.
-   - **M26.3** está implementada, pendiente de publicación. La caja v20 añade [OCR de escaneos y análisis visual](../docs/dot.md#m263--escaneos-imágenes-y-tablas) de páginas PDF, PNG y JPEG.
-   - **M26.4** está implementada, pendiente de publicación. La caja v21 permite [comparar varios adjuntos, citar fuentes y gestionar copias y versiones](../docs/dot.md#m264--comparar-documentos-y-gestionar-copias).
-   - **M26.5** está implementada para [Google Drive e informes por cambios](../docs/dot.md#m265--google-drive-e-informes-por-cambios) con la caja v22. Queda validar la autorización y la revocación en una cuenta real antes de publicar. SharePoint sigue como candidato.
+1. **M26, documentos**. CLI 0.20.0 y Dot 0.6.0 incluyen las cinco fases del [flujo de documentos](../docs/dot.md#documentos-en-el-asistente-m26). Se verificaron la recepción de álbumes, la comparación de versiones y la entrega de informes en Dot y Telegram. Queda validar la autorización y la revocación de [Google Drive](../docs/dot.md#m265--google-drive-e-informes-por-cambios) con una cuenta real y probar las confirmaciones de gestión de versiones en Dot. SharePoint sigue como candidato.
 2. **M29, asistente doméstico**. Antes de entrenar de nuevo, medir «Calíope» con el reSpeaker, voces reales con permiso y ruido de casa. Quedan el satélite, el reconocimiento de personas y la separación de sus conversaciones, memoria y conectores.
 
 Otros pendientes sin fecha

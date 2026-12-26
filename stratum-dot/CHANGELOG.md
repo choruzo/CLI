@@ -4,6 +4,16 @@ Cambios de cada versión de Stratum Dot, el cockpit de escritorio de `stratumd`,
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [0.6.0] — 2026-12-26
+
+Versión preliminar. Las funciones de documentos requieren **Stratum CLI 0.20.0** y la caja v22.
+
+### Añadido
+- Arrastra hasta diez documentos a la ventana. Revisa la lista y pulsa *Share with box* para añadir las copias al borrador. Puedes preguntar por diferencias entre facturas o pedir un informe.
+- El chat muestra los archivos generados y permite descargar la copia aprobada. Cada entrega se confirma por separado y llega también a los chats privados de Telegram vinculados cuando el canal está activo.
+- En *Today* puedes usar el horario `watch` para ejecutar una rutina cuando se active un vigilante. Con Google Drive puedes actualizar un informe al cambiar una fuente.
+- *Memory* indica cuándo sigue en curso el resumen de la conversación anterior.
+
 ## [0.5.0] — 2026-12-25
 
 Pre-release, sigue siendo experimental. Va con **Stratum CLI 0.18.0** (revisión 4 del protocolo); con la 0.17.0 funciona y avisa de que el daemon es más viejo. Desde la 0.4.0, llega por el auto-update.

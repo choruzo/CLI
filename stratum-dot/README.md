@@ -7,6 +7,9 @@ sesiones vivas de `stratumd` —las que aloja el daemon y las que publican `stra
 **contestar lo que una sesión espera de ti** —aprobaciones, preguntas y planes— desde el
 *Approval Center*, desbloqueándolo con tu clave de aprobador en una ventana aparte.
 
+Con **Dot 0.6.0 y CLI 0.20.0** puedes arrastrar documentos al chat, comparar facturas y
+descargar informes aprobados. Consulta la [guía de documentos, Telegram y Google Drive](../docs/dot.md#documentos-en-el-asistente-m26).
+
 Dot es un **cliente del Stratum Protocol** y nada más: no aloja sesiones, no tiene runtime y se
 puede cerrar sin que cambie nada. Arquitectura, ciclo de vida, frontera de seguridad y
 limitaciones: [`docs/dot.md`](../docs/dot.md). Contrato: [`docs/protocol.md`](../docs/protocol.md).

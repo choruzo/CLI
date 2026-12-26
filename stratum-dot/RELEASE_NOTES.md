@@ -3,19 +3,19 @@
 
 Stratum Dot es el cockpit de escritorio de `stratumd` y, desde la 0.2.0, también tu **asistente**: una ventana pequeña y un icono en la bandeja para ver las sesiones vivas de Stratum —las que aloja el daemon y las que publican `stratum chat` y `stratum run` desde una terminal—, conversar con el agente, contestar lo que te pide y dejarle tareas a su asistente, que trabaja en una caja aislada.
 
-## Novedades de la 0.5.0
+## Novedades de la 0.6.0
 
-- **Rediseño**: cinco secciones siempre a la vista —*Chat*, *Today*, *Memory*, *Sessions* y *System*— y aspecto nuevo, en oscuro y en claro. *Today* junta recordatorios, rutinas y vigilantes en una agenda.
-- **Aprobar, contestar y decidir planes desde el chat**, con la misma confirmación en ventana nativa que el Approval Center.
-- **Reposo y escucha**: con la conversación callada, Dot dice qué te espera y qué viene después; mientras grabas una nota de voz, las capas del logo se mueven con tu voz.
-- Los pasos seguidos y bien acabados se pliegan en una línea; los que fallan se ven siempre.
-- Arreglado: en la ventana por defecto no se podían pulsar *Telegram*, *Connectors* ni *Health*.
+- **Documentos en el chat.** Arrastra hasta diez archivos de 10 MiB cada uno, revisa la lista y pulsa *Share with box*. También puedes enviar un álbum de documentos desde Telegram.
+- **Lectura y comparación.** Pide al asistente que compare facturas, cite páginas y celdas o lea un escaneo con OCR. Con un modelo que admita visión puede contrastar el texto con la imagen.
+- **Informes y descargas.** Crea un Excel, un Word o un PDF y descarga la copia desde el chat. Revisa los destinatarios antes de aprobar cada entrega. Con Telegram activo, el archivo completo se envía a todos los chats privados vinculados.
+- **Rutinas por cambios.** En *Today*, el horario `watch` permite ejecutar una rutina cuando se active un vigilante. El nuevo conector de Google Drive permite actualizar informes al cambiar una fuente. Se ha probado con respuestas simuladas de Google. Consulta los [permisos y la configuración](https://github.com/choruzo/CLI/blob/dot-v0.6.0/docs/dot.md#m265--google-drive-e-informes-por-cambios).
+- *Memory* indica cuándo se está resumiendo la conversación anterior.
 
-Desde la 0.4.0, Dot se actualiza solo: *Install and restart* en el aviso.
+Para actualizar Dot, elige *Install and restart*. Actualiza también la CLI y reinicia el daemon cuando terminen tus tareas.
 
 ## Requisitos
 
-- **Stratum CLI 0.18.0** (con la 0.17.0 funciona, con un aviso), instalada aparte y con `stratum` en el `PATH`: `npm install -g stratum-cli` (Node.js 22 o posterior). Dot no la lleva dentro: arranca el daemon con `stratum daemon start` si no hay uno en marcha, y sin la CLI solo puede observar un daemon que arranque otro.
+- **Stratum CLI 0.20.0** para usar documentos, instalada aparte y con `stratum` en el `PATH`: `npm install -g stratum-cli` (Node.js 22 o posterior). Dot no la lleva dentro: arranca el daemon con `stratum daemon start` si no hay uno en marcha, y sin la CLI solo puede observar un daemon que arranque otro.
 - Un provider configurado en la CLI (`stratum provider add …`): Dot no tiene ajustes propios.
 - Para la caja del asistente: **Podman** o Docker instalado y `"box": { "enabled": true }` en la config global de la CLI. La primera vez, arrancarla construye la imagen (tarda unos minutos). Sin caja, el asistente conversa pero no ejecuta nada.
 - Para que use la pantalla de la caja: un modelo con visión declarada en `provider.providers.<alias>.models.<id>.vision` de la config de la CLI.

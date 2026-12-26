@@ -1003,13 +1003,20 @@ pub async fn dot_document_download<R: Runtime>(
 ) -> Result<String, CommandError> {
     use tauri::Manager;
     main_window(&window)?;
-    let failed = || CommandError::new(CommandErrorKind::NotSent, "Could not download the document.");
+    let failed = || {
+        CommandError::new(
+            CommandErrorKind::NotSent,
+            "Could not download the document.",
+        )
+    };
     let home = dot_link::discovery::home_dir().ok_or_else(failed)?;
     let downloads = window.path().download_dir().map_err(|_| failed())?;
-    tauri::async_runtime::spawn_blocking(move || crate::documents::download(&document_id, &home, &downloads))
-        .await
-        .map_err(|_| failed())?
-        .map_err(|reason| CommandError::new(CommandErrorKind::NotSent, reason))
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::documents::download(&document_id, &home, &downloads)
+    })
+    .await
+    .map_err(|_| failed())?
+    .map_err(|reason| CommandError::new(CommandErrorKind::NotSent, reason))
 }
 
 #[tauri::command]

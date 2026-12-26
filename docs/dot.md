@@ -1,28 +1,27 @@
 # Stratum Dot
 
-En **0.5.0** la navegación se reparte entre *Chat*, *Today*, *Memory*, *Sessions* y
+Desde **0.5.0** la navegación se reparte entre *Chat*, *Today*, *Memory*, *Sessions* y
 *System*. Desde el chat puedes grabar una nota de voz, resolver solicitudes y abrir
 otra conversación. *Today* reúne recordatorios, rutinas y vigilantes. *System* agrupa
 el diagnóstico, los conectores, Telegram y las actualizaciones. Las secciones por
 hito describen cómo evolucionó la aplicación. Consulta también el
 [historial de versiones](../stratum-dot/CHANGELOG.md) y el [roadmap](../CLI-DOC/Roadmap.md).
 
-## Documentos en el asistente (M26, en desarrollo)
+## Documentos en el asistente (M26)
 
 | Fase | Qué permite hacer | Estado |
 |---|---|---|
-| M26.1 | Compartir un documento desde Dot o Telegram y leer su texto dentro de la caja | Implementada, sin publicar |
-| M26.2 | Crear, editar y exportar documentos y recibir los archivos resultantes en Dot o Telegram | Implementada, sin publicar |
-| M26.3 | Leer escaneos mediante OCR e interpretar imágenes, gráficos y tablas complejas | Implementada, sin publicar |
-| M26.4 | Adjuntar varios archivos, compararlos, citar fuentes y gestionar versiones y copias | Implementada, sin publicar |
-| M26.5 | Importar desde Google Drive y actualizar informes al cambiar una fuente | Implementada, sin publicar |
+| M26.1 | Compartir un documento desde Dot o Telegram y leer su texto dentro de la caja | CLI 0.20.0 y Dot 0.6.0 |
+| M26.2 | Crear, editar y exportar documentos y recibir los archivos resultantes en Dot o Telegram | CLI 0.20.0 y Dot 0.6.0 |
+| M26.3 | Leer escaneos mediante OCR e interpretar imágenes, gráficos y tablas complejas | CLI 0.20.0 y Dot 0.6.0 |
+| M26.4 | Adjuntar varios archivos, compararlos, citar fuentes y gestionar versiones y copias | CLI 0.20.0 y Dot 0.6.0 |
+| M26.5 | Importar desde Google Drive y actualizar informes al cambiar una fuente | CLI 0.20.0 y Dot 0.6.0 |
 
 ### M26.1 · Compartir y leer un documento
 
-Se requiere el código posterior a CLI 0.19.0 y Dot 0.5.0 y la imagen de la caja
-v18. Las versiones publicadas el 25 de diciembre aún no incluyen esta función.
-Con la imagen v18 la respuesta al documento llega como texto. La generación y
-entrega de archivos de M26.2 requiere la imagen v19 y los clientes actualizados.
+Instala **CLI 0.20.0** y **Dot 0.6.0** para usar las cinco fases con la caja v22.
+Si actualizas desde una versión anterior, deja que terminen los trabajos activos
+y reinicia el daemon. El primer arranque de la caja puede tardar unos minutos.
 
 - **Dot**. Arrastra un archivo a la ventana principal. Revisa el nombre y pulsa
   *Share with box* para copiarlo a la carpeta compartida. Dot añade la referencia
@@ -131,7 +130,7 @@ ni imágenes de más de 20 megapíxeles o de más de 16 000 píxeles por lado.
 
 ### M26.4 · Comparar documentos y gestionar copias
 
-Usa la caja v21 o posterior y las versiones de desarrollo de la CLI y Dot. Cada lote admite
+Usa la caja v22 con CLI 0.20.0 y Dot 0.6.0. Cada lote admite
 hasta diez archivos de 10 MiB cada uno. El asistente recibe referencias a copias
 con nombres aleatorios. Los nombres originales se quedan fuera del mensaje.
 

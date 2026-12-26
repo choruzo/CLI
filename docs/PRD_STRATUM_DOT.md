@@ -2,7 +2,7 @@
 
 > **Actualización del 26 de diciembre de 2026.** El estado de los tres clientes está en
 > [el roadmap](../CLI-DOC/Roadmap.md). El orden de noviembre queda actualizado tras las
-> mediciones de M24. Las fases M26.1 a M26.5 están implementadas y pendientes de publicación.
+> mediciones de M24. CLI 0.20.0 y Dot 0.6.0 incluyen las fases M26.1 a M26.5.
 > M29 sigue en fase de medición. La congelación indicada más
 > abajo corresponde al diseño inicial.
 
@@ -3435,32 +3435,32 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
        aprobaciones, no solo la voz.
 
 - **M26 — Documentos** [propuesto 2026-11-20, dividido en cinco fases el 2026-12-25].
-  - **M26.1 · Recepción, aislamiento y lectura textual** (implementada, sin publicar).
+  - **M26.1 · Recepción, aislamiento y lectura textual** (CLI 0.20.0 y Dot 0.6.0).
     Dot confirma la copia antes de añadir la referencia al borrador. Telegram recibe
     el archivo y su pie en el chat privado emparejado. Se admite un archivo de hasta
     10 MiB por envío. La imagen v18 incorpora `stratum-read` para PDF, Office Open XML
     y OpenDocument. Se verificaron la descarga, la lectura con un modelo real y las
     respuestas en ambos clientes. El 26 de diciembre se recibió por `getUpdates`
     un DOCX reenviado por el usuario y se verificó que coincidía con el original.
-    [Flujo, límites y pruebas](dot.md#documentos-en-el-asistente-m26-en-desarrollo).
-  - **M26.2 · Generación, edición, exportación y entrega** (implementada, sin publicar).
+    [Flujo, límites y pruebas](dot.md#documentos-en-el-asistente-m26).
+  - **M26.2 · Generación, edición, exportación y entrega** (CLI 0.20.0 y Dot 0.6.0).
     La caja v19 crea XLSX, DOCX y PDF con `stratum-write` y reconstruye una copia
     de hojas y documentos sencillos sin sobrescribir el original. `send_document`
     exige aprobación en Dot antes de ofrecer la descarga y enviar la copia a
     los chats vinculados. En la [prueba real](dot.md#formatos-y-límites-de-edición)
     del 26 de diciembre se comprobaron el importe de la factura, las dos aprobaciones
     y la coincidencia de las descargas de Excel y PDF en Dot y Telegram.
-  - **M26.3 · OCR y análisis visual** (implementada, sin publicar).
+  - **M26.3 · OCR y análisis visual** (CLI 0.20.0 y Dot 0.6.0).
     `inspect_document` lee una página PDF o una imagen PNG/JPEG en la caja v20.
     El modelo recibe OCR local y, si tiene visión declarada, una imagen para
     contrastar valores, gráficos y tablas con la página de origen. Debe señalar
     las partes dudosas o ilegibles. [Alcance y pruebas](dot.md#m263--escaneos-imágenes-y-tablas).
-  - **M26.4 · Varios adjuntos y gestión de archivos** (implementada, sin publicar).
+  - **M26.4 · Varios adjuntos y gestión de archivos** (CLI 0.20.0 y Dot 0.6.0).
     Dot y Telegram agrupan hasta diez documentos. La caja v21 compara versiones
     con referencias de página o celda. El asistente lista copias, guarda versiones,
     las recupera y permite eliminar una copia concreta con aprobación en Dot.
     [Flujo, límites y pruebas](dot.md#m264--comparar-documentos-y-gestionar-copias).
-  - **M26.5 · Integraciones, sincronización y automatizaciones** (implementada para Drive, sin publicar).
+  - **M26.5 · Integraciones, sincronización y automatizaciones** (Google Drive en CLI 0.20.0 y Dot 0.6.0).
     La caja v22 incorpora Google Drive con autorización independiente y fuentes
     por alias. Los vigilantes detectan cambios de revisión y pueden lanzar una
     rutina sin temporizador. Se probó la retirada del acceso con Drive simulado.

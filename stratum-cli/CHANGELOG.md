@@ -6,6 +6,19 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 > Las versiones anteriores a la 0.2.1-beta.0 solo existen como tags de git: la primera publicación en npm fue la 0.2.1-beta.0.
 
+## [0.20.0] — 2026-12-26
+
+Para usar las funciones de documentos, actualiza también a **Dot 0.6.0**. Se mantiene la revisión 4 del protocolo.
+
+### Añadido
+- **Documentos en Dot y Telegram.** El asistente admite hasta diez archivos por lote, de 10 MiB cada uno. Lee PDF, Office y OpenDocument, compara versiones y cita páginas, párrafos o celdas. Puede examinar escaneos e imágenes con OCR local y, si el modelo admite visión, contrastarlos con la página original.
+- **Informes y copias.** La caja genera XLSX, DOCX y PDF. El asistente puede editar copias sencillas, guardar versiones privadas y recuperarlas. La entrega de cada archivo requiere confirmación en Dot. Si Telegram está activo, la copia completa llega a todos los chats privados vinculados.
+- **Google Drive.** El conector independiente `drive` importa archivos autorizados por alias. El horario `watch` permite que una rutina se ejecute al cambiar la revisión de la fuente, sin un temporizador adicional. Consulta la [guía de documentos](https://github.com/choruzo/CLI/blob/v0.20.0/docs/dot.md#documentos-en-el-asistente-m26).
+
+### Cambios a tener en cuenta
+- Reinicia el daemon tras actualizar la CLI cuando hayan terminado los trabajos en curso. Al arrancar la caja predeterminada se construye la imagen v22 si aún no está disponible.
+- El permiso de Google abarca la lectura de la cuenta. Stratum limita las importaciones a los alias configurados. Se ha probado la integración con respuestas simuladas de Google. Queda validar la autorización y la revocación en una cuenta real.
+
 ## [0.19.0] — 2026-12-25
 
 Compatible con Desktop 0.12.0 y Dot 0.5.0. Se mantiene la revisión 4 del protocolo.
