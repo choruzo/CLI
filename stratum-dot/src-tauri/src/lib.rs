@@ -182,6 +182,7 @@ pub fn run() {
             commands::dot_quit,
             commands::dot_voice_start,
             commands::dot_document_share,
+            commands::dot_document_download,
             commands::dot_voice_stop,
             commands::dot_voice_cancel,
             commands::dot_voice_level,
@@ -219,7 +220,7 @@ pub fn run() {
                 if window.label() == "main" {
                     if let Some(state) = window.try_state::<DotState>() {
                         let payload = match state.document.offer(paths) {
-                            Ok((nonce, name)) => serde_json::json!({"type":"document", "nonce":nonce, "name":name}),
+                            Ok((nonce, names)) => serde_json::json!({"type":"document", "nonce":nonce, "names":names}),
                             Err(error) => serde_json::json!({"type":"document", "error":error}),
                         };
                         let _ = window.app_handle().emit_to("main", DOT_EVENT, payload);

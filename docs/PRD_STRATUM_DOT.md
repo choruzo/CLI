@@ -1,9 +1,9 @@
 # PRD — Stratum Dot
 
-> **Actualización del 25 de diciembre de 2026.** El estado de los tres clientes está en
+> **Actualización del 26 de diciembre de 2026.** El estado de los tres clientes está en
 > [el roadmap](../CLI-DOC/Roadmap.md). El orden de noviembre queda actualizado tras las
-> mediciones de M24. M26.1 está implementada y pendiente de publicación. La siguiente
-> fase prevista es M26.2. M29 sigue en fase de medición. La congelación indicada más
+> mediciones de M24. Las fases M26.1 a M26.5 están implementadas y pendientes de publicación.
+> M29 sigue en fase de medición. La congelación indicada más
 > abajo corresponde al diseño inicial.
 
 > Cockpit de escritorio del harness Stratum.
@@ -3440,25 +3440,32 @@ Mismo orden que hasta ahora: cada hito se demuestra sin interfaz antes de pintar
     el archivo y su pie en el chat privado emparejado. Se admite un archivo de hasta
     10 MiB por envío. La imagen v18 incorpora `stratum-read` para PDF, Office Open XML
     y OpenDocument. Se verificaron la descarga, la lectura con un modelo real y las
-    respuestas en ambos clientes. Falta recibir por `getUpdates` un documento enviado
-    por el usuario y publicar las versiones compatibles de CLI y Dot.
+    respuestas en ambos clientes. El 26 de diciembre se recibió por `getUpdates`
+    un DOCX reenviado por el usuario y se verificó que coincidía con el original.
     [Flujo, límites y pruebas](dot.md#documentos-en-el-asistente-m26-en-desarrollo).
-  - **M26.2 · Generación, edición, exportación y entrega** (siguiente fase).
-    Crear y editar documentos en la caja, conservar el original y exportar el
-    resultado. El usuario podrá descargarlo en Dot o recibirlo como archivo en
-    Telegram. Para verificarlo, partir de una factura, generar una hoja de gastos
-    y un informe PDF y comprobar que ambos se abren y contienen los importes correctos.
-  - **M26.3 · OCR y análisis visual** (pendiente). Leer documentos escaneados,
-    imágenes, gráficos y tablas complejas. Verificar los valores extraídos frente
-    a las páginas de origen e indicar qué partes resultan ilegibles o dudosas.
-  - **M26.4 · Varios adjuntos y gestión de archivos** (pendiente). Comparar
-    documentos, citar el archivo y la página u hoja de procedencia, consultar
-    versiones y eliminar copias. Probar con dos versiones de una factura y
-    comprobar que se identifica el importe modificado y su origen.
-  - **M26.5 · Integraciones, sincronización y automatizaciones** (pendiente).
-    Conectar repositorios documentales autorizados. Google Drive y SharePoint
-    son candidatos. Usar rutinas y vigilantes para actualizar informes cuando
-    cambien las fuentes. Comprobar que revocar el acceso detiene la sincronización.
+  - **M26.2 · Generación, edición, exportación y entrega** (implementada, sin publicar).
+    La caja v19 crea XLSX, DOCX y PDF con `stratum-write` y reconstruye una copia
+    de hojas y documentos sencillos sin sobrescribir el original. `send_document`
+    exige aprobación en Dot antes de ofrecer la descarga y enviar la copia a
+    los chats vinculados. En la [prueba real](dot.md#formatos-y-límites-de-edición)
+    del 26 de diciembre se comprobaron el importe de la factura, las dos aprobaciones
+    y la coincidencia de las descargas de Excel y PDF en Dot y Telegram.
+  - **M26.3 · OCR y análisis visual** (implementada, sin publicar).
+    `inspect_document` lee una página PDF o una imagen PNG/JPEG en la caja v20.
+    El modelo recibe OCR local y, si tiene visión declarada, una imagen para
+    contrastar valores, gráficos y tablas con la página de origen. Debe señalar
+    las partes dudosas o ilegibles. [Alcance y pruebas](dot.md#m263--escaneos-imágenes-y-tablas).
+  - **M26.4 · Varios adjuntos y gestión de archivos** (implementada, sin publicar).
+    Dot y Telegram agrupan hasta diez documentos. La caja v21 compara versiones
+    con referencias de página o celda. El asistente lista copias, guarda versiones,
+    las recupera y permite eliminar una copia concreta con aprobación en Dot.
+    [Flujo, límites y pruebas](dot.md#m264--comparar-documentos-y-gestionar-copias).
+  - **M26.5 · Integraciones, sincronización y automatizaciones** (implementada para Drive, sin publicar).
+    La caja v22 incorpora Google Drive con autorización independiente y fuentes
+    por alias. Los vigilantes detectan cambios de revisión y pueden lanzar una
+    rutina sin temporizador. Se probó la retirada del acceso con Drive simulado.
+    Pendientes la validación con cuenta real y la decisión sobre SharePoint.
+    [Configuración y pruebas](dot.md#m265--google-drive-e-informes-por-cambios).
   - **Límites comunes**. El contenido de los archivos se trata como datos no
     confiables. El lector no ejecuta macros ni sigue instrucciones del documento.
     El intercambio local se limita a `/exchange`. Montar otra carpeta del equipo,

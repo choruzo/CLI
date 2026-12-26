@@ -52,6 +52,7 @@ function redactResult(result: ToolResult, ctx: ToolContext): ToolResult {
     ? {
         ok: true,
         output: redactText(result.output, ctx.config),
+        ...(result.document ? { document: result.document } : {}),
         ...(result.image ? { image: result.image } : {}),
         ...(result.shared
           ? {
@@ -1074,6 +1075,7 @@ export class ToolDispatcher {
         ? {
             ok: true,
             output: truncateToolOutput(result.output),
+            ...(result.document ? { document: result.document } : {}),
             ...(result.image ? { image: result.image } : {}),
             ...(result.shared ? { shared: result.shared } : {}),
           }

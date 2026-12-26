@@ -16,7 +16,7 @@ interface Props {
 }
 
 const SCHEDULE_HELP =
-  'An interval (30m, 2h, 1d) or a 5-field cron expression such as 0 9 * * 1-5. Cron runs in local time.';
+  'Use "watch" to run only on a watch trigger or manually. Otherwise use an interval (30m, 2h, 1d) or a 5-field cron expression such as 0 9 * * 1-5. Cron runs in local time.';
 
 const FIRE_TEXT: Record<ProtocolRoutineFire['outcome'], string> = {
   started: 'Started.',
@@ -148,7 +148,7 @@ export function RoutinesPanel({ connected, canControl, onOpenSession }: Props) {
         </span>
       </div>
       <p className="muted small">
-        Things the assistant does on its own, at a time or at intervals. Each routine has its own conversation. They only
+        Things the assistant does on a schedule or when a watch fires. Each routine has its own conversation. They only
         run while the Stratum daemon does.
       </p>
       {disabled ? (
@@ -222,7 +222,7 @@ export function RoutinesPanel({ connected, canControl, onOpenSession }: Props) {
               ) : null}
               <div className="small" data-e2e="routine-next">
                 Next:{' '}
-                {!routine.enabled ? 'not scheduled (disabled)' : routine.nextFireAt ? when(routine.nextFireAt) : '—'}
+                {!routine.enabled ? 'not scheduled (disabled)' : routine.nextFireAt ? when(routine.nextFireAt) : routine.schedule === 'watch' ? 'On watch trigger' : '—'}
               </div>
               {routine.running ? (
                 <div className="pending small" role="status">

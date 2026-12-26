@@ -193,6 +193,32 @@ describe('RoutineScheduler', () => {
     return { store, scheduler };
   }
 
+  it('watch solo arranca al dispararse y comprueba la autorización después de esperar', async () => {
+    const { scheduler } = make();
+    scheduler.start();
+    const added = scheduler.add({ name: 'informe', schedule: 'watch', prompt: 'Actualiza' });
+    expect(added.nextFireAt).toBeNull();
+    expect(added.scheduleError).toBeNull();
+    expect(clock.pending()).toHaveLength(0);
+    const id = added.routine.id;
+    let active = true;
+    const trigger = { watchName: 'drive', text: 'rev 2', live: () => active };
+    let release!: () => void;
+    sessionGate = new Promise<void>((r) => {
+      release = r;
+    });
+    const waiting = scheduler.runFromWatch(id, trigger);
+    active = false;
+    release();
+    expect((await waiting)?.outcome).toBe('failed-to-start');
+    expect(sessions.get(id)?.starts).toHaveLength(0);
+    active = true;
+    expect((await scheduler.runFromWatch(id, trigger))?.outcome).toBe('started');
+    expect(sessions.get(id)?.starts[0]?.input).toContain('rev 2');
+    expect(clock.pending()).toHaveLength(0);
+    scheduler.stop();
+  });
+
   it('dispara a su hora, arranca el run y arma el siguiente', async () => {
     const { scheduler } = make();
     scheduler.start();

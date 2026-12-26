@@ -302,6 +302,7 @@ export const runSchema: z.ZodType<ProtocolRun> = z.object({
 
 const toolState = z.enum(['pending', 'running', 'completed', 'error', 'blocked']);
 
+const sharedDocumentId = z.string().regex(/^[a-f0-9]{32}\.(pdf|xlsx|docx|pptx|odt|ods|odp)$/);
 export const toolCallSchema: z.ZodType<ProtocolToolCall> = z.object({
   id,
   runId: id,
@@ -309,6 +310,7 @@ export const toolCallSchema: z.ZodType<ProtocolToolCall> = z.object({
   name: z.string(),
   target: z.string().optional(),
   state: toolState,
+  document: sharedDocumentId.optional(),
   description: z.string(),
   output: z.string().optional(),
   error: z.string().optional(),
@@ -341,6 +343,7 @@ export const messageSchema: z.ZodType<ProtocolChatMessage> = z.discriminatedUnio
     description: z.string(),
     target: z.string().optional(),
     state: toolState,
+    document: sharedDocumentId.optional(),
   }),
   z.object({
     ...messageBase,

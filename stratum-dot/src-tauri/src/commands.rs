@@ -997,20 +997,36 @@ pub fn dot_set_attention<R: Runtime>(
 }
 
 #[tauri::command]
+pub async fn dot_document_download<R: Runtime>(
+    window: WebviewWindow<R>,
+    document_id: String,
+) -> Result<String, CommandError> {
+    use tauri::Manager;
+    main_window(&window)?;
+    let failed = || CommandError::new(CommandErrorKind::NotSent, "Could not download the document.");
+    let home = dot_link::discovery::home_dir().ok_or_else(failed)?;
+    let downloads = window.path().download_dir().map_err(|_| failed())?;
+    tauri::async_runtime::spawn_blocking(move || crate::documents::download(&document_id, &home, &downloads))
+        .await
+        .map_err(|_| failed())?
+        .map_err(|reason| CommandError::new(CommandErrorKind::NotSent, reason))
+}
+
+#[tauri::command]
 pub async fn dot_document_share<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, DotState>,
     nonce: String,
     accept: bool,
-) -> Result<Option<String>, CommandError> {
+) -> Result<Option<Vec<String>>, CommandError> {
     main_window(&window)?;
     let failed = || CommandError::new(CommandErrorKind::NotSent, "Drop the document again.");
-    let path = state.document.take(&nonce).ok_or_else(failed)?;
+    let paths = state.document.take(&nonce).ok_or_else(failed)?;
     if !accept {
         return Ok(None);
     }
     let home = dot_link::discovery::home_dir().ok_or_else(failed)?;
-    tauri::async_runtime::spawn_blocking(move || crate::documents::share(&path, &home))
+    tauri::async_runtime::spawn_blocking(move || crate::documents::share_batch(&paths, &home))
         .await
         .map_err(|_| failed())?
         .map(Some)

@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "id": "drive",
+  "version": "1.0.0",
+  "name": "Google Drive",
+  "description": "Consulta revisiones y trae copias de documentos autorizados por alias. Permite actualizar informes con vigilantes y rutinas. Sin escritura en Drive.",
+  "agents": [
+    "companion"
+  ],
+  "hosts": [
+    "oauth2.googleapis.com",
+    "www.googleapis.com"
+  ],
+  "secrets": [
+    {
+      "name": "DRIVE_CLIENT_ID",
+      "description": "Cliente OAuth de escritorio para Drive",
+      "sensitive": false
+    },
+    {
+      "name": "DRIVE_CLIENT_SECRET",
+      "description": "Secreto del cliente de Drive"
+    },
+    {
+      "name": "DRIVE_REFRESH_TOKEN",
+      "description": "Autorización de lectura de Drive"
+    },
+    {
+      "name": "DRIVE_SOURCES",
+      "description": "Lista privada de alias e identificadores de archivo de Drive"
+    }
+  ],
+  "oauth": {
+    "provider": "google",
+    "scopes": [
+      "https://www.googleapis.com/auth/drive.readonly"
+    ],
+    "clientId": "DRIVE_CLIENT_ID",
+    "clientSecret": "DRIVE_CLIENT_SECRET",
+    "refreshToken": "DRIVE_REFRESH_TOKEN"
+  },
+  "access": "drive_acceso",
+  "tools": [
+    {
+      "name": "drive_acceso",
+      "readOnly": true,
+      "summary": "Comprueba la autorización de Google Drive."
+    },
+    {
+      "name": "drive_fuentes",
+      "readOnly": true,
+      "summary": "Lista solo los alias configurados."
+    },
+    {
+      "name": "drive_revision",
+      "readOnly": true,
+      "summary": "Consulta la revisión de una fuente autorizada para detectar cambios."
+    },
+    {
+      "name": "drive_importar",
+      "readOnly": true,
+      "summary": "Trae una copia de solo lectura desde Drive al intercambio sin alterar el original."
+    }
+  ],
+  "checks": [
+    {
+      "tool": "drive_acceso",
+      "summary": "Comprueba la autorización de Google Drive.",
+      "minIntervalSec": 300,
+      "args": []
+    },
+    {
+      "tool": "drive_revision",
+      "summary": "Consulta la revisión de una fuente autorizada para detectar cambios.",
+      "minIntervalSec": 300,
+      "args": [
+        {
+          "name": "fuente",
+          "type": "string",
+          "required": true,
+          "description": "Alias autorizado en el setup de Drive.",
+          "pattern": "[a-z][a-z0-9_]{0,39}",
+          "maxLength": 40
+        }
+      ]
+    }
+  ]
+}

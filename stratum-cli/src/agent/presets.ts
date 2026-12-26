@@ -119,6 +119,10 @@ export const COMPANION_TOOLS: readonly string[] = [
   ...SCREEN_TOOLS,
   // M18 parte 6E — enseñar una imagen en el chat; solo con la caja, como `exec`.
   'send_image',
+  'send_document',
+  'inspect_document',
+  'list_documents',
+  'manage_document',
   // M16 — solo en la sesión principal del daemon (`buildCompanionRegistry`).
   'propose_routine',
   // M21 — sus recordatorios; también solo en la sesión principal del daemon.

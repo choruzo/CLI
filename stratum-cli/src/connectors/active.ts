@@ -15,6 +15,7 @@ import { defaultEndpointDir } from '../client/discovery.js';
 import type { DynamicMcpServer } from '../tools/mcp/manager.js';
 import type { SkillEntry } from '../skills/registry.js';
 import { loadConnectorCatalog, type CatalogEntry, type ConnectorCatalog } from './catalog.js';
+import { driveAdapter, driveGrant } from './drive.js';
 import { forcedNoticeOf } from './notices.js';
 import { forcedToolsOf, readOnlyToolsOf } from './manifest.js';
 import { readConnectorSecrets, secretValuesFor, secretsStatusOf } from './secrets.js';
@@ -109,6 +110,20 @@ export async function resolveActiveConnectors(
   // forzada (`buildMcpTool`). El nombre del server es el id del manifiesto.
   const forcedById = new Map(entries.map(({ manifest }) => [manifest.id, forcedToolsOf(manifest)]));
   out.servers = launched.launches.map((l) => {
+    if (l.config.name === 'drive') {
+      const generation = state.enabled.find((e) => e.id === 'drive')!.enabledAt;
+      const live = driveGrant(
+        opts.dataDir,
+        opts.secretsDir ?? defaultEndpointDir(),
+        generation,
+        l.config.env ?? {},
+      );
+      return {
+        ...l,
+        generation,
+        adaptCall: driveAdapter(opts.dataDir, () => box.enabled && live()),
+      };
+    }
     const forced = forcedById.get(l.config.name) ?? [];
     if (forced.length === 0) return l;
     const notice = forcedNoticeOf(l.config.name);

@@ -235,7 +235,9 @@ export class WatchScheduler {
       const outcome = await this.probe(connector, watches);
       if (this.stopped) return;
       for (let i = 0; i < watches.length; i++) {
-        await this.apply(watches[i]!.id, inputOf(outcome, i));
+        const live = outcome.kind === 'ran' ? outcome.live : undefined;
+        if (live && !live()) break;
+        await this.apply(watches[i]!.id, inputOf(outcome, i), live);
       }
     }
   }
@@ -262,7 +264,7 @@ export class WatchScheduler {
   }
 
   /** Un paso de la máquina de estados: guarda y, si toca, avisa. Nunca lanza. */
-  private async apply(id: string, input: WatchInput): Promise<void> {
+  private async apply(id: string, input: WatchInput, live?: () => boolean): Promise<void> {
     // Releído: se pudo pausar o borrar mientras se miraba.
     const watch = this.store.get(id);
     if (!watch || watch.status !== 'active') return;
@@ -300,9 +302,14 @@ export class WatchScheduler {
     // Sin esperarla dentro del ciclo: lanzar pasa por el punto seguro de su
     // sesión, y los demás vigilantes no deben esperar a eso.
     if (notice.kind !== 'fired' || !watch.routineId || !this.opts.launchRoutine) return;
+    if (live && !live()) return;
     const routineId = watch.routineId;
     const launch = this.opts
-      .launchRoutine(routineId, { watchName: watch.name, text: notice.text })
+      .launchRoutine(routineId, {
+        watchName: watch.name,
+        text: notice.text,
+        ...(live ? { live } : {}),
+      })
       .catch((err: unknown) => {
         log.warn('watch routine not launched', {
           watchId: id,

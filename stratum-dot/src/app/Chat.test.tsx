@@ -292,6 +292,18 @@ describe('conversación', () => {
     expect(JSON.stringify({ ...window.localStorage })).not.toMatch(/uno|cinco/);
   });
 
+  it('descarga solo la copia aprobada por su identificador', async () => {
+    const native = chatting();
+    const call = sampleToolCall({ name: 'send_document', runId: 'run_new', state: 'running' });
+    push(native, [ev(4, 'run.started', { run: newRun() }), ev(5, 'tool.started', { call })]);
+    expect(screen.queryByText('Download PDF')).toBeNull();
+    const document = 'a'.repeat(32) + '.pdf';
+    push(native, [ev(6, 'tool.completed', { call: { ...call, state: 'completed', document } })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    expect(native.calls.downloadDocument).toHaveBeenCalledWith(document);
+    await screen.findByText(/Saved to Downloads/);
+  });
+
   it('las tools se ven sin decir «ejecutando», y un turno fallido queda como tal', () => {
     const native = chatting();
     const call = sampleToolCall({ runId: 'run_new', state: 'running', description: 'write hello.txt' });

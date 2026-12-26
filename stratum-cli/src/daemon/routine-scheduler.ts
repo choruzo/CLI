@@ -220,7 +220,12 @@ export class RoutineScheduler {
   async runFromWatch(id: string, trigger: WatchTrigger): Promise<RoutineFire | null> {
     const routine = this.store.get(id);
     if (!routine || !routine.enabled) return null;
-    return this.fire(routine, false, routinePromptWithTrigger(routine.prompt, trigger));
+    return this.fire(
+      routine,
+      false,
+      routinePromptWithTrigger(routine.prompt, trigger),
+      () => this.store.get(id)?.enabled === true && (trigger.live?.() ?? true),
+    );
   }
 
   // ─── horario ───────────────────────────────────────────────────────────────
@@ -259,6 +264,7 @@ export class RoutineScheduler {
       log.warn('routine schedule unusable, not armed', { routineId: routine.id, reason });
       return;
     }
+    if (parsed.schedule.kind === 'watch') return;
     const next = nextFire(parsed.schedule, new Date(this.now()), anchor);
     if (!next) {
       this.scheduleErrors.set(routine.id, 'the schedule has no upcoming occurrence');
@@ -313,6 +319,7 @@ export class RoutineScheduler {
     routine: Routine,
     manual: boolean,
     input: string = routine.prompt,
+    live?: () => boolean,
   ): Promise<RoutineFire> {
     const base = { routineId: routine.id, at: this.now(), manual };
     if (this.firing.has(routine.id)) {
@@ -320,7 +327,7 @@ export class RoutineScheduler {
     }
     this.firing.add(routine.id);
     try {
-      return await this.launch(routine, base, input);
+      return await this.launch(routine, base, input, live);
     } catch (err) {
       log.warn('routine failed to start', { routineId: routine.id, err });
       return this.record({ ...base, outcome: 'failed-to-start', error: messageOf(err) });
@@ -333,6 +340,7 @@ export class RoutineScheduler {
     routine: Routine,
     base: { routineId: string; at: number; manual: boolean },
     input: string,
+    live?: () => boolean,
   ): Promise<RoutineFire> {
     const session = await this.opts.sessionFor(routine);
     const sessionId = session.sessionId;
@@ -340,6 +348,13 @@ export class RoutineScheduler {
 
     // Todo punto que empieza trabajo nuevo del agente pasa por el punto seguro.
     await session.waitAtSafePoint();
+    if (live && !live())
+      return this.record({
+        ...base,
+        outcome: 'failed-to-start',
+        sessionId,
+        error: 'the routine or its source was disabled',
+      });
     if (!this.store.get(routine.id)) {
       return this.record({
         ...base,

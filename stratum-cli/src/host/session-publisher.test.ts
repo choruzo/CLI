@@ -914,6 +914,37 @@ describe('fitSnapshot — postcondición estricta', () => {
   });
 });
 
+describe('M26.2 · referencia de descarga', () => {
+  it('solo adjunta el identificador de un send_document completado, nunca por texto', async () => {
+    const { host, emit } = fakeHost('s-doc', testConfig('document'));
+    const sink = recorder();
+    const publisher = new SessionPublisher({
+      host,
+      hostInfo: { kind: 'daemon', client: 'daemon', connected: true },
+      sink,
+    });
+    publisher.start();
+    emit({ type: 'turn_started', kind: 'run', input: 'gastos' });
+    const document = 'a'.repeat(32) + '.xlsx';
+    for (const name of ['exec', 'send_document']) {
+      emit(event({ type: 'tool_call_ready', id: name, name, input: {} }));
+      emit(
+        event({ type: 'tool_result', id: name, name, result: document, durationMs: 3, document }),
+      );
+    }
+    await tick();
+    const calls = sink
+      .states()
+      .filter((e) => e.type === 'tool.completed')
+      .map((e) => e.data.call);
+    expect(calls.map((c) => c.document)).toEqual([undefined, document]);
+    expect(publisher.snapshot().messages?.at(-1)).toMatchObject({
+      name: 'send_document',
+      document,
+    });
+  });
+});
+
 describe('SessionPublisher — tool_error vetada', () => {
   it('un tool_error con blocked publica tool.blocked y cuenta en blocked, no en toolErrors', async () => {
     const { host, emit } = fakeHost('s-blocked', testConfig('blocked'));

@@ -25,6 +25,21 @@ describe('chunkText (M18)', () => {
 });
 
 describe('TelegramOutbox (M18)', () => {
+  it('M26.2 envía como documento y no abre la copia revocada', async () => {
+    const api = new FakeTelegramApi();
+    const outbox = new TelegramOutbox({ api, minIntervalMs: 0 });
+    let reads = 0;
+    const document = () => {
+      reads++;
+      return { data: Buffer.from('%PDF-1'), name: 'x.pdf', mime: 'application/pdf' };
+    };
+    outbox.send(1, { text: '', document, valid: () => false });
+    outbox.send(1, { text: '', document, valid: () => true });
+    await outbox.flush();
+    expect(reads).toBe(1);
+    expect(api.filesSent.map((f) => f.as)).toEqual(['document']);
+  });
+
   it('6E: una imagen va como foto con su pie; si no la acepta como foto, una vez como fichero', async () => {
     const api = new FakeTelegramApi();
     const outbox = new TelegramOutbox({ api, minIntervalMs: 0 });

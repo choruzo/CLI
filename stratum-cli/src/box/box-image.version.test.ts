@@ -46,6 +46,14 @@ const IMAGE_FINGERPRINTS: Record<number, string> = {
   17: '165030975fbd5cfb',
   // M26: lector de documentos dentro de la caja.
   18: '243d7ee2d49ba8c3',
+  // M26.2 · Generación, edición y exportación con stratum-write.
+  19: '30abc100c5fa8a38',
+  // M26.3 · OCR y lectura visual de páginas.
+  20: '731286a1485d4921',
+  // M26.4 · Comparación con referencias a la fuente.
+  21: '3624d322d38c8369',
+  // M26.5 · Conector documental de Drive.
+  22: 'a8168d5927c7706b',
 };
 
 /**
@@ -71,6 +79,8 @@ function imageFingerprint(): string {
     join(ROOT, 'box-image', 'Containerfile'),
     join(ROOT, 'box-image', 'entrypoint.sh'),
     join(ROOT, 'box-image', 'read-document.py'),
+    join(ROOT, 'box-image', 'inspect-page.py'),
+    join(ROOT, 'box-image', 'write-document.py'),
     ...files(join(ROOT, 'src', 'connector-servers')),
   ];
   const hash = createHash('sha256');

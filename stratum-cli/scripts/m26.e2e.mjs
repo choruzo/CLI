@@ -30,7 +30,7 @@ await execa('powershell.exe', [
   '-Command',
   'if(Get-Process stratum-dot -ErrorAction SilentlyContinue){exit 1}',
 ]);
-const image = process.env.STRATUM_E2E_BOX_IMAGE ?? 'stratum-m26-verify:18';
+const image = process.env.STRATUM_E2E_BOX_IMAGE ?? 'stratum-m26-verify:22';
 const dockerHost = (
   await execa('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'])
 ).stdout;
@@ -201,6 +201,8 @@ try {
   const [docx, pdf] = result.stdout.split(/\r?\n/).map((x) => Buffer.from(x, 'base64'));
   const localFile = join(home, 'Resumen prueba M26.pdf');
   writeFileSync(localFile, pdf);
+  const secondFile = join(home, 'Factura privada M26.docx');
+  writeFileSync(secondFile, docx);
   sendFile('unpaired', docx, docx.length, 73);
   sendFile('too-large', docx, 10485761);
   await until('Telegram rejects oversized document', () =>
@@ -227,13 +229,17 @@ try {
   dot = execa(app, [], { cwd: home, reject: false, windowsHide: false });
   await execa(
     'powershell.exe',
-    ['-NoProfile', '-STA', '-File', dropScript, localFile, String(dot.pid), tgCode, dotCode],
+    ['-NoProfile', '-STA', '-File', dropScript, localFile, String(dot.pid), tgCode, dotCode, secondFile],
     { cwd: home, timeout: 130000, windowsHide: true, stdout: 'inherit' },
   );
   await until('Dot reply mirrored to Telegram', () =>
     sent.some((m) => m.chat_id === 42 && m.text.includes(dotCode)),
   );
   assert.equal(calls.length, 2);
+  const added = readdirSync(exchange).filter((file) => !calls.includes('/exchange/' + file));
+  assert.equal(added.length, 2);
+  for (const file of added)
+    assert.deepEqual(readFileSync(join(exchange,file)),file.endsWith('.pdf') ? pdf : docx);
   assert.ok(
     sent.some(
       (m) =>

@@ -20,7 +20,14 @@ export type AgentEvent =
   | { type: 'text_delta'; delta: string }
   | { type: 'tool_call_start'; id: string; name: string; input_so_far: string }
   | { type: 'tool_call_ready'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; id: string; name: string; result: string; durationMs: number }
+  | {
+      type: 'tool_result';
+      id: string;
+      name: string;
+      result: string;
+      durationMs: number;
+      document?: string;
+    }
   | {
       type: 'tool_error';
       id: string;

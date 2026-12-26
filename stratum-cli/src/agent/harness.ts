@@ -2271,7 +2271,13 @@ export class ReactLoop {
             // PL1: lo que ve el modelo puede llevar la anotación de un plugin
             // (`presented`); el write-log lee siempre el resultado de la tool.
             const shown = res.presented?.ok ? res.presented.output : res.result.output;
-            const o = this.toolResultOutcome(res.callId, res.toolName, shown, res.durationMs);
+            const o = this.toolResultOutcome(
+              res.callId,
+              res.toolName,
+              shown,
+              res.durationMs,
+              res.result.document,
+            );
             // M15: la captura no entra en el historial ni en el evento; va al
             // búfer de la sesión y, a la traza, solo como metadatos (antes del
             // evento, que es el que cierra el paso de la tool).
@@ -2636,10 +2642,18 @@ export class ReactLoop {
     name: string,
     result: string,
     durationMs: number,
+    document?: string,
   ): { event: AgentEvent; message: Message } {
     const safe = redactText(result, this.config);
     return {
-      event: { type: 'tool_result', id, name, result: safe, durationMs },
+      event: {
+        type: 'tool_result',
+        id,
+        name,
+        result: safe,
+        durationMs,
+        ...(document ? { document } : {}),
+      },
       message: { role: 'tool', tool_call_id: id, name, content: safe },
     };
   }

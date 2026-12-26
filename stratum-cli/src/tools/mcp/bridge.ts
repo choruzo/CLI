@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { ToolDefinition, ToolResult } from '../../agent/types.js';
-import type { McpServerClient, McpToolInfo } from './client.js';
+import type { McpCallResult, McpServerClient, McpToolInfo } from './client.js';
 import type { StratumConfig } from '../../config/schema.js';
 import { callEffects } from '../environments.js';
 import { toYaml } from '../../connector-servers/lib/yaml.js';
@@ -105,6 +105,14 @@ export function describeForcedMcpCall(
 ${notice ? `${notice}\n` : ''}${toYaml(input ?? {})}`;
 }
 
+/** Solo para conectores propios. Se ejecuta antes de convertir la respuesta en texto. */
+export type McpCallAdapter = (
+  tool: string,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+  call: () => Promise<McpCallResult>,
+) => Promise<McpCallResult>;
+
 /**
  * Crea un ToolDefinition para una tool MCP concreta.
  *
@@ -116,6 +124,7 @@ export function buildMcpTool(
   serverClient: McpServerClient,
   mcpTool: McpToolInfo,
   opts: {
+    adaptCall?: McpCallAdapter;
     confirmMutating?: boolean;
     forced?: boolean;
     /** Con `forced`: lo que la confirmación destaca de esta llamada. */
@@ -194,7 +203,10 @@ export function buildMcpTool(
 
       try {
         const args = (params as Record<string, unknown>) ?? {};
-        const result = await serverClient.callTool(mcpTool.name, args, ctx.signal, timeoutMs);
+        const call = () => serverClient.callTool(mcpTool.name, args, ctx.signal, timeoutMs);
+        const result = opts.adaptCall
+          ? await opts.adaptCall(mcpTool.name, args, ctx.signal, call)
+          : await call();
         const text = flattenContent(result.content, result.structuredContent);
 
         if (result.isError) {

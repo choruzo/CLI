@@ -52,7 +52,7 @@ const schema = z.object({
     .min(1)
     .max(PROPOSED_SCHEDULE_MAX_CHARS)
     .describe(
-      'When it runs, in local time: an interval ("30m", "2h", "1d") or a 5-field cron ' +
+      'Use "watch" for a watch-triggered routine without a timer. Otherwise in local time: an interval ("30m", "2h", "1d") or a 5-field cron ' +
         'expression ("0 9 * * 1-5" = weekdays at 9:00)',
     ),
   prompt: z
@@ -132,7 +132,9 @@ export function createProposeRoutineTool(proposals: RoutineProposals): ToolDefin
         const next =
           routine.nextFireAt !== null
             ? ` Its next run is at ${new Date(routine.nextFireAt).toISOString()}.`
-            : '';
+            : input.schedule === 'watch'
+              ? ' No timer. Link this routine with propose_watch to run it on changes.'
+              : '';
         return {
           ok: true,
           output: `Routine "${routine.name}" created (${routine.id}), approved by the user.${next}`,

@@ -1,6 +1,7 @@
 """M26 smoke test. Run inside a fresh box with no mounts and no network."""
 from pathlib import Path
 import base64
+import json
 import subprocess
 import sys
 import unittest
@@ -43,7 +44,107 @@ def pdf(label):
     )
 
 
+def write(name, spec, ok=True):
+    path = "/exchange/" + name
+    p = subprocess.run(["stratum-write", path], input=json.dumps(spec),
+                       capture_output=True, timeout=25, text=True)
+    if (p.returncode == 0) != ok:
+        raise AssertionError((p.returncode, p.stdout[:120], p.stderr[:180]))
+    if ok and p.stdout.strip() != path:
+        raise AssertionError(p.stdout)
+
+
 class Documents(unittest.TestCase):
+    def test_compare_versions(self):
+        for suffix, amount in [("before", 914.75), ("after", 926.25)]:
+            write(suffix + ".xlsx", {"rows": [["Item", "EUR"], ["Taxi", amount]]})
+            write(suffix + ".pdf", {"source": "/exchange/" + suffix + ".xlsx"})
+        sheet = read("before.xlsx", "--compare", "/exchange/after.xlsx")
+        self.assertIn("-xl/worksheets/sheet1.xml B2=914.75", sheet)
+        self.assertIn("+xl/worksheets/sheet1.xml B2=926.25", sheet)
+        pages = read("before.pdf", "--compare", "/exchange/after.pdf")
+        self.assertRegex(pages, r"-Page 1: .*914\.75")
+        self.assertRegex(pages, r"\+Page 1: .*926\.25")
+        read("before.xlsx", "--compare", "/exchange/before.xlsx", ok=False)
+        read("before.xlsx", "--compare", "/etc/passwd", ok=False)
+
+    def test_expenses_export(self):
+        write("invoice.docx", {"title": "Factura 017", "paragraphs": ["Taxi 25.75 EUR"]})
+        invoice = read("invoice.docx")
+        self.assertIn("Taxi 25.75 EUR", invoice)
+        amount = float(invoice.split("Taxi ")[1].split()[0])
+        write("expenses.xlsx", {"rows": [["Concepto", "EUR"], ["Taxi", amount]]})
+        self.assertIn("A2=Taxi\tB2=25.75", read("expenses.xlsx"))
+        write("report.pdf", {"source": "/exchange/expenses.xlsx", "title": "Resumen de gastos"})
+        report = read("report.pdf")
+        for value in ("Resumen de gastos", "Taxi", "25.75"):
+            self.assertIn(value, report)
+        write("revised.xlsx", {"source": "/exchange/expenses.xlsx", "cells": {"B2": 18.5}})
+        self.assertIn("B2=18.5", read("revised.xlsx"))
+        self.assertIn("B2=25.75", read("expenses.xlsx"))
+        write("revised.docx", {"source": "/exchange/invoice.docx", "replace": {"Taxi": "Tren"}})
+        self.assertIn("Tren 25.75", read("revised.docx"))
+        self.assertIn("Taxi 25.75", read("invoice.docx"))
+        write("invoice.docx", {"title": "Overwrite"}, ok=False)
+        self.assertEqual(invoice, read("invoice.docx"))
+
+    def test_writer_boundaries(self):
+        write("../escape.pdf", {"title": "bad"}, ok=False)
+        write("bad.exe", {"title": "bad"}, ok=False)
+        write("empty.pdf", {}, ok=False)
+        write("unsafe.pdf", {"source": "/etc/passwd"}, ok=False)
+        write("literal.xlsx", {"rows": [["Value"], ["=1+1"]]})
+        with zipfile.ZipFile("/exchange/literal.xlsx") as z:
+            self.assertNotIn(b"<f>", z.read("xl/worksheets/sheet1.xml"))
+        self.assertIn("A2==1+1", read("literal.xlsx"))
+        write("escape.pdf", {"paragraphs": ["Importe < 5 & > 1"]})
+        self.assertIn("Importe < 5 & > 1", read("escape.pdf"))
+        from openpyxl import Workbook
+        wb = Workbook()
+        wb.active["A1"] = "=1+1"
+        wb.save("/exchange/formulas.xlsx")
+        write("skip.xlsx", {"source": "/exchange/formulas.xlsx"}, ok=False)
+        self.assertFalse(Path("/exchange/skip.xlsx").exists())
+
+    def test_scan(self):
+        from PIL import Image, ImageDraw, ImageFont
+        from reportlab.pdfgen.canvas import Canvas
+        from reportlab.lib.utils import ImageReader
+        img = Image.new("RGB", (1100, 620), "white")
+        draw = ImageDraw.Draw(img)
+        font = ImageFont.truetype("DejaVuSans.ttf", 50)
+        for y, row in enumerate([("Item", "EUR"), ("Taxi", "914.75"), ("Hotel", "326.10")]):
+            for x, word in zip((60, 700), row):
+                draw.text((x, 50 + 120*y), word, fill="black", font=font)
+        for ext in ("png", "jpg"):
+            img.save("/exchange/scan." + ext)
+            self.assertIn("914.75", read("scan." + ext))
+        c = Canvas("/exchange/scan.pdf", pagesize=img.size)
+        c.drawString(55, 550, "Cover")
+        c.showPage()
+        c.drawImage(ImageReader(img), 0, 0)
+        c.save()
+        self.assertNotIn("914.75", read("scan.pdf"))
+        mixed = read("scan.pdf")
+        self.assertIn("Cover", mixed)
+        self.assertIn("Use inspect_document on page 2", mixed)
+        pdf("Cover")
+        diff = read("test.pdf", "--compare", "/exchange/scan.pdf")
+        self.assertIn("#2 page 2: no text layer", diff)
+        page = json.loads(read("scan.pdf", "--vision", "2"))
+        self.assertTrue(base64.b64decode(page["png"]).startswith(b"\x89PNG"))
+        self.assertIn("Page 2/2", page["text"])
+        self.assertRegex(page["text"], r"Taxi.*914\.75")
+        self.assertRegex(page["text"], r"Hotel.*326\.10")
+        self.assertNotIn("png", json.loads(read("scan.pdf", "--inspect", "1")))
+        read("scan.pdf", "--page", "0", ok=False)
+        read("scan.pdf", "--page", "3", ok=False)
+        read("scan.jpg", "--page", "2", ok=False)
+        Path("/exchange/fake.png").write_bytes(Path("/exchange/scan.jpg").read_bytes())
+        read("fake.png", "--page", "1", ok=False)
+        Image.new("RGB", (400, 400), "white").save("/exchange/blank.png")
+        self.assertIn("No readable OCR text", read("blank.png", "--page", "1"))
+
     def test_pdf(self):
         pdf("Hello PDF")
         self.assertIn("Hello PDF", read("test.pdf"))

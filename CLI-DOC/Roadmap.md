@@ -1,12 +1,12 @@
 ---
-date: 2026-12-25
+date: 2026-12-26
 tags: [roadmap, hitos, stratum-cli]
 status: en-progreso
 ---
 
 # Roadmap de Stratum
 
-## Estado a 25 de diciembre de 2026
+## Estado a 26 de diciembre de 2026
 
 La CLI incluye el daemon local `stratumd`. Desktop y Dot se conectan a él con el
 [mismo protocolo](../docs/protocol.md). Desktop trabaja sobre proyectos y carpetas
@@ -20,11 +20,11 @@ locales. El asistente de Dot trabaja en una caja con su propia memoria.
 
 ### Próximos trabajos
 
-1. **M26, documentos**. [M26.1](../docs/dot.md#documentos-en-el-asistente-m26-en-desarrollo) ya permite recibir y leer documentos en la caja desde Dot y Telegram. Quedan la prueba de recepción con un envío real del usuario por `getUpdates` y la publicación conjunta de CLI y Dot.
-   - **M26.2** es la siguiente fase. Permitirá crear, editar, exportar y entregar archivos en ambos clientes.
-   - **M26.3** incorporará OCR y lectura de imágenes, gráficos y tablas complejas.
-   - **M26.4** cubrirá varios adjuntos, comparación, referencias, versiones y eliminación de copias.
-   - **M26.5** abordará las integraciones documentales, la sincronización y las automatizaciones.
+1. **M26, documentos**. [M26.1](../docs/dot.md#documentos-en-el-asistente-m26-en-desarrollo) ya permite recibir y leer documentos en la caja desde Dot y Telegram. El 26 de diciembre se verificó la recepción por `getUpdates` de una factura reenviada por el usuario. Queda la publicación conjunta de CLI y Dot.
+   - **M26.2** está implementada, pendiente de publicación. La caja v19 genera XLSX, DOCX y PDF, edita copias sencillas y permite [entregarlas en Dot y Telegram](../docs/dot.md#formatos-y-límites-de-edición) con aprobación en Dot. En la prueba real se verificaron los importes y las descargas de Excel y PDF en ambos clientes.
+   - **M26.3** está implementada, pendiente de publicación. La caja v20 añade [OCR de escaneos y análisis visual](../docs/dot.md#m263--escaneos-imágenes-y-tablas) de páginas PDF, PNG y JPEG.
+   - **M26.4** está implementada, pendiente de publicación. La caja v21 permite [comparar varios adjuntos, citar fuentes y gestionar copias y versiones](../docs/dot.md#m264--comparar-documentos-y-gestionar-copias).
+   - **M26.5** está implementada para [Google Drive e informes por cambios](../docs/dot.md#m265--google-drive-e-informes-por-cambios) con la caja v22. Queda validar la autorización y la revocación en una cuenta real antes de publicar. SharePoint sigue como candidato.
 2. **M29, asistente doméstico**. Antes de entrenar de nuevo, medir «Calíope» con el reSpeaker, voces reales con permiso y ruido de casa. Quedan el satélite, el reconocimiento de personas y la separación de sus conversaciones, memoria y conectores.
 
 Otros pendientes sin fecha

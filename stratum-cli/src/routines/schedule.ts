@@ -18,6 +18,7 @@ export const MAX_INTERVAL_MS = 366 * 86_400_000;
 const MAX_SEARCH_YEARS = 5;
 
 export type Schedule =
+  | { kind: 'watch'; text: 'watch' }
   | { kind: 'interval'; text: string; everyMs: number }
   | {
       kind: 'cron';
@@ -35,7 +36,7 @@ export type Schedule =
 export type ParseScheduleResult = { ok: true; schedule: Schedule } | { ok: false; error: string };
 
 const FORMATS_HINT =
-  'Valid formats: an interval like "30m", "2h" or "1d", or a 5-field cron expression ' +
+  'Valid formats: "watch" (only on trigger or manual run), an interval like "30m", "2h" or "1d", or a 5-field cron expression ' +
   '(minute hour day-of-month month day-of-week), e.g. "0 9 * * 1-5".';
 
 const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
@@ -48,6 +49,7 @@ export function parseSchedule(input: string): ParseScheduleResult {
   const text = typeof input === 'string' ? input.trim() : '';
   if (!text) return fail(`Schedule is empty. ${FORMATS_HINT}`);
 
+  if (text === 'watch') return { ok: true, schedule: { kind: 'watch', text } };
   const interval = /^(\d+)(m|h|d)$/.exec(text);
   if (interval) {
     const everyMs = Number(interval[1]) * UNIT_MS[interval[2] as keyof typeof UNIT_MS];
@@ -146,6 +148,7 @@ function parseField(raw: string, min: number, max: number, name: string): number
  * próximos 5 años. `anchor` solo cuenta en intervalos (cron lo ignora).
  */
 export function nextFire(schedule: Schedule, from: Date, anchor: Date): Date | null {
+  if (schedule.kind === 'watch') return null;
   if (schedule.kind === 'interval') {
     const delta = from.getTime() - anchor.getTime();
     // Ocurrencias = anchor + k·every con k >= 1: si `from` es anterior al anchor, la primera.

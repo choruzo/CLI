@@ -203,8 +203,18 @@ export function callEffects(
       ? { known: true, mutating: false, targets: [] }
       : { known: true, mutating: true, targets: [], reason: `${name} acts on the browser page` };
   }
+  // M26.2 · El envío completo exige aprobación y queda fuera del modo de solo lectura.
+  if (name === 'send_document' || name === 'manage_document') {
+    const target = `container:${config?.box?.name ?? 'box'}`;
+    return {
+      known: true,
+      mutating: true,
+      targets: [{ target, mutating: true }],
+      reason: name === 'manage_document' ? 'changes a document copy' : 'sends a document to the chat',
+    };
+  }
   // M18 parte 6E — `send_image` lee de la caja (`/exchange` o su pantalla) y no cambia nada en ella.
-  if (name === 'send_image') {
+  if (name === 'send_image' || name === 'inspect_document' || name === 'list_documents') {
     const target = `container:${config?.box?.name ?? 'box'}`;
     return { known: true, mutating: false, targets: [{ target, mutating: false }] };
   }

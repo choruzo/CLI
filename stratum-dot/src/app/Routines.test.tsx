@@ -61,6 +61,16 @@ const daemonError = (code: string, message: string, reason: string | null = null
 });
 
 describe('panel Rutinas', () => {
+  it('distingue una rutina por vigilante de un horario inválido', async () => {
+    const native = fakeNative();
+    native.calls.routinesList.mockResolvedValue({
+      readOnly: false,
+      routines: [sampleRoutine({ schedule: 'watch', enabled: true, nextFireAt: null, scheduleError: null })],
+    });
+    await withPanel(native);
+    await waitFor(() => expect(panel().textContent).toContain('On watch trigger'));
+  });
+
   it('lista lo que contesta routines.list: horario, siguiente, estado y último resultado', async () => {
     const native = fakeNative();
     native.calls.routinesList.mockResolvedValue({

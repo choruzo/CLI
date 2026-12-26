@@ -14,6 +14,8 @@ import { WATCH_LIMITS } from '../protocol/index.js';
 
 export interface WatchTrigger {
   watchName: string;
+  /** Se vuelve a comprobar al salir del punto seguro, sin serializarlo en el prompt. */
+  live?: () => boolean;
   /** El texto del aviso (`ProtocolWatchNotice.text`). */
   text: string;
 }

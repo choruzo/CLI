@@ -1991,6 +1991,9 @@ en ella. El planificador vive en el daemon: sin daemon no hay rutinas.
   distinguir mayúsculas.
 - **El `prompt` viaja tal cual**: es la definición que escribió la persona (como su configuración) y
   se edita desde el cliente. El servidor no lo escribe nunca en sus logs.
+- El horario `watch` acepta disparos manuales y de vigilantes. Una rutina
+  habilitada con este horario tiene `nextFireAt` y `scheduleError` a `null`.
+  La rutina espera el aviso sin programar ejecuciones periódicas.
 - **`ProtocolRoutine`.** Además de la definición: `createdAt` y `nextFireAt` (ms; `null` si está
   deshabilitada o el horario no tiene próximo vencimiento, con `scheduleError` explicando por qué),
   `sessionId` (`null` hasta el primer disparo), `running`, `lastFire` (el último vencimiento y qué
@@ -2747,4 +2750,34 @@ interface ProtocolVoiceTranscript {
   (`event: 'voice'`, solo metadatos), con `source` = el `client.kind` de la conexión.
 
 Tests: `stratum-cli/src/daemon/voice-uploads.test.ts` y `daemon/daemon-voice.test.ts`.
+
+## 36. Descarga de documentos del asistente (M26.2)
+
+`tool.completed` puede llevar `call.document` en la llamada principal a
+`send_document`. Es un identificador de 32 dígitos hexadecimales en minúsculas
+seguido de la extensión admitida. El publicador lo toma del resultado estructurado
+de la herramienta aprobada. El texto generado por el modelo no concede descargas.
+La conversación conserva el campo opcional `document` en el mensaje `tool`,
+también en las instantáneas. Los clientes anteriores pueden ignorarlo.
+
+El protocolo no transporta los bytes ni la ruta del anfitrión. En el mismo equipo,
+la ventana principal de Dot invoca `dot_document_download` con `documentId`.
+El lado nativo valida el identificador, abre la copia privada del asistente y
+crea un archivo en Descargas. La cola de Telegram comprueba la vinculación
+antes de leer la misma copia y llamar a `sendDocument`.
+
+## 37. Lotes y versiones de documentos (M26.4)
+
+El arrastre usa el puente local de Dot. El evento `document` incluye `nonce`
+y `names` en orden, o `error`. Solo la ventana principal puede responder con
+`dot_document_share { nonce, accept }`. El código nativo consume el identificador
+una vez y devuelve la lista de rutas generadas en `/exchange`, o `null` al
+cancelar. Los nombres mostrados al usuario no se incluyen en el turno.
+
+El protocolo del daemon sigue recibiendo texto. Un lote se representa con una
+referencia por línea, por ejemplo `#1 [Document: /exchange/document-….pdf]`.
+El canal de Telegram construye la misma entrada con los documentos del álbum.
+Las operaciones de `manage_document` pasan por la confirmación forzada de cada
+llamada. Ni la lista de metadatos ni el identificador de una versión conceden
+una descarga. Restaurar crea una copia en la caja y no la envía al chat.
 

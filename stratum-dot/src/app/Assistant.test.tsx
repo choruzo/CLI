@@ -51,7 +51,7 @@ const boxPanel = () => screen.getByRole('complementary', { name: "Assistant's bo
 describe('vista Asistente', () => {
   it('un documento necesita confirmación y queda en el borrador sin enviar', async () => {
     const native = connected();
-    act(() => native.push({ type: 'document', name: 'private.pdf', nonce: 'one' }));
+    act(() => native.push({ type: 'document', names: ['private.pdf'], nonce: 'one' }));
     await waitFor(() => expect(useUi.getState().companionId).toBe(NEW_SID));
     act(() => {
       native.push({ type: 'sessions', sessionIds: [NEW_SID] });
@@ -63,11 +63,28 @@ describe('vista Asistente', () => {
     await waitFor(() => expect(useUi.getState().drafts[NEW_SID]).toBe('Resume\n[Document: /exchange/document-123.pdf]\n'));
     expect(native.calls.shareDocument).toHaveBeenCalledWith('one', true);
     expect(native.calls.startRun).not.toHaveBeenCalled();
-    act(() => native.push({ type: 'document', name: 'other.pdf', nonce: 'two' }));
+    act(() => native.push({ type: 'document', names: ['other.pdf'], nonce: 'two' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(useUi.getState().document).toBeNull());
     expect(native.calls.shareDocument).toHaveBeenCalledWith('two', false);
     expect(useUi.getState().drafts[NEW_SID]).toBe('Resume\n[Document: /exchange/document-123.pdf]\n');
+  });
+
+  it('comparte un lote en orden con un único consentimiento y sin enviar los nombres', async () => {
+    const native = connected();
+    act(() => native.push({ type: 'document', names: ['antes.pdf', 'despues.pdf'], nonce: 'batch' }));
+    await waitFor(() => expect(useUi.getState().companionId).toBe(NEW_SID));
+    act(() => {
+      native.push({ type: 'sessions', sessionIds: [NEW_SID] });
+      native.push({ type: 'snapshot', sessionId: NEW_SID, snapshot: hostedIdle({}, { agent: 'companion' }) });
+    });
+    expect(screen.getByText('antes.pdf')).toBeTruthy();
+    expect(screen.getByText('despues.pdf')).toBeTruthy();
+    native.calls.shareDocument.mockResolvedValueOnce(['/exchange/a.pdf','/exchange/b.pdf']);
+    fireEvent.click(screen.getByRole('button', { name: 'Share with box' }));
+    await waitFor(() => expect(useUi.getState().drafts[NEW_SID]).toBe('#1 [Document: /exchange/a.pdf]\n#2 [Document: /exchange/b.pdf]\n'));
+    expect(native.calls.shareDocument).toHaveBeenCalledTimes(1);
+    expect(native.calls.startRun).not.toHaveBeenCalled();
   });
 
   it('pide la sesión del companion (sin directorio) y la pinta cuando el daemon la publica', async () => {

@@ -73,6 +73,8 @@ export interface TelegramChat {
 /** Parte 6E — una imagen que llega en un mensaje: una foto, o un fichero `image/*`. */
 export interface TelegramImageRef {
   fileId: string;
+  /** Solo PNG/JPEG enviados como archivo con nombre, nunca una foto. */
+  documentExt?: string;
   /** Lo que dice Telegram que pesa, si lo dice. */
   size?: number;
 }
@@ -99,6 +101,7 @@ export interface TelegramMessage {
   chat: TelegramChat;
   from?: TelegramUser;
   text?: string;
+  mediaGroupId?: string;
   /** El texto que acompaña a una foto o un fichero. */
   caption?: string;
   /** La imagen del mensaje (la foto más grande que cabe en el límite), si la hay. */
@@ -223,6 +226,7 @@ const messageSchema = z
     from: userSchema.optional(),
     text: z.string().optional(),
     caption: z.string().optional(),
+    media_group_id: z.string().max(128).optional(),
     // Se validan aparte (`imageOf`/`voiceOf`): una foto o una nota de voz con
     // otra forma no tumban el mensaje.
     photo: z.unknown().optional(),
@@ -256,7 +260,11 @@ function imageOf(m: z.infer<typeof messageSchema>): TelegramImageRef | undefined
     return ref(fits.at(-1) ?? photos.data[0]!);
   }
   const doc = documentSchema.safeParse(m.document);
-  if (doc.success && doc.data.mime_type?.startsWith('image/')) return ref(doc.data);
+  // Solo una imagen enviada como archivo con nombre entra en /exchange.
+  if (doc.success && doc.data.mime_type?.startsWith('image/')) {
+    const ext = /\.(png|jpe?g)$/i.exec(doc.data.file_name ?? '')?.[1]?.toLowerCase();
+    return { ...ref(doc.data), ...(ext ? { documentExt: ext } : {}) };
+  }
   return undefined;
 }
 
@@ -330,6 +338,7 @@ function toMessage(m: z.infer<typeof messageSchema>): TelegramMessage {
     ...(m.from ? { from: toUser(m.from) } : {}),
     ...(m.text !== undefined ? { text: m.text } : {}),
     ...(m.caption !== undefined ? { caption: m.caption } : {}),
+    ...(m.media_group_id ? { mediaGroupId: m.media_group_id } : {}),
     ...(image ? { image } : {}),
     ...(doc && doc.success
       ? {

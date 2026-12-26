@@ -99,6 +99,10 @@ function withTool(
   call: ProtocolToolCall,
 ): ProtocolTranscript {
   const { messages } = transcript;
+  const shared =
+    call.name === 'send_document' && call.state === 'completed' && call.document
+      ? { document: call.document }
+      : {};
   // Un id ya cerrado que vuelve a aparecer es otra llamada: los ids del modelo se repiten.
   for (let i = messages.length - 1; i >= 0; i--) {
     const known = messages[i]!;
@@ -107,7 +111,7 @@ function withTool(
     if (known.runId !== call.runId || !isOpen(known.state)) break;
     if (known.state === call.state) return transcript;
     const out = messages.slice();
-    out[i] = { ...known, state: call.state };
+    out[i] = { ...known, ...shared, state: call.state };
     return { messages: out, messagesTruncated: transcript.messagesTruncated };
   }
   const entry: ProtocolChatMessage = {
@@ -115,6 +119,7 @@ function withTool(
     id,
     runId: call.runId,
     at,
+    ...shared,
     callId: call.id,
     name: call.name,
     description: clipped(call.description, TRANSCRIPT_LIMITS.descriptionChars).text,

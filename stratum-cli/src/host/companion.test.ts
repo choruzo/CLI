@@ -1,8 +1,9 @@
 import { describe, it, expect, afterAll, afterEach, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+import { readSharedDocument } from '../tools/share/send-document.js';
 import { SessionHost, type SessionHostOptions } from './session-host.js';
 import {
   buildCompanionConfig,
@@ -245,6 +246,102 @@ describe('companion — exec solo en su caja (§23.3)', () => {
     expect(box).toHaveBeenCalledTimes(2);
     expect(confirm).not.toHaveBeenCalled();
   });
+});
+
+describe('M26.4 · gestión de copias', () => {
+  it('guardar y recuperar exigen aprobación por separado, listar no', async () => {
+    const confirm = vi.fn(async () => 'approve' as const);
+    const delivery = 'd'.repeat(32) + '.pdf';
+    const { host, dataDir } = await companionHost(
+      new MockProvider([
+        makeToolCallRound('save', 'manage_document', {
+          action: 'save',
+          location: 'exchange',
+          id: 'invoice.pdf',
+          series: 'abril',
+        }),
+        makeToolCallRound('list', 'list_documents', { location: 'versions', series: 'abril' }),
+        makeToolCallRound('restore', 'manage_document', {
+          action: 'restore',
+          location: 'deliveries',
+          id: delivery,
+        }),
+        makeTextRound('ok'),
+      ]),
+      { extra: { destructivePolicy: 'allow', allowDestructive: true, gates: { confirm } } },
+    );
+    for (const [dir, name] of [
+      ['exchange', 'invoice.pdf'],
+      ['documents', delivery],
+    ] as const) {
+      mkdirSync(join(dataDir, dir), { recursive: true });
+      writeFileSync(join(dataDir, dir, name), '%PDF-private');
+    }
+    const events = await collect(
+      host.run('Guarda una versión, muestra versiones y recupera la entrega'),
+    );
+    expect(confirm).toHaveBeenCalledTimes(2);
+    const results = events.filter((e) => e.type === 'tool_result');
+    expect(results).toHaveLength(3);
+    expect(results[1]?.result).toContain('abril-');
+    expect(results[2]?.result).toContain('/exchange/document-');
+    expect(JSON.stringify(host.agent.getMessages())).not.toContain('%PDF-private');
+  });
+
+  it('una denegación impide el borrado incluso con allow', async () => {
+    const confirm = vi.fn(async () => 'deny' as const);
+    const id = 'a'.repeat(32) + '.pdf';
+    const { host, dataDir } = await companionHost(
+      new MockProvider([
+        makeToolCallRound('delete', 'manage_document', {
+          action: 'delete',
+          location: 'deliveries',
+          id,
+        }),
+        makeTextRound('ok'),
+      ]),
+      { extra: { destructivePolicy: 'allow', allowDestructive: true, gates: { confirm } } },
+    );
+    const dir = join(dataDir, 'documents');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, id), '%PDF-private');
+    const events = await collect(host.run('Borra la copia'));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(events.some((e) => e.type === 'tool_error')).toBe(true);
+    expect(existsSync(join(dir, id))).toBe(true);
+  });
+});
+
+describe('M26.2 · envío de documentos', () => {
+  it.each(['approve', 'deny'] as const)(
+    'respeta %s incluso con allow y separa los bytes del historial',
+    async (decision) => {
+      const confirm = vi.fn(async () => decision);
+      const { host, dataDir } = await companionHost(
+        new MockProvider([
+          makeToolCallRound('doc', 'send_document', { path: '/exchange/total.pdf' }),
+          makeTextRound('ok'),
+        ]),
+        { extra: { destructivePolicy: 'allow', allowDestructive: true, gates: { confirm } } },
+      );
+      const dir = join(dataDir, 'exchange');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'total.pdf'), '%PDF-private');
+      const events = await collect(host.run('Comparte el documento'));
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(host.agent.getMessages())).not.toContain('%PDF-private');
+      const result = events.find((e) => e.type === 'tool_result');
+      if (decision === 'deny') {
+        expect(result).toBeUndefined();
+        expect(events.some((e) => e.type === 'tool_error')).toBe(true);
+        return;
+      }
+      expect(result?.document).toMatch(/^[a-f0-9]{32}\.pdf$/);
+      writeFileSync(join(dir, 'total.pdf'), 'replaced');
+      expect(readSharedDocument(dir, result!.document!)?.data.toString()).toBe('%PDF-private');
+      expect(readSharedDocument(dir, '../total.pdf')).toBeNull();
+    },
+  );
 });
 
 function pngBase64(width: number, height: number): string {

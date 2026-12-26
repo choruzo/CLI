@@ -29,6 +29,8 @@ export interface OutgoingMessage {
    * tal (formato, proporciones), una vez como fichero.
    */
   photo?: TelegramFile;
+  /** M26.2 · Abrir la copia privada solo al sacar de la cola, después de revalidar. */
+  document?: () => TelegramFile | null;
   keyboard?: InlineKeyboard;
   /** `'HTML'`: `text` ya viene escapado para Telegram. */
   parseMode?: 'HTML';
@@ -123,15 +125,17 @@ export class TelegramOutbox {
       const message = chat.items.shift()!;
       let text = message.text;
       let parseMode = message.parseMode;
-      let as: 'photo' | 'document' = 'photo';
+      let as: 'photo' | 'document' = message.document ? 'document' : 'photo';
       for (let attempt = 1; attempt <= MAX_ATTEMPTS && !this.stopped; attempt++) {
         const wait = chat.lastSentAt + this.minIntervalMs - Date.now();
         if (wait > 0) await this.sleep(wait);
         // Tras la espera: `stop()` o la revocación pudieron llegar entretanto.
         if (this.stopped || (message.valid && !message.valid())) break;
         try {
-          const { messageId } = message.photo
-            ? await this.opts.api.sendFile(chatId, as, message.photo, text)
+          const attachment = message.document ? message.document() : message.photo;
+          if (message.document && !attachment) text = 'The shared document is no longer available.';
+          const { messageId } = attachment
+            ? await this.opts.api.sendFile(chatId, as, attachment, text)
             : await this.opts.api.sendMessage(chatId, text, {
                 ...(message.keyboard ? { keyboard: message.keyboard } : {}),
                 ...(parseMode ? { parseMode } : {}),

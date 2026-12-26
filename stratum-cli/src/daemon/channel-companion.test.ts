@@ -20,7 +20,12 @@ import {
   turnFailed,
   warningLine,
 } from '../channels/telegram/render.js';
-import { CompanionLink, type CompanionTurns, type VoiceTraceMeta } from './channel-companion.js';
+import {
+  CompanionLink,
+  type MirrorTarget,
+  type CompanionTurns,
+  type VoiceTraceMeta,
+} from './channel-companion.js';
 import type {
   VoiceModelHookInfo,
   VoiceModelPhase,
@@ -90,6 +95,7 @@ function setup(
     chats?: number[];
     files?: Map<string, Uint8Array | Error>;
     exchangeDir?: string;
+    target?: MirrorTarget;
     /** M25 fase 3 — las notas de voz, si el test las monta. */
     voiceNotes?: VoiceNotesPort;
     voiceFiles?: Map<string, Uint8Array | Error>;
@@ -128,13 +134,14 @@ function setup(
           },
         }
       : {}),
-    target: () => ({
-      send: (chatId, text) => sent.push({ chatId, text }),
-      sendMarkdown: (chatId, text) => markdown.push({ chatId, text }),
-      sendImage: (chatId, file, caption) =>
-        images.push({ chatId, name: file.name, mime: file.mime, caption }),
-      typing: (chatId) => typing.push(chatId),
-    }),
+    target: () =>
+      opts.target ?? {
+        send: (chatId, text) => sent.push({ chatId, text }),
+        sendMarkdown: (chatId, text) => markdown.push({ chatId, text }),
+        sendImage: (chatId, file, caption) =>
+          images.push({ chatId, name: file.name, mime: file.mime, caption }),
+        typing: (chatId) => typing.push(chatId),
+      },
     chats: () => opts.chats ?? [42],
     ...(opts.pairedKey ? { pairedKey: opts.pairedKey } : {}),
     redact: (text) => text.replaceAll('sk-secreto1', '[redacted]'),
@@ -156,6 +163,30 @@ const run = (over: Partial<ProtocolRun> = {}): ProtocolRun =>
   ({ id: 'r1', kind: 'run', input: 'hola', status: 'running', ...over }) as ProtocolRun;
 
 describe('M26: documentos del chat', () => {
+  it('M26.2 solo refleja el envío aprobado del agente principal y revalida la vinculación', () => {
+    let identity = 'first';
+    const sendDocument = vi.fn<NonNullable<MirrorTarget['sendDocument']>>();
+    const target = {
+      sendDocument,
+      send: vi.fn(),
+      sendImage: vi.fn(),
+      sendMarkdown: vi.fn(),
+      typing: vi.fn(),
+    };
+    const { link } = setup({ target, pairedKey: () => identity, exchangeDir: 'exchange' });
+    const call = { state: 'completed', name: 'send_document', document: 'a'.repeat(32) + '.xlsx' };
+    link.observe(ev('tool.completed', { call }, { subagentId: 'child' }));
+    link.observe(ev('tool.completed', { call: { ...call, name: 'exec' } }));
+    link.observe(ev('tool.completed', { call }, { sessionId: 'other' }));
+    expect(sendDocument).not.toHaveBeenCalled();
+    link.observe(ev('tool.completed', { call }));
+    expect(sendDocument).toHaveBeenCalledTimes(1);
+    const [chatId, , valid] = sendDocument.mock.calls[0]!;
+    expect(chatId).toBe(42);
+    expect(valid()).toBe(true);
+    identity = 'again';
+    expect(valid()).toBe(false);
+  });
   const document = (name: string, size = 10) =>
     parseUpdate({
       update_id: 1,
@@ -186,6 +217,131 @@ describe('M26: documentos del chat', () => {
       }
     } finally {
       await rm(exchangeDir, { recursive: true });
+    }
+  });
+
+  it('M26.3: PNG con nombre se guarda en la caja y rechaza una cabecera falsa', async () => {
+    const exchangeDir = await mkdtemp(join(tmpdir(), 'stratum-scan-'));
+    try {
+      const png = Buffer.from('89504e470d0a1a0a', 'hex');
+      const { link, turns } = setup({ exchangeDir, files: new Map([['doc', png]]) });
+      const msg = parseUpdate({
+        update_id: 2,
+        message: {
+          message_id: 1,
+          date: 1,
+          chat: { id: 42, type: 'private' },
+          caption: 'lee',
+          document: { file_name: 'privado.PNG', mime_type: 'image/png', file_id: 'doc' },
+        },
+      })!.message!;
+      expect(msg.image).toEqual({ fileId: 'doc', documentExt: 'png' });
+      const legacy = setup({ files: new Map([['doc', png]]) });
+      await legacy.link.input(42, msg);
+      expect(legacy.turns.images[0]?.[0]?.mime).toBe('image/png');
+      await link.input(42, msg);
+      await link.input(42, document('scan.jpeg'));
+      const files = await readdir(exchangeDir);
+      expect(files).toHaveLength(1);
+      expect(files[0]).toMatch(/^document-[a-f0-9-]+\.png$/);
+      expect([...turns.started, ...turns.steered]).toEqual([
+        '[Document: /exchange/' + files[0] + ']\nlee',
+      ]);
+    } finally {
+      await rm(exchangeDir, { recursive: true });
+    }
+  });
+
+  const member = (id: number, group = 'album') =>
+    parseUpdate({
+      update_id: id,
+      message: {
+        message_id: id,
+        date: 1,
+        chat: { id: 42, type: 'private' },
+        media_group_id: group,
+        document: { file_id: 'doc' + id, file_name: 'private.pdf' },
+        caption: id === 1 ? 'Compara' : '',
+      },
+    })!.message!;
+
+  it('M26.4: un álbum y la pregunta inmediata forman un solo turno ordenado', async () => {
+    const exchangeDir = await mkdtemp(join(tmpdir(), 'stratum-album-'));
+    const files = new Map([
+      ['doc1', Buffer.from('%PDF-first')],
+      ['doc2', Buffer.from('%PDF-second')],
+    ]);
+    const { link, turns } = setup({ exchangeDir, files });
+    try {
+      await link.input(42, member(2));
+      await link.input(42, member(1));
+      await link.input(42, member(1));
+      expect(turns.started).toEqual([]);
+      await link.input(42, message('¿Qué ha cambiado?'));
+      expect(turns.started).toHaveLength(1);
+      const input = turns.started[0]!;
+      const names = [...input.matchAll(/\/exchange\/(document-[a-f0-9-]+\.pdf)/g)].map(
+        (m) => m[1]!,
+      );
+      expect(names).toHaveLength(2);
+      expect(input).toBe(
+        '#1 [Document: /exchange/' +
+          names[0] +
+          ']\n#2 [Document: /exchange/' +
+          names[1] +
+          ']\nCompara\n¿Qué ha cambiado?',
+      );
+      expect(await readFile(join(exchangeDir, names[0]!), 'utf8')).toBe('%PDF-first');
+      expect(await readFile(join(exchangeDir, names[1]!), 'utf8')).toBe('%PDF-second');
+    } finally {
+      link.stop();
+      await rm(exchangeDir, { recursive: true, force: true });
+    }
+  });
+
+  it('M26.4: tras el silencio vence el lote, no entrega copias parciales ni permisos caducados', async () => {
+    const exchangeDir = await mkdtemp(join(tmpdir(), 'stratum-album-'));
+    const files = new Map([
+      ['doc1', Buffer.from('%PDF-first')],
+      ['doc2', Buffer.from('bad')],
+    ]);
+    const { link, turns, sent } = setup({ exchangeDir, files });
+    try {
+      await link.input(42, member(1));
+      await link.input(42, member(2));
+      await vi.waitFor(() => expect(sent).toHaveLength(1), { timeout: 3500 });
+      expect(await readdir(exchangeDir)).toEqual([]);
+      expect(turns.started).toEqual([]);
+      await link.input(42, member(1));
+      link.resetVoice();
+      await link.input(42, message('hola'));
+      expect(turns.started).toEqual(['hola']);
+      expect(await readdir(exchangeDir)).toEqual([]);
+    } finally {
+      link.stop();
+      await rm(exchangeDir, { recursive: true, force: true });
+    }
+  });
+
+  it('M26.4: entrega el pie del álbum sin otra pregunta y rechaza más de diez antes de copiar', async () => {
+    const exchangeDir = await mkdtemp(join(tmpdir(), 'stratum-group-'));
+    const files = new Map([
+      ['doc1', Buffer.from('%PDF-first')],
+      ['doc2', Buffer.from('%PDF-second')],
+    ]);
+    const { link, turns, sent } = setup({ exchangeDir, files });
+    try {
+      for (let id = 1; id <= 11; id++) await link.input(42, member(id, 'too-many'));
+      await link.input(42, member(1, 'ok'));
+      expect(sent[0]?.text).toContain('10 files');
+      expect(await readdir(exchangeDir)).toEqual([]);
+      await link.input(42, member(2, 'ok'));
+      await vi.waitFor(() => expect(turns.started).toHaveLength(1), { timeout: 3500 });
+      expect(turns.started[0]).toMatch(/#1 .*\n#2 .*\nCompara$/);
+      expect(await readdir(exchangeDir)).toHaveLength(2);
+    } finally {
+      link.stop();
+      await rm(exchangeDir, { recursive: true, force: true });
     }
   });
 

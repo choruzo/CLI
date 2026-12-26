@@ -17,6 +17,7 @@ import {
 } from '../box/connectors.js';
 import { defaultEndpointDir } from '../client/discovery.js';
 import { McpServerClient } from '../tools/mcp/client.js';
+import { driveGrant } from '../connectors/drive.js';
 import { bundledCatalog } from '../connectors/active.js';
 import type { ConnectorCatalog } from '../connectors/catalog.js';
 import { checksOf } from '../connectors/manifest.js';
@@ -39,7 +40,7 @@ export interface ProbeCall {
 export type ProbeOutcome =
   | { kind: 'suspended'; reason: string }
   /** Un resultado por llamada, en el mismo orden. */
-  | { kind: 'ran'; outcomes: CheckOutcome[] };
+  | { kind: 'ran'; outcomes: CheckOutcome[]; live?: () => boolean };
 
 export interface WatchProbe {
   /** Nunca lanza por un fallo de una comprobación; puede lanzar si no se pudo conectar. */
@@ -113,6 +114,16 @@ export function connectorProbe(opts: ConnectorProbeOptions): WatchProbe {
         }
         secrets = values;
       }
+      const live =
+        connector === 'drive'
+          ? driveGrant(
+              opts.dataDir,
+              opts.secretsDir ?? defaultEndpointDir(),
+              state.enabled.find((e) => e.id === connector)!.enabledAt,
+              secrets,
+            )
+          : undefined;
+      const suspended = { kind: 'suspended' as const, reason: 'Drive authorization changed' };
       const launched = await connectorLaunches(
         opts.box ?? BoxConfigSchema.parse({}),
         [{ manifest, secrets }],
@@ -136,6 +147,7 @@ export function connectorProbe(opts: ConnectorProbeOptions): WatchProbe {
         }
         const outcomes: CheckOutcome[] = [];
         for (const call of calls) {
+          if (live && !live()) return suspended;
           if (signal?.aborted) {
             outcomes.push({ ok: false, reason: 'the check was cancelled' });
             continue;
@@ -165,7 +177,8 @@ export function connectorProbe(opts: ConnectorProbeOptions): WatchProbe {
             outcomes.push({ ok: false, reason: messageOf(err) });
           }
         }
-        return { kind: 'ran', outcomes };
+        if (live && !live()) return suspended;
+        return { kind: 'ran', outcomes, ...(live ? { live } : {}) };
       } finally {
         await client.close().catch(() => {});
       }

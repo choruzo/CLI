@@ -1,4 +1,4 @@
-param([string]$Document, [int]$DotPid, [string]$TelegramCode, [string]$DotCode)
+param([string]$Document, [int]$DotPid, [string]$TelegramCode, [string]$DotCode, [string]$SecondDocument)
 # El gesto de arrastre solo empieza dentro de una ventana vacía del test.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -26,7 +26,7 @@ public class DocumentDrop : Control {
             b.Save(path, System.Drawing.Imaging.ImageFormat.Png);
         }
     }
-    public static void Send(IntPtr target, string path) {
+    public static void Send(IntPtr target, params string[] paths) {
         if (Application.OleRequired() != System.Threading.ApartmentState.STA)
             throw new Exception("OLE needs STA");
         SetProcessDPIAware();
@@ -55,7 +55,7 @@ public class DocumentDrop : Control {
                 if (!overDot()) throw new Exception("Test window covers Dot");
                 var data = new DataObject();
                 var files = new System.Collections.Specialized.StringCollection();
-                files.Add(path);
+                files.AddRange(paths);
                 data.SetFileDropList(files);
                 control.QueryContinueDrag += (s,e) => {
                     if (e.EscapePressed || (e.Action == DragAction.Drop && !overDot())) {
@@ -149,6 +149,19 @@ try {
     Invoke-DotButton 'Send message'
     $null = Wait-ForTestState 'answer from PDF' { (Get-DotElements).Current.Name -match $DotCode }
     Save-DotShot '04-dot'
+    $null = Wait-ForTestState 'ready for batch' { Get-Draft }
+    [DocumentDrop]::Send($handle, [string[]]@($Document, $SecondDocument))
+    $null = Wait-ForTestState 'both filenames visible' {
+        $names = (Get-DotElements).Current.Name
+        ($names -match 'Resumen prueba M26.pdf') -and ($names -match 'Factura privada M26.docx')
+    }
+    Invoke-DotButton 'Share with box'
+    $draft = Wait-ForTestState 'ordered batch' {
+        $value = (Get-Draft).Current.Value
+        if ($value -match '#1 \[Document: /exchange/document-[a-f0-9]+\.pdf\]\s+#2 \[Document: /exchange/document-[a-f0-9]+\.docx\]') { $value }
+    }
+    if ($draft.Contains($env:USERPROFILE) -or $draft.Contains('Resumen prueba') -or $draft.Contains('Factura privada')) {throw 'Original name in draft'}
+    Write-Output 'PASS native multi-drop in order, two copies and no automatic send'
     Invoke-DotButton 'System'
     Invoke-DotButton 'Quit Stratum Dot (the daemon keeps running)'
 } catch {

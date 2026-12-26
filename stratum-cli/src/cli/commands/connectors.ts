@@ -3,6 +3,7 @@ import { createInterface } from 'readline';
 import { Command } from 'commander';
 import { StratumClient } from '../../client/client.js';
 import { defaultEndpointDir, fileDiscovery } from '../../client/discovery.js';
+import { driveSources } from '../../connector-servers/drive/sources.js';
 import { bundledCatalog } from '../../connectors/active.js';
 import type { ConnectorCatalog } from '../../connectors/catalog.js';
 import type { ConnectorManifest, ConnectorOAuth } from '../../connectors/manifest.js';
@@ -237,6 +238,22 @@ async function runOAuthSetup(
       return false;
     }
   }
+  const extra: Record<string, string> = {};
+  if (manifest.id === 'drive') {
+    deps.out(
+      'Drive requests read access to the entire account. Use a dedicated account. Stratum only fetches the files listed here.\n',
+    );
+    const raw = await deps.askHidden(
+      'DRIVE_SOURCES (alias=fileId,alias2=fileId, up to 30, replaces the whole list): ',
+    );
+    if (!raw || secretValueProblem(raw) || !driveSources(raw)) {
+      deps.err(
+        'Missing or invalid sources. Use unique lowercase aliases, digits or underscores, starting with a letter. Nothing changed.\n',
+      );
+      return false;
+    }
+    extra.DRIVE_SOURCES = raw;
+  }
   let result: GoogleOAuthResult;
   try {
     result = await deps.authorize({ clientId, clientSecret, scopes: oauth.scopes });
@@ -251,6 +268,7 @@ async function runOAuthSetup(
     [oauth.clientId]: clientId,
     [oauth.clientSecret]: clientSecret,
     [oauth.refreshToken]: result.refreshToken,
+    ...extra,
   });
   deps.out(`Authorized. Saved in ${path} (never shown again).\n`);
   deps.out(
@@ -479,7 +497,7 @@ const setup = new Command('setup')
   .option('--clear', 'remove what is stored for this connector (or only --name)')
   .option(
     '--client-file <path>',
-    'OAuth connectors (google): read the client from the JSON downloaded from Google Cloud',
+    'OAuth connectors (google, drive): read the client from the JSON downloaded from Google Cloud',
   )
   .action(async (id: string, opts: { name?: string; clear?: boolean; clientFile?: string }) => {
     const err = (text: string) => process.stderr.write(text);

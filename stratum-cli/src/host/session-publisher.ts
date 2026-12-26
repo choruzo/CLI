@@ -1121,6 +1121,9 @@ export class SessionPublisher {
         const call = this.toolCall(event.id, event.name, subagentId);
         call.state = 'completed';
         call.output = clip(this.redact(event.result), OUTPUT_CHARS);
+        if (!subagentId && event.name === 'send_document' && event.document) {
+          call.document = event.document;
+        }
         call.durationMs = count(event.durationMs);
         this.state('tool.completed', () => ({ call: { ...call } }), subagentId);
         return;

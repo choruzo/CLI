@@ -321,6 +321,29 @@ describe('runSecret (fase 4)', () => {
       }
     });
 
+    it('Drive exige alias y aísla los permisos de Google', async () => {
+      const authorize = vi.fn(async () => ({ refreshToken: 'test-token', scopes: [] }));
+      const t = secretDeps(['a=bad/path', 'ventas=DRIVE_FILE'], {
+        authorize,
+        readFile: () => CLIENT_JSON,
+      });
+      try {
+        expect(await runSecret(t.deps, 'drive', { clientFile: 'c.json' })).toBe(false);
+        expect(authorize).not.toHaveBeenCalled();
+        expect(await runSecret(t.deps, 'drive', { clientFile: 'c.json' })).toBe(true);
+        expect(authorize).toHaveBeenCalledWith(
+          expect.objectContaining({ scopes: ['https://www.googleapis.com/auth/drive.readonly'] }),
+        );
+        expect(t.output()).not.toContain('DRIVE_FILE');
+        const state = readConnectorSecrets(t.dir);
+        expect(state.state === 'ok' && state.file.connectors.drive?.DRIVE_SOURCES).toBe(
+          'ventas=DRIVE_FILE',
+        );
+      } finally {
+        t.done();
+      }
+    });
+
     it('tecleado: el id con eco y el secreto sin eco; vacío reautoriza con lo guardado', async () => {
       const authorize = vi.fn(async () => ({ refreshToken: 'rt-1', scopes: [] }));
       const t = secretDeps([CLIENT_ID, 'sec-1'], { authorize });

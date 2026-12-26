@@ -63,8 +63,12 @@ export class DreamingScheduler {
     this.clearTimer = opts.clearTimer ?? ((h) => clearTimeout(h as NodeJS.Timeout));
     this.anchor = new Date(this.now());
     const parsed = parseSchedule(opts.every);
-    this.schedule = parsed.ok ? parsed.schedule : null;
-    this._error = parsed.ok ? null : parsed.error;
+    this.schedule = parsed.ok && parsed.schedule.kind !== 'watch' ? parsed.schedule : null;
+    this._error = !parsed.ok
+      ? parsed.error
+      : !this.schedule
+        ? 'Dreaming needs an interval or cron schedule.'
+        : null;
   }
 
   /** Por qué no se arma (horario inválido), o `null`. */

@@ -848,7 +848,7 @@ type AgentEvent =
   | { type: 'text_delta';       delta: string }
   | { type: 'tool_call_start';  id: string; name: string; input_so_far: string }
   | { type: 'tool_call_ready';  id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool_result';      id: string; name: string; result: string; durationMs: number }
+  | { type: 'tool_result';      id: string; name: string; result: string; durationMs: number; document?: string }
   | { type: 'tool_error';       id: string; name: string; error: string; recoverable: boolean;
       executed?: boolean;           // Hito 16 — la tool llegó a ejecutarse
       blocked?: ToolBlockSource }   // Contrato-1 — el runtime la vetó antes de ejecutarla
@@ -871,6 +871,8 @@ interface Plan { summary: string; steps: PlanStep[] }
 **Invariantes:**
 - Todo `tool_call_start` tiene exactamente un `tool_call_ready` posterior (o un `tool_error` si el parsing falla).
 - Todo `tool_call_ready` tiene exactamente un `tool_result` o `tool_error` posterior.
+- M26.3. `inspect_document` solo se registra con caja en el asistente de Dot. Procesa una página dentro de la caja y devuelve OCR como texto no confiable. Solo si el modelo declara visión, adjunta un `ToolImage` temporal por el canal de capturas. Los bytes del PNG no forman parte del texto del evento ni del historial.
+- M26.2. En un `tool_result` de `send_document`, `document` identifica la copia aprobada. Solo procede del resultado estructurado de la herramienta. El evento no lleva los bytes ni la ruta del anfitrión. Véase [el protocolo, §36](docs/protocol.md#36-descarga-de-documentos-del-asistente-m262).
 - El evento `done` es siempre el último evento del generador. Nunca hay eventos después.
 - `fatal: true` en `error` significa que el loop se abortó. `fatal: false` es un error recuperado.
 - `plan_proposed` se emite como mucho una vez por turno y solo en `mode: 'plan'`; marca el fin de la Fase 1. El siguiente `plan_step_update`/`tool_call_*` solo ocurre tras la aprobación del usuario (resuelta vía `RunOptions.onApprovePlan`).

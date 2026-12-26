@@ -15,6 +15,12 @@ import { readSkillTool } from '../tools/skills/read-skill.js';
 import { questionTool } from '../tools/question.js';
 import { todoTool } from '../tools/todo.js';
 import { createExecTool, EXEC_TOOL } from '../tools/exec/exec.js';
+import {
+  createInspectDocumentTool,
+  INSPECT_DOCUMENT_TOOL,
+} from '../tools/share/inspect-document.js';
+import { createDocumentLibrary } from '../tools/share/document-library.js';
+import { createSendDocumentTool, SEND_DOCUMENT_TOOL } from '../tools/share/send-document.js';
 import { createSendImageTool, SEND_IMAGE_TOOL } from '../tools/share/send-image.js';
 import { sharedImagesDir } from '../images/shared.js';
 import type { ExecutionTarget } from '../tools/exec/target.js';
@@ -145,6 +151,9 @@ export function buildCompanionRegistry(
   // M18 parte 6E — enseñar una imagen en el chat: de `/exchange` o de la pantalla.
   if (box && box.kind === 'container') {
     const dataDir = opts.dataDir ?? companionDataDir();
+    for (const tool of createDocumentLibrary(dataDir)) registry.register(tool);
+    registry.register(createInspectDocumentTool(box));
+    registry.register(createSendDocumentTool(dataDir));
     registry.register(
       createSendImageTool({
         exchangeDir: join(dataDir, 'exchange'),
@@ -160,7 +169,13 @@ export function buildCompanionRegistry(
   if (opts.watches) registry.register(createProposeWatchTool(opts.watches));
   const expected = COMPANION_TOOLS.filter(
     (name) =>
-      (box !== null || (name !== EXEC_TOOL && name !== SEND_IMAGE_TOOL)) &&
+      (box !== null ||
+        (name !== EXEC_TOOL &&
+          name !== SEND_IMAGE_TOOL &&
+          name !== SEND_DOCUMENT_TOOL &&
+          name !== 'list_documents' &&
+          name !== 'manage_document' &&
+          name !== INSPECT_DOCUMENT_TOOL)) &&
       (screen || !isScreenTool(name)) &&
       (opts.routines !== undefined || name !== PROPOSE_ROUTINE_TOOL) &&
       (opts.reminders !== undefined || !REMINDER_TOOLS.includes(name)) &&

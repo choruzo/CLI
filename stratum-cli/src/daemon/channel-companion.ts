@@ -29,6 +29,7 @@ import type {
   ProtocolHealthNotice,
   SteerStatus,
 } from '../protocol/index.js';
+import { readSharedDocument } from '../tools/share/send-document.js';
 import { USER_IMAGE_LIMITS, type UserImage } from '../agent/user-images.js';
 import { userImageFromBytes } from '../images/store.js';
 import {
@@ -52,7 +53,13 @@ import {
   watchNotice,
 } from '../channels/telegram/render.js';
 import { VOICE_MAX_SECONDS } from '../voice/transcribe.js';
-import { DOCUMENT_LIMIT, documentFormat, saveDocument } from '../box/documents.js';
+import {
+  DOCUMENT_BATCH_LIMIT,
+  discardDocumentBatch,
+  DOCUMENT_LIMIT,
+  documentFormat,
+  saveDocument,
+} from '../box/documents.js';
 import type { VoiceModelHookInfo, VoiceModelPhase, VoiceNotesPort } from './voice-notes.js';
 
 const log = getLogger('channels');
@@ -104,7 +111,8 @@ export interface MirrorTarget {
   send(chatId: number, text: string, valid?: () => boolean): void;
   /** Markdown del asistente, convertido al formato del canal. */
   sendMarkdown(chatId: number, markdown: string): void;
-  /** Parte 6E — una imagen que envió el asistente, con su pie ya redactado. */
+  /** M26.2 · La cola comprueba la vinculación antes de abrir la copia. */
+  sendDocument?(chatId: number, document: () => TelegramFile | null, valid: () => boolean): void;
   sendImage(chatId: number, file: TelegramFile, caption: string): void;
   typing(chatId: number): void;
 }
@@ -178,6 +186,15 @@ class VoiceNoteRevokedError extends Error {
   }
 }
 
+interface DocumentBatch {
+  items: { file: NonNullable<TelegramMessage['document']>; id: number; caption: string }[];
+  live: () => boolean;
+}
+interface DocumentAlbum extends DocumentBatch {
+  id: string;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 export class CompanionLink {
   /** Textos que esperan al final del turno en curso (llegaron con `not-accepting`). */
   private deferred: {
@@ -204,6 +221,7 @@ export class CompanionLink {
 
   stop(): void {
     this.stopped = true;
+    this.cancelAlbums();
     this.deferred = [];
     this.stopTyping();
     this.clearVoiceTyping();
@@ -215,6 +233,7 @@ export class CompanionLink {
    */
   resetVoice(): void {
     this.voiceEpoch++;
+    this.cancelAlbums();
     this.clearVoiceTyping();
   }
 
@@ -243,6 +262,81 @@ export class CompanionLink {
     );
   }
 
+  // Telegram entrega un álbum como mensajes independientes, sin marca de fin.
+  private readonly albums = new Map<number, DocumentAlbum>();
+  private readonly flushing = new Map<number, Promise<void>>();
+
+  private cancelAlbums(): void {
+    for (const album of this.albums.values()) clearTimeout(album.timer);
+    this.albums.clear();
+  }
+
+  private async flushAlbum(chatId: number, question = ''): Promise<void> {
+    const album = this.albums.get(chatId);
+    if (!album) return;
+    this.albums.delete(chatId);
+    clearTimeout(album.timer);
+    const task = this.deliverDocuments(chatId, album, question);
+    this.flushing.set(chatId, task);
+    try {
+      await task;
+    } finally {
+      this.flushing.delete(chatId);
+    }
+  }
+
+  private async deliverDocuments(
+    chatId: number,
+    batch: DocumentBatch,
+    question = '',
+  ): Promise<void> {
+    const { exchangeDir, download } = this.opts;
+    const { items, live } = batch;
+    if (!live()) return;
+    if (!exchangeDir || !download) {
+      this.reply(chatId, 'Document sharing requires the assistant box.', live);
+      return;
+    }
+    if (
+      items.length > DOCUMENT_BATCH_LIMIT ||
+      items.some(({ file }) => !documentFormat(file.name) || (file.size ?? 0) > DOCUMENT_LIMIT)
+    ) {
+      this.reply(
+        chatId,
+        'Send up to 10 files (PDF, PNG, JPEG, DOCX, XLSX, PPTX, ODT, ODS or ODP), up to 10 MiB each.',
+        live,
+      );
+      return;
+    }
+    items.sort((a, b) => a.id - b.id);
+    const paths: string[] = [];
+    try {
+      for (const { file } of items) {
+        if (!live()) throw Error();
+        const bytes = await download(file, DOCUMENT_LIMIT);
+        if (!live()) throw Error();
+        paths.push(await saveDocument(exchangeDir, documentFormat(file.name)!, bytes, live));
+      }
+      if (!live()) throw Error();
+    } catch {
+      await discardDocumentBatch(exchangeDir, paths);
+      if (live())
+        this.reply(
+          chatId,
+          'Could not share the documents. Check format and size (10 MiB each).',
+          live,
+        );
+      return;
+    }
+    const refs = paths.map(
+      (path, i) => (paths.length > 1 ? '#' + (i + 1) + ' ' : '') + '[Document: ' + path + ']',
+    );
+    const text = [...refs, ...items.map((item) => item.caption), question]
+      .filter(Boolean)
+      .join('\n');
+    await this.deliver(text, chatId, [], live);
+  }
+
   /** Un mensaje de un chat emparejado. */
   async input(chatId: number, message: TelegramMessage): Promise<void> {
     // M25 fase 3 — una nota de voz va por su propio camino y **en su propia
@@ -256,37 +350,39 @@ export class CompanionLink {
       return;
     }
     const text = (message.text ?? message.caption)?.trim() ?? '';
-    if (message.document) {
-      const { document } = message;
-      const { exchangeDir, download } = this.opts;
-      const epoch = this.voiceEpoch;
-      const pairing = this.pairingOf(chatId);
-      const live = (): boolean => this.voiceLive(chatId, epoch, pairing);
+    // Sin caja, una imagen enviada como archivo conserva la vía de visión en memoria.
+    const document =
+      message.document ??
+      (this.opts.exchangeDir && message.image?.documentExt
+        ? { ...message.image, name: 'image.' + message.image.documentExt }
+        : undefined);
+    const epoch = this.voiceEpoch;
+    const pairing = this.pairingOf(chatId);
+    const live = (): boolean => this.voiceLive(chatId, epoch, pairing);
+    const pending = this.flushing.get(chatId);
+    if (pending) {
+      await pending;
       if (!live()) return;
-      const ext = documentFormat(document.name);
-      if (!exchangeDir || !download) {
-        this.reply(chatId, 'Document sharing requires the assistant box.', live);
-        return;
-      }
-      if (!ext || (document.size ?? 0) > DOCUMENT_LIMIT) {
-        this.reply(chatId, 'Send PDF, DOCX, XLSX, PPTX, ODT, ODS or ODP up to 10 MiB.', live);
-        return;
-      }
-      let path: string;
-      try {
-        const bytes = await download(document, DOCUMENT_LIMIT);
-        if (!live()) return;
-        path = await saveDocument(exchangeDir, ext, bytes, live);
-      } catch {
-        if (live())
-          this.reply(
-            chatId,
-            'Could not share this document. Check format and size (10 MiB).',
-            live,
-          );
-        return;
-      }
-      await this.deliver(`[Document: ${path}]${text ? '\n' + text : ''}`, chatId, [], live);
+    }
+    const album = this.albums.get(chatId);
+    if (album && (!document || album.id !== message.mediaGroupId || !album.live())) {
+      const combine = !!text && !document && !message.image && album.live();
+      await this.flushAlbum(chatId, combine ? text : '');
+      if (combine || !live()) return;
+    }
+    if (document) {
+      if (!live()) return;
+      const item = { file: document, id: message.messageId, caption: text };
+      if (!message.mediaGroupId) return this.deliverDocuments(chatId, { items: [item], live });
+      const current = this.albums.get(chatId);
+      if (current) clearTimeout(current.timer);
+      const items = current?.items ?? [];
+      if (items.length <= DOCUMENT_BATCH_LIMIT && !items.some((i) => i.id === item.id))
+        items.push(item);
+      const timer = setTimeout(() => {
+        void this.flushAlbum(chatId).catch(() => log.warn('telegram document album failed'));
+      }, 1200);
+      this.albums.set(chatId, { id: message.mediaGroupId, timer, live, items });
       return;
     }
     let images: UserImage[] = [];
@@ -585,6 +681,33 @@ export class CompanionLink {
         return;
       case 'session.closed':
         return this.endRun();
+      case 'tool.completed': {
+        const { call } = event.data;
+        const dir = this.opts.exchangeDir;
+        const target = this.opts.target();
+        const id = call.document;
+        if (
+          !id ||
+          !dir ||
+          !target?.sendDocument ||
+          event.subagentId ||
+          call.subagentId ||
+          call.name !== 'send_document' ||
+          call.state !== 'completed'
+        )
+          return;
+        for (const chatId of this.opts.chats()) {
+          const key = this.pairingOf(chatId);
+          if (key !== undefined)
+            target.sendDocument(
+              chatId,
+              () => readSharedDocument(dir, id),
+              () =>
+                !this.stopped && target === this.opts.target() && key === this.pairingOf(chatId),
+            );
+        }
+        return;
+      }
       case 'image.shared':
         if (!event.subagentId) this.broadcastImage(event.data.image);
         return;

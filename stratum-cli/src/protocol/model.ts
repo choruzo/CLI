@@ -235,6 +235,7 @@ export type ProtocolChatMessage =
       /** Descripción legible, ya redactada y recortada. */
       description: string;
       target?: string;
+      document?: string;
       state: ProtocolToolCall['state'];
     })
   /** Un turno que no terminó bien. `text`: el error, si lo hay. */
@@ -298,6 +299,8 @@ export interface ProtocolSharedImage {
 // ---------------------------------------------------------------------------
 
 export interface ProtocolToolCall {
+  /** M26.2 · Identificador de la copia aprobada, sin ruta ni contenido. */
+  document?: string;
   id: string;
   runId: string;
   subagentId?: string;

@@ -2,6 +2,7 @@ import { memo, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, t
 import type { ProtocolChatMessage, ProtocolSessionSnapshot } from '../protocol';
 import { STATUS_LABEL, activeRun, type Tone } from '../protocol/view';
 import { useApprover } from '../stores/approverStore';
+import { useNative } from '../bridge/context';
 import { Markdown } from './Markdown';
 import { PendingCards } from './PendingCards';
 import { SharedImage } from './SharedImage';
@@ -25,6 +26,31 @@ const TOOL_INTERRUPTED = { label: 'Interrupted', tone: 'muted' as Tone };
 /** El anfitrión describe una llamada como `nombre: resumen`: el nombre ya se enseña aparte. */
 function summaryOf(name: string, description: string): string {
   return description.startsWith(`${name}: `) ? description.slice(name.length + 2) : description;
+}
+
+function DownloadDocument({ id }: { id: string }) {
+  const native = useNative();
+  const [status, setStatus] = useState<'idle' | 'saving' | 'error' | 'saved'>('idle');
+  const [name, setName] = useState('');
+  async function save() {
+    setStatus('saving');
+    try {
+      setName(await native.downloadDocument(id));
+      setStatus('saved');
+    } catch {
+      setStatus('error');
+    }
+  }
+  return (
+    <div className="document-download">
+      {status === 'saved' ? <span role="status">Saved to Downloads · {name}</span> : (
+        <button type="button" className="btn" disabled={status === 'saving'} onClick={() => void save()}>
+          {status === 'saving' ? 'Saving…' : 'Download ' + id.slice(33).toUpperCase()}
+        </button>
+      )}
+      {status === 'error' && <span role="alert">Could not save. Check Downloads for an existing copy.</span>}
+    </div>
+  );
 }
 
 /** Una entrada de la conversación. Con `memo`: un fragmento nuevo no repinta las anteriores. */
@@ -70,6 +96,8 @@ const Entry = memo(function Entry({
           <span className="muted">{state.label}</span>
           {message.target && message.target !== 'local' ? <span className="mono muted">{message.target}</span> : null}
           <span className="tool-desc muted">{summaryOf(message.name, message.description)}</span>
+          {message.document && message.name === 'send_document' && message.state === 'completed'
+            ? <DownloadDocument key={message.document} id={message.document} /> : null}
         </li>
       );
     }
@@ -99,7 +127,7 @@ function grouped(messages: readonly ProtocolChatMessage[]): Array<ProtocolChatMe
     steps = [];
   };
   for (const message of messages) {
-    if (message.kind === 'tool' && message.state === 'completed') steps.push(message);
+    if (message.kind === 'tool' && !message.document && message.state === 'completed') steps.push(message);
     else {
       flush();
       out.push(message);

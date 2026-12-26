@@ -15,8 +15,14 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl wget git jq less nano procps sudo unzip xz-utils \
       python3 python3-pip python3-venv python3-defusedxml poppler-utils \
+      python3-docx python3-openpyxl python3-reportlab \
       xvfb xauth x11-utils xdotool imagemagick \
       chromium fonts-dejavu-core fonts-liberation \
+ && rm -rf /var/lib/apt/lists/*
+
+# M26.3: conservar la capa de Chromium al actualizar una caja v19.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3-pil tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng \
  && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --uid 1000 --shell /bin/bash stratum \
@@ -34,7 +40,10 @@ COPY connectors/ /opt/stratum/connectors/
 RUN chmod -R a+rX,go-w /opt/stratum/connectors
 
 COPY entrypoint.sh /usr/local/bin/stratum-box-entrypoint
+COPY inspect-page.py /usr/lib/python3/dist-packages/stratum_page.py
 COPY read-document.py /usr/local/bin/stratum-read
+COPY write-document.py /usr/local/bin/stratum-write
+RUN sed -i 's/\r$//' /usr/local/bin/stratum-write && chmod 0755 /usr/local/bin/stratum-write
 RUN sed -i 's/\r$//' /usr/local/bin/stratum-read && chmod 0755 /usr/local/bin/stratum-read
 RUN chmod 0755 /usr/local/bin/stratum-box-entrypoint
 

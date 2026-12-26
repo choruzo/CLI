@@ -13,7 +13,7 @@
 import type { McpServer, StratumConfig } from '../../config/schema.js';
 import type { ToolRegistry } from '../registry.js';
 import { McpClosedError, McpServerClient } from './client.js';
-import { buildMcpTool } from './bridge.js';
+import { buildMcpTool, type McpCallAdapter } from './bridge.js';
 import { expandHome } from '../../config/paths.js';
 import type { McpRuntimeOptions } from './installer.js';
 import { mcpLog } from './diagnostics.js';
@@ -65,6 +65,8 @@ export interface McpManagerOptions {
 export interface DynamicMcpServer {
   config: McpServer;
   beforeConnect?: () => Promise<void>;
+  adaptCall?: McpCallAdapter;
+  generation?: string;
   /**
    * M27 — tools de este server con confirmación **forzada** (`forced` en el
    * manifiesto de un conector): ni allow-all ni concesiones, y la confirmación
@@ -82,7 +84,11 @@ const NO_FORCED: ReadonlySet<string> = new Set();
  * forzadas, el server se relanza y sus tools se registran otra vez.
  */
 function dynamicKey(s: DynamicMcpServer): string {
-  return JSON.stringify({ config: s.config, forced: [...(s.forcedTools ?? [])].sort() });
+  return JSON.stringify({
+    config: s.config,
+    generation: s.generation,
+    forced: [...(s.forcedTools ?? [])].sort(),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -119,6 +125,7 @@ export class McpManager {
       client: McpServerClient;
       key: string;
       forced: ReadonlySet<string>;
+      adaptCall?: McpCallAdapter;
       notice?: DynamicMcpServer['forcedNotice'];
     }
   >();
@@ -205,6 +212,7 @@ export class McpManager {
         client,
         key: dynamicKey(s),
         forced: new Set(s.forcedTools ?? []),
+        ...(s.adaptCall ? { adaptCall: s.adaptCall } : {}),
         ...(s.forcedNotice ? { notice: s.forcedNotice } : {}),
       });
     }
@@ -411,10 +419,12 @@ export class McpManager {
     const next = new Set<string>();
     const warnings: McpManagerWarning[] = [];
 
-    const notice = this._isDynamic(client) ? this.dynamic.get(client.name)?.notice : undefined;
+    const { notice, adaptCall } =
+      (this._isDynamic(client) ? this.dynamic.get(client.name) : undefined) ?? {};
     for (const mcpTool of client.tools) {
       const def = buildMcpTool(client, mcpTool, {
         confirmMutating: this.confirmMutating,
+        ...(adaptCall ? { adaptCall } : {}),
         forced: this._forcedOf(client).has(mcpTool.name),
         ...(notice ? { notice: (input: unknown) => notice(mcpTool.name, input) } : {}),
       });

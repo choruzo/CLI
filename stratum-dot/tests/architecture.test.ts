@@ -167,6 +167,7 @@ const COMMANDS = [
   'dot_decide_plan',
   'dot_deny',
   'dot_doctor_run',
+  'dot_document_download',
   'dot_document_share',
   'dot_focus_session',
   'dot_grants_revoke',
@@ -272,6 +273,9 @@ describe('la frontera con el lado nativo', () => {
         const share = /pub async fn dot_document_share[\s\S]*?\) ->/.exec(commands)?.[0] ?? '';
         expect(share).toContain('nonce: String');
         expect(share).not.toMatch(/path|cwd|file|dir/i);
+        const download = /pub async fn dot_document_download[\s\S]*?\) ->/.exec(commands)?.[0] ?? '';
+        expect(download).toContain('document_id: String');
+        expect(download).not.toMatch(/path|cwd|file|dir/i);
         continue;
       }
       // El directorio viaja como texto: Dot no lo abre, no lo lista y no lo comprueba.

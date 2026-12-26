@@ -76,11 +76,16 @@ export function Assistant({ now, canControl, connected, composerRef, onBack, onO
     if (accept && !companionId) return;
     setSharing(true);
     try {
-      const path = await native.shareDocument(document.nonce, accept);
+      const paths = await native.shareDocument(document.nonce, accept);
       const ui = useUi.getState();
-      if (path && companionId && accept) {
+      if (paths?.length && companionId && accept) {
         const draft = ui.drafts[companionId] ?? '';
-        ui.setDraft(companionId, `${draft}${draft ? '\n' : ''}[Document: ${path}]\n`);
+        const previous = draft.match(/\[Document: \/exchange\/[^\]\n]+\]/g)?.length ?? 0;
+        const refs = paths.map((path, i) =>
+          (previous + paths.length > 1 ? '#' + (previous + i + 1) + ' ' : '') + '[Document: ' + path + ']',
+        );
+        const prefix = draft && !draft.endsWith('\n') ? draft + '\n' : draft;
+        ui.setDraft(companionId, prefix + refs.join('\n') + '\n');
         setShowChat(true);
       }
       if (ui.document === document) useUi.setState({ document: null });
@@ -280,8 +285,10 @@ export function Assistant({ now, canControl, connected, composerRef, onBack, onO
           <section className="note document-drop" aria-label="Dropped document">
             {'error' in document ? <p role="alert">{document.error}</p> : (
               <>
-                <strong><bdi>{document.name}</bdi></strong>
-                <p className="small">Copy to the shared box folder and add to your draft? The copy stays there even if you discard the draft.</p>
+                {document.names.length === 1 ? <strong><bdi>{document.names[0]}</bdi></strong> : (
+                  <ol>{document.names.map((name, i) => <li key={i}><bdi>{name}</bdi></li>)}</ol>
+                )}
+                <p className="small">Copy to the shared box folder and add to your draft? Copies stay there even if you discard the draft.</p>
               </>
             )}
             <div className="controls">

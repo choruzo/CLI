@@ -43,6 +43,7 @@ export default defineConfig([
       'crtm/server': 'src/connector-servers/crtm/server.ts',
       'aemet/server': 'src/connector-servers/aemet/server.ts',
       'home-assistant/server': 'src/connector-servers/home-assistant/server.ts',
+      'drive/server': 'src/connector-servers/drive/server.ts',
       'google/server': 'src/connector-servers/google/server.ts',
       'grocy/server': 'src/connector-servers/grocy/server.ts',
     },

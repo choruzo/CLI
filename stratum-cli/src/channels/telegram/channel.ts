@@ -159,6 +159,10 @@ export class TelegramChannel {
     });
   }
 
+  sendDocument(chatId: number, document: () => TelegramFile | null, valid: () => boolean): void {
+    this.outbox.send(chatId, { text: '', document, valid });
+  }
+
   /** Un mensaje con botones (o que se editará luego), por la misma cola. */
   sendMessage(chatId: number, message: OutgoingMessage): void {
     this.outbox.send(chatId, message);

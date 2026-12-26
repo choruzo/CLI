@@ -1058,6 +1058,13 @@ p {
 .box-screen {
   margin: 0;
 }
+.msg.tool > .document-download {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 .msg.tool .dot {
   align-self: center;
 }

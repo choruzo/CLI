@@ -362,7 +362,7 @@ export interface SharedImageRef {
 }
 
 export type ToolResult =
-  | { ok: true; output: string; image?: ToolImage; shared?: SharedImageRef }
+  | { ok: true; output: string; image?: ToolImage; shared?: SharedImageRef; document?: string }
   | {
       ok: false;
       error: string;

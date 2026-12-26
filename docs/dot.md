@@ -12,17 +12,17 @@ hito describen cómo evolucionó la aplicación. Consulta también el
 | Fase | Qué permite hacer | Estado |
 |---|---|---|
 | M26.1 | Compartir un documento desde Dot o Telegram y leer su texto dentro de la caja | Implementada, sin publicar |
-| M26.2 | Crear, editar y exportar documentos y recibir los archivos resultantes en Dot o Telegram | Siguiente fase |
-| M26.3 | Leer escaneos mediante OCR e interpretar imágenes, gráficos y tablas complejas | Pendiente |
-| M26.4 | Adjuntar varios archivos, compararlos, citar fuentes y gestionar versiones y copias | Pendiente |
-| M26.5 | Conectar servicios documentales y automatizar la sincronización y actualización de informes | Pendiente |
+| M26.2 | Crear, editar y exportar documentos y recibir los archivos resultantes en Dot o Telegram | Implementada, sin publicar |
+| M26.3 | Leer escaneos mediante OCR e interpretar imágenes, gráficos y tablas complejas | Implementada, sin publicar |
+| M26.4 | Adjuntar varios archivos, compararlos, citar fuentes y gestionar versiones y copias | Implementada, sin publicar |
+| M26.5 | Importar desde Google Drive y actualizar informes al cambiar una fuente | Implementada, sin publicar |
 
 ### M26.1 · Compartir y leer un documento
 
 Se requiere el código posterior a CLI 0.19.0 y Dot 0.5.0 y la imagen de la caja
 v18. Las versiones publicadas el 25 de diciembre aún no incluyen esta función.
-Hoy la respuesta al documento llega como texto. La entrega de un archivo
-generado por el asistente está prevista para M26.2.
+Con la imagen v18 la respuesta al documento llega como texto. La generación y
+entrega de archivos de M26.2 requiere la imagen v19 y los clientes actualizados.
 
 - **Dot**. Arrastra un archivo a la ventana principal. Revisa el nombre y pulsa
   *Share with box* para copiarlo a la carpeta compartida. Dot añade la referencia
@@ -32,7 +32,8 @@ generado por el asistente está prevista para M26.2.
   y escribe la pregunta en el pie. El envío comparte el archivo y entrega la
   referencia al asistente directamente. Una foto sigue el flujo de imágenes.
 - **Formatos**. PDF, DOCX, XLSX, PPTX, ODT, ODS y ODP, hasta 10 MiB por archivo.
-  Se extrae texto. El lector no hace OCR, no descifra archivos ni recalcula fórmulas.
+  M26.1 extrae texto sin descifrar archivos ni recalcular fórmulas. Para los
+  escaneos y las imágenes, consulta M26.3.
   Las tablas, estilos y diseños complejos pueden perder información.
 - **Privacidad**. La copia permanece en `~/.stratum/companion/exchange` con un
   nombre generado, incluso si se borra el borrador. Elimina las copias que ya no
@@ -51,20 +52,343 @@ caracteres por petición e indica el desplazamiento para continuar. Los document
 son datos no confiables. El lector no ejecuta macros, no extrae el ZIP al disco y
 rechaza XML con DTD. El asistente sigue usando `exec` con destino a su caja.
 
-### Pruebas de M26.1
+### M26.2 · Crear, editar y recibir archivos
 
-Para probar el lector sin montar archivos personales, ejecuta estos comandos
+Pide el resultado en el mismo mensaje que el adjunto. Por ejemplo,
+
+> Lee esta factura. Crea una hoja de gastos XLSX con el concepto y el importe,
+> exporta el resumen a PDF y compárteme los dos archivos.
+
+El asistente trabaja dentro de la caja. Puede dejar un archivo en `/exchange`
+sin enviarlo. Para entregarlo usa `send_document`, que pide **una confirmación
+por archivo en Dot**. Antes de aprobar, revisa la ruta y los destinatarios.
+La aprobación permite descargar la copia en Dot y envía el archivo completo,
+sin redactar, a **todos los chats privados vinculados** si el canal está activo.
+Una solicitud forzada se puede denegar desde Telegram. Para aprobarla se
+necesita Dot. Si solo quieres conservar el resultado en la caja, rechaza el envío.
+
+- **Dot**. Pulsa *Download XLSX*, *Download PDF* o el botón del formato
+  correspondiente. La aplicación guarda `Stratum-<id corto>.<ext>` en Descargas
+  sin abrirlo ni sobrescribir una copia existente. En Windows, si usas un perfil
+  temporal, crea su carpeta de Descargas antes de iniciar Dot. Si ya estaba
+  abierto cuando la creaste, sal de la aplicación y vuelve a abrirla.
+- **Telegram**. El adjunto aparece como documento. El botón de Dot confirma
+  que la copia local está disponible. La entrega a Telegram depende del estado
+  del canal y de la vinculación cuando se procesa el envío.
+- **Conservación**. El original y el resultado permanecen en la carpeta compartida.
+  Cada aprobación crea además una copia en `~/.stratum/companion/documents`, fuera
+  del alcance de la caja. Si la eliminas, esa descarga dejará de funcionar.
+  Las copias ya descargadas o enviadas siguen en su destino.
+
+#### Formatos y límites de edición
+
+`stratum-write` recibe un objeto JSON por la entrada estándar de `exec` y una
+ruta nueva de salida. El nombre admite letras ASCII, números, guiones y guiones
+bajos. La entrada JSON admite hasta 1 MiB y el archivo hasta 10 MiB. Consulta
+`stratum-write --help` dentro de la caja.
+
+| Operación | Ejemplo de entrada |
+|---|---|
+| Crear XLSX con importes numéricos | `{"rows":[["Concepto","EUR"],["Taxi",25.75]]}` |
+| Corregir una celda en otra copia XLSX | `{"source":"/exchange/gastos.xlsx","cells":{"B2":18.50}}` |
+| Crear DOCX o PDF | `{"title":"Resumen","paragraphs":["Gastos de viaje"],"rows":[["Taxi",25.75]]}` |
+| Editar texto de un DOCX | `{"source":"/exchange/informe.docx","replace":{"Taxi":"Tren"}}` |
+| Exportar XLSX a PDF | `{"source":"/exchange/gastos.xlsx","title":"Gastos de viaje"}` |
+
+La edición reconstruye el contenido con estilos nuevos. Úsala con hojas sencillas
+de una pestaña o documentos con párrafos y una tabla como máximo. Se rechazan
+fórmulas, celdas combinadas y relaciones externas. Las imágenes, cabeceras,
+gráficos y maquetación original pueden perderse. En PDF caben hasta diez
+columnas. Comprueba el resultado antes de compartirlo. El lector de M26.1
+mantiene sus siete formatos. El generador produce XLSX, DOCX y PDF.
+
+### M26.3 · Escaneos, imágenes y tablas
+
+Con la caja v20, arrastra un PDF, PNG o JPEG a Dot o envíalo **como archivo
+con nombre** por Telegram. El límite es de 10 MiB. Si lo envías como foto,
+Telegram puede comprimirlo y el asistente lo recibe por la vía habitual de
+imágenes en memoria. Para probar una tabla con columnas agrupadas puedes pedirle
+
+> En la página 2, busca la fila Taxi y la columna Abril del segundo trimestre.
+> Comprueba el importe, identifica los colores de las barras de izquierda a
+> derecha e indica qué datos no se distinguen bien.
+
+`inspect_document` procesa una página por llamada, empezando en 1. Para un
+PDF con portada de texto y páginas escaneadas, indica cuáles te interesan.
+La caja renderiza la página con Poppler y ejecuta Tesseract en español e inglés.
+También puedes leer solo el OCR con `stratum-read /exchange/scan.pdf --page 2`.
+El resultado incluye el número de página y el total, marca como `[?palabra]`
+las palabras con confianza inferior a 75 y aproxima la separación entre columnas.
+Se muestran hasta 16 000 caracteres. La ausencia de marcas no garantiza exactitud.
+
+Con visión declarada en `models.<id>.vision`, el proveedor configurado recibe
+también la imagen de la página, de hasta 1600 píxeles por lado, por el mismo
+canal temporal de las capturas. El OCR sí puede quedar en el historial. Sin
+visión, el modelo recibe solo el texto y debe indicar que no ha comprobado el
+diseño, los colores ni las relaciones gráficas. Para examinar el diseño de un
+archivo de Office, expórtalo primero a PDF. No se admiten imágenes animadas
+ni imágenes de más de 20 megapíxeles o de más de 16 000 píxeles por lado.
+
+### M26.4 · Comparar documentos y gestionar copias
+
+Usa la caja v21 o posterior y las versiones de desarrollo de la CLI y Dot. Cada lote admite
+hasta diez archivos de 10 MiB cada uno. El asistente recibe referencias a copias
+con nombres aleatorios. Los nombres originales se quedan fuera del mensaje.
+
+- **Dot** permite arrastrar varios archivos juntos. Revisa la lista en el orden
+  que muestra la ventana. *Share with box* copia el lote y añade las referencias
+  al borrador. Puedes editar la pregunta antes de enviar. *Cancel* descarta la oferta.
+- **Telegram** admite documentos enviados como álbum en el chat privado vinculado.
+  Envíalos como archivos y escribe la pregunta en el pie. El bot ordena los
+  mensajes por su identificador y agrupa los del mismo álbum hasta que pasan
+  1,2 segundos sin novedades. Si la pregunta llega antes, cierra el lote y se
+  incorpora al turno. Una entrega tardía puede abrir otro turno.
+- Si falla una copia, se intenta retirar lo copiado en ese lote. El asistente
+  no recibe una comparación parcial.
+
+> Compara las facturas #1 y #2. Dime qué concepto cambia, el importe anterior
+> y el nuevo. Cita el archivo y la página o la hoja y la celda para cada dato.
+
+En la caja, `stratum-read /exchange/antes.pdf --compare /exchange/despues.pdf`
+compara el texto extraído. Las líneas con `-` corresponden al primer archivo y
+las de `+` al segundo. Se admite un desplazamiento de caracteres después de la
+segunda ruta. En XLSX se indica la hoja interna y la celda. En documentos de
+texto sin paginación se usa el párrafo. La comparación no detecta por sí sola
+cambios de diseño, gráficos ni fórmulas que den el mismo resultado. Si hay
+escaneos, comprueba cada página de interés con `inspect_document`.
+
+#### Versiones y eliminación
+
+Pide «Guarda la primera factura como versión de gastos_abril» y repite con la
+segunda usando la misma serie. El nombre admite de 1 a 40 letras ASCII, dígitos
+y guiones bajos. Las versiones se guardan bajo petición, sin sobrescribir las
+anteriores. Para comparar dos versiones guardadas pide recuperarlas primero.
+
+| Petición | Resultado |
+|---|---|
+| «Lista las versiones de gastos_abril» | `list_documents` muestra hasta 30 identificadores por página, fecha y tamaño, de más reciente a más antiguo. |
+| «Recupera la versión más antigua» | Se crea otra copia con nombre nuevo en `/exchange`. |
+| «Borra la copia que acabas de recuperar» | Se elimina solo la copia identificada. La versión privada sigue guardada. |
+
+`list_documents` distingue el intercambio (`exchange`), las revisiones en
+`~/.stratum/companion/document-versions` (`versions`) y las copias aprobadas de
+M26.2 (`deliveries`). `manage_document` pide confirmación individual en Dot al
+guardar, recuperar o borrar. Solo permite borrar una versión, una entrega o
+una copia de intercambio con el identificador de importación. Borrar una
+entrega impide volver a descargarla en Dot. No retira el mensaje de Telegram,
+los archivos ya descargados, el historial ni el original del usuario.
+
+### M26.5 · Google Drive e informes por cambios
+
+Con la imagen v22 puedes importar copias de archivos concretos y hacer que una
+rutina actualice un informe cuando cambie la fuente. La sincronización va de
+Drive al asistente. Los originales permanecen en Drive. SharePoint sigue como
+posible integración futura.
+
+#### Autorizar fuentes
+
+1. Habilita la API de Drive en tu proyecto de Google Cloud y descarga un
+   cliente OAuth de escritorio. Usa una cuenta dedicada con acceso solo a
+   los documentos necesarios. El [permiso de Google `drive.readonly`](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)
+   permite leer todos los archivos accesibles para esa cuenta. El límite por
+   alias lo aplica Stratum. Esta autorización es independiente de `google`
+   y no cambia los permisos de Gmail, Calendar o Tasks.
+2. En la terminal ejecuta `stratum connectors setup drive --client-file cliente.json`.
+   Introduce en privado una lista como `ventas=ID_DEL_ARCHIVO,gastos=OTRO_ID`.
+   En un enlace de Docs el identificador está entre `/d/` y la siguiente barra.
+   Admite hasta 30 alias únicos de 1 a 40 caracteres, con letras minúsculas
+   ASCII, dígitos y guion bajo, empezando por letra. Al repetir la configuración
+   se sustituye la lista completa. No pegues el JSON ni los enlaces en el chat.
+3. Completa la autorización en el navegador y activa Drive desde Dot o con
+   `stratum connectors enable drive`. El daemon y la caja de conectores deben
+   estar en marcha y esta última necesita acceso a Google.
+
+Pide «Importa ventas de Drive y dime el total con la celda o página de origen».
+`drive_fuentes` muestra los alias y `drive_revision` consulta una referencia
+opaca de la versión. `drive_importar` lee la fuente antes y después de la
+descarga para comprobar que la revisión coincide. El daemon valida el formato
+y guarda una copia nueva de hasta 10 MiB con nombre aleatorio en `/exchange`.
+El agente recibe la ruta, el alias y la revisión. Los bytes no viajan al modelo
+en la respuesta de la herramienta.
+
+Se admiten PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, PNG y JPEG. Para los
+[documentos nativos de Google](https://developers.google.com/workspace/drive/api/guides/ref-export-formats)
+se exportan Docs y Presentaciones a PDF y Hojas de cálculo a XLSX. Una revisión
+puede cambiar por metadatos. El vigilante no compara celdas ni páginas.
+
+#### Actualizar un informe
+
+En Dot o Telegram puedes pedir «Cuando cambie ventas en Drive, recalcula el
+total del trimestre en un informe PDF nuevo. Usa solo la revisión del aviso.
+Si no puedes leerla, avísame y detente». Aprueba en Dot la rutina y el
+vigilante. También puedes crearlos desde la CLI, sustituyendo `ID_RUTINA`
+por el identificador que devolvió el primer comando.
+
+```powershell
+stratum routines add --name "Ventas" --schedule watch --prompt "Importa ventas con drive_importar y la revisión del aviso. Si falla, detente. Lee la copia, cita las fuentes y crea un PDF nuevo en /exchange con el total trimestral."
+stratum watches add --name "Cambios en ventas" --connector drive --check drive_revision --arg fuente=ventas --changes --every 5m --cooldown 5 --routine ID_RUTINA
+```
+
+El horario `watch` permite lanzar la rutina a mano o desde un vigilante.
+No tiene temporizador propio. La primera consulta establece la referencia,
+las siguientes comprueban cambios cada cinco minutos como mínimo. Se aplican
+el descanso entre avisos y la regla de omitir ejecuciones si la rutina sigue
+ocupada. El daemon debe estar activo. La generación del informe usa el modelo
+configurado. Guardar una versión privada o entregar el archivo en Dot y
+Telegram siguen requiriendo aprobación.
+
+Para detener la sincronización desactiva Drive en Dot o ejecuta
+`stratum connectors disable drive`. Para borrar las credenciales locales usa
+`stratum connectors setup drive --clear`. Puedes revocar también la autorización
+en Google. Una comprobación sin permiso no cuenta como revisión nueva. Una
+rutina ya iniciada puede continuar trabajando con los datos que haya leído.
+Las copias anteriores, el historial y los mensajes enviados se conservan.
+
+### Pruebas de documentos
+
+Para probar lectura, edición y exportación sin montar archivos personales, ejecuta estos comandos
 en PowerShell desde `stratum-cli`.
 
 ```powershell
 npm run build
-docker build -t stratum-m26-verify:18 -f box-image/Containerfile box-image
-Get-Content -Raw -Encoding utf8 scripts/test-documents.py | docker run --rm -i --network none --entrypoint python3 stratum-m26-verify:18 -
+docker build -t stratum-m26-verify:22 -f box-image/Containerfile box-image
+Get-Content -Raw -Encoding utf8 scripts/test-documents.py | docker run --rm -i --network none --entrypoint python3 stratum-m26-verify:22 -
 ```
 
-Para probar ambos sentidos en Windows, usa la imagen anterior, Docker local y
+Para probar M26.5 ejecuta `node --import tsx scripts/m26-drive.e2e.mjs`.
+Usa las cajas reales con la API de Drive simulada. El modelo también se
+simula salvo que se indique un proveedor en `STRATUM_E2E_DRIVE_PROVIDER`.
+La prueba no necesita credenciales de Google ni usa el bot de Telegram.
+
+**Verificación de M26.5 del 26 de diciembre de 2026.** El conector empaquetado
+se ejecutó en la caja de conectores y el asistente en su propia caja. Se
+simularon las respuestas HTTP de Google y el paso del tiempo. Dos consultas
+de la misma revisión no lanzaron la rutina. Un cambio generó un informe PDF
+y se comprobó su contenido con `stratum-read`. Con el modelo simulado el
+importe fue 321,75 y con `deepseek-v4-flash` fue 547,75. La copia de origen
+coincidió byte a byte con la factura sintética en ambos casos. Al desactivar
+Drive, el siguiente ciclo suspendió el vigilante y no generó otro informe.
+Las pruebas automatizadas cubren además la revocación durante la descarga y
+el cambio de revisión entre lecturas. Falta validar OAuth y la revocación con
+una cuenta de Google real.
+
+**Prueba de M26.5 en Dot y Telegram del 26 de diciembre de 2026.**
+Se usaron la aplicación nativa de Windows, el bot emparejado, el daemon,
+las dos cajas v22 y `deepseek-v4-flash`. Se simularon las respuestas HTTP de
+Google con dos facturas sintéticas y se adelantó el reloj del vigilante entre
+comprobaciones. La rutina y el vigilante estaban preparados en un perfil temporal.
+
+La pregunta enviada desde Telegram llegó a Dot. La primera revisión de
+`ventas` daba 216,75 EUR en la página 1 de la factura 805. Al cambiar la
+fuente, Telegram aceptó el aviso y el resumen de la rutina. Se comprobó que
+el PDF generado contenía 269,75 EUR, el número de factura y la revisión nueva.
+Desde Dot se pidió contrastar el informe con la primera consulta de Telegram.
+El asistente verificó la revisión vigente y calculó el aumento de 53 EUR.
+
+Repetir la misma revisión no duplicó el informe. Tras desactivar Google Drive
+en Dot y cambiar otra vez la revisión, el vigilante apareció suspendido en
+Dot y Telegram aceptó el aviso. Solo hubo una ejecución de la rutina.
+El PDF se comprobó dentro de la caja. La prueba no incluía enviarlo como
+adjunto ni revocar una autorización real en Google.
+
+Para probar la comparación, ejecuta `node --import tsx scripts/m26-compare.e2e.mjs`.
+La prueba simula dos mensajes de un álbum en orden inverso y usa dos facturas
+PDF sintéticas de dos páginas. Con `STRATUM_E2E_COMPARE_PROVIDER` se usa el
+proveedor global indicado. Sin esa variable se simula el modelo.
+
+**Verificación de M26.4 del 26 de diciembre de 2026.** La caja v21 pasó las
+diez pruebas de documentos, incluidas las diferencias por página en PDF y por
+celda en Excel. Con `deepseek-v4-flash` se identificó el cambio en el gasto de
+taxi de 376,75 a 383,75 EUR y la página 2 de cada factura. Se probaron por
+separado las confirmaciones simuladas y el arrastre de un PDF y un DOCX juntos
+en la aplicación nativa de Windows. Se verificaron los nombres en la oferta, el
+orden del borrador, los bytes copiados y la ausencia de envío automático.
+
+**Prueba real de M26.4 en Dot y Telegram del 26 de diciembre de 2026.**
+El usuario reenvió dos facturas PDF sintéticas como un álbum sin pie y envió
+la pregunta por separado. Telegram entregó ambos documentos con el mismo
+identificador de grupo. Dot los mostró juntos y en orden. Las descargas
+coincidieron byte a byte con los originales.
+
+La pregunta llegó cuando el agente ya había solicitado dos lecturas. El
+agente descartó esas llamadas pendientes, retomó la lectura y usó
+`stratum-read --compare` e `inspect_document`. En la página 2 de ambas
+facturas, `deepseek-v4-flash` identificó el único cambio, un aumento de
+59 EUR en Taxi, de 406,75 a 465,75 EUR. Los totales calculados fueron
+579,25 y 638,25 EUR. Se comprobó la respuesta en la ventana nativa de Dot
+en Windows y la aceptación del mensaje por Telegram.
+
+Desde Dot se consultó también `list_documents` en la misma conversación.
+Había dos PDF en intercambio, ninguna versión guardada y ninguna entrega.
+Telegram aceptó también esta respuesta. La prueba fue de solo lectura y
+no requirió aprobaciones. Guardar, recuperar y borrar con confirmación
+real en Dot quedan pendientes de prueba.
+
+Para probar OCR y visión, ejecuta `node --import tsx scripts/m26-vision.e2e.mjs`.
+Crea un PDF sintético, comprueba el importe extraído y verifica que el modelo
+simulado recibe la página en PNG. Si defines `STRATUM_E2E_VISION_PROVIDER`
+con el nombre de un proveedor global con visión, la prueba envía la página
+sintética a ese proveedor y comprueba el importe y el orden de los colores
+en su respuesta. No contacta con Telegram.
+
+**Verificación de M26.3 del 26 de diciembre de 2026.** La imagen v20 pasó
+las nueve pruebas sin red. Cubren, entre otros casos, un PDF mixto, filas con
+columnas muy separadas, PNG, JPEG, una imagen en blanco y páginas fuera de
+rango. En la prueba integral con `deepseek-v4-flash` y una tabla sintética,
+el modelo localizó 885,75 en la fila Taxi y la columna de abril de la segunda
+página. Identificó las barras azul, roja, verde y naranja en el orden correcto.
+El orden se sorteó para cada ejecución y no se incluyó en el texto del OCR.
+
+**Prueba real de M26.3 en Dot y Telegram del 26 de diciembre de 2026.**
+El bot envió otro PDF sintético con portada de texto y una tabla y un gráfico
+escaneados en la segunda página. La pregunta se hizo primero en la ventana de
+Dot sobre una copia descargada de Telegram. Después el usuario reenvió el PDF
+al bot sin pie y escribió la pregunta en un segundo mensaje. Ambas descargas
+coincidieron byte a byte con el original.
+
+En el segundo recorrido, `stratum-read` señaló que la página 2 carecía de capa
+de texto. Al llegar la pregunta, el agente descartó la llamada pendiente y
+volvió a solicitar `inspect_document` sobre el archivo reenviado. En ambos
+recorridos `deepseek-v4-flash` identificó la página 2, el importe 927,75 de
+Taxi en abril y las barras roja, verde, naranja y azul de izquierda a derecha.
+Se comprobó la respuesta en Dot y la aceptación del mensaje por Telegram.
+La lectura no pidió aprobaciones. Esta prueba cubrió PDF. PNG y JPEG se
+probaron por separado en la batería automatizada.
+
+Para verificar la entrega, ejecuta `node --import tsx scripts/m26-output.e2e.mjs`.
+Usa una caja temporal sin red, una factura con un importe aleatorio, el publicador
+del protocolo de Dot y la cola de Telegram. Simula el modelo, las aprobaciones y
+la API de Telegram. Compara los bytes enviados y las copias de descarga con
+los archivos de la caja y vuelve a leer los importes.
+
+**Verificación de M26.2 del 26 de diciembre de 2026.** El caso de la factura
+pasó con la caja v19 y el proveedor simulado. En una segunda ejecución se usó
+`deepseek-v4-flash` con una factura sintética. El modelo leyó el DOCX, generó
+el XLSX, lo exportó a PDF y pidió compartir ambos archivos. Al volver a leerlos
+se comprobó que la celda B2 y el informe conservaban el importe de 914,75 EUR.
+Los bytes de cada copia privada y del envío simulado coincidieron con los
+del archivo generado. Se probaron por separado la interfaz de Dot y el guardado
+nativo.
+
+**Prueba real del 26 de diciembre de 2026 en Windows.** El usuario reenvió la
+factura DOCX de prueba sin pie de foto y mandó las instrucciones en el mensaje
+siguiente. El bot recibió ambos por `getUpdates`. El DOCX descargado coincidió
+byte a byte con el original. En la caja v19, `deepseek-v4-flash` corrigió un
+primer intento de crear el XLSX con un campo `title` no admitido. El Excel
+final contenía el gasto de taxi y el total de 914,75 EUR como números. El PDF
+mostraba el mismo concepto e importe.
+
+El usuario aprobó los dos envíos por separado en Dot. Se descargaron de nuevo
+ambos adjuntos desde Telegram y se guardaron desde los botones de Dot.
+Cada archivo coincidió byte a byte con la copia aprobada y el resultado de
+la caja. La primera instancia de Dot no pudo localizar Descargas en el perfil
+temporal (`UnknownPath`). La descarga funcionó al abrir otra instancia con la
+carpeta ya creada, sin repetir las aprobaciones ni los envíos.
+
+Para probar M26.1 y el arrastre múltiple de M26.4 en Windows, usa la imagen v22, Docker local y
 una sesión de escritorio desbloqueada. Cierra Dot antes de empezar. El script
-abre el ejecutable de prueba y usa el ratón para arrastrar dos veces un PDF.
+abre el ejecutable de prueba y usa el ratón para arrastrar dos veces un PDF
+y después un PDF y un DOCX juntos.
 Deja libre el ratón hasta que termine. Desde `stratum-cli`, con las dependencias
 de ambos proyectos instaladas, ejecuta
 
@@ -78,7 +402,9 @@ caja sin red. Simula la API HTTP de Telegram y el proveedor del modelo. El
 proveedor pide ejecutar `stratum-read` y obtiene de su salida el código aleatorio
 de cada documento. Se comprueba que el DOCX de Telegram aparece en Dot, que
 cancelar el PDF no lo copia y que, tras confirmarlo y enviar el borrador, la
-respuesta llega a ambos clientes. Para guardar capturas de la ventana de Dot,
+respuesta llega a ambos clientes. También revisa el orden del lote en el borrador,
+los bytes de ambas copias y que no se envíen automáticamente. Para guardar
+capturas de la ventana de Dot,
 define `STRATUM_E2E_SHOTS` con una ruta absoluta antes de lanzar el script.
 
 **Verificación adicional del 25 de diciembre de 2026 en Windows.** En una
@@ -88,8 +414,7 @@ archivo que devolvió Telegram. La descarga y los envíos al chat privado fueron
 reales. En otra conversación se arrastró un PDF a Dot, se canceló la primera
 oferta y se confirmó la segunda. En ambos casos `deepseek-v4-flash` eligió
 `stratum-read`, que terminó con código 0, y recuperó el código correcto del
-archivo. Queda por probar la recepción de un envío del usuario mediante
-`getUpdates`. La prueba automatizada anterior sigue sin contactar con Telegram.
+archivo. La prueba automatizada anterior sigue sin contactar con Telegram.
 
 ## Funcionamiento general de Dot
 
