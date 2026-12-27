@@ -60,6 +60,7 @@ import { MIN_CONVERSATION_WIDTH, ResizeHandle, useStoredWidth } from './componen
 import { OutlinePanel } from './components/layout/OutlinePanel';
 import { SessionContextPanel } from './components/layout/SessionContextPanel';
 import { SessionsPanel } from './components/layout/SessionsPanel';
+import { ConnectorsPanel } from './components/layout/ConnectorsPanel';
 import { SettingsPanel } from './components/layout/SettingsPanel';
 import {
   CHAT_PANELS,
@@ -187,6 +188,7 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
   const viewRef = useRef<ConversationViewHandle>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [visibleTurn, setVisibleTurn] = useState<string | null>(null);
+  const [connectorsOpen, setConnectorsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [models, setModels] = useState<ModelsOffer | null>(null);
   // Lo elegido para las conversaciones nuevas (`null`: lo de la config) y la
@@ -659,12 +661,12 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
   useHotkeys(
     'escape',
     () => {
-      if (settingsOpen) return;
+      if (settingsOpen || connectorsOpen) return;
       if (models) setModels(null);
       else if (stream.activeTurnId) cancel();
     },
     { enableOnFormTags: true },
-    [settingsOpen, models, stream.activeTurnId, cancel],
+    [settingsOpen, connectorsOpen, models, stream.activeTurnId, cancel],
   );
 
   const working = useMemo(() => overview.sessions.filter((s) => s.currentRunId !== null).length, [overview]);
@@ -891,6 +893,7 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
             state={{ ...sidebar, panel: activePanel }}
             panels={panels}
             onToggle={(p) => setSidebar((s) => togglePanel({ ...s, panel: activePanel }, p))}
+            onConnectors={() => setConnectorsOpen(true)}
             onSettings={() => setSettingsOpen(true)}
             trajectory={{ open: trajectoryOpen, onToggle: () => toggleRight('trajectory') }}
             browser={{ open: browserOpen, onToggle: () => toggleRight('browser') }}
@@ -1037,6 +1040,12 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
               void onSend(text, []);
             }}
           />
+        )}
+        {connectorsOpen && (
+          <ConnectorsPanel native={native} onClose={() => {
+            setConnectorsOpen(false);
+            viewRef.current?.focusInput();
+          }} />
         )}
         {settingsOpen && (
           <SettingsPanel

@@ -54,6 +54,7 @@ const IMAGE_FINGERPRINTS: Record<number, string> = {
   21: '3624d322d38c8369',
   // M26.5 · Conector documental de Drive.
   22: 'a8168d5927c7706b',
+  23: '5162339c10853443',
 };
 
 /**

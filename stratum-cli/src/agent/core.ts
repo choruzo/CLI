@@ -789,7 +789,13 @@ export class StratumAgent {
    * al empezar cada turno). Sustituyen a las anteriores, y el system prompt se
    * recompone solo si cambió lo que dice de los conectores.
    */
-  setExtraSkills(entries: readonly SkillEntry[]): void {
+  setExtraSkills(entries: readonly SkillEntry[], connectorIds: string[] = []): void {
+    if (this.preset === 'assistant') {
+      this.assistantConnectors = this.registry
+        .list()
+        .map((t) => t.name)
+        .filter((name) => connectorIds.some((id) => name.startsWith(`mcp__${id}__`)));
+    }
     // Lo que el prompt dice de los conectores: el índice `# Skills` y si hay
     // tools `mcp__` (`# Your connectors`). Solo se recompone si cambió desde
     // que se compuso, para no romper la caché de prefijo en cada turno.
@@ -800,6 +806,8 @@ export class StratumAgent {
     }
     if (this.connectorPromptKey() !== this.promptConnectorKey) this.rebuildSystemPrompt();
   }
+
+  private assistantConnectors: string[] = [];
 
   private connectorPromptKey(): string {
     const mcp = this.registry.list().some((t) => t.name.startsWith('mcp__'));
@@ -931,8 +939,6 @@ ${this.skillsBlock}`;
     // primario se reintente aunque haya fallado en un turno anterior.
     this.router.resetFallback();
 
-    this.currentLoop = this.makeLoop();
-
     // UX-1: T0 del turno. Nunca lanza ni bloquea el turno si git falla.
     const snapshots = await this.openSnapshots();
     const trackedTurn = snapshots ? await snapshots.beginTurn() : null;
@@ -952,6 +958,8 @@ ${this.skillsBlock}`;
     this.inbox.beginTurn(trace);
     try {
       if (opts?.beforeTurn) await opts.beforeTurn();
+      // El filtro del turno incluye exactamente las tools conectadas tras la sincronización.
+      this.currentLoop = this.makeLoop();
       if (images.length > 0 && !this.router.vision) {
         const warning: AgentEvent = {
           type: 'warning',
@@ -1626,6 +1634,7 @@ ${this.skillsBlock}`;
         modelId: this.router.model,
         providerName: this.router.providerName,
         preset: 'assistant',
+        connectors: this.assistantConnectors.length > 0,
         skills: this.skillsBlock,
         workspace: this.workspace,
         workspaceFilesExpiredAt: this.workspaceFilesExpiredAt,
@@ -1811,7 +1820,10 @@ ${this.skillsBlock}`;
     const active = this._activeProfile;
     return composeToolsetFilters(
       this.preset === 'assistant'
-        ? assistantToolsetFilter({ workspace: this.workspace !== undefined })
+        ? assistantToolsetFilter({
+            workspace: this.workspace !== undefined,
+            connectors: this.assistantConnectors,
+          })
         : this.preset === 'companion'
           ? companionToolsetFilter()
           : composeToolsetFilters(

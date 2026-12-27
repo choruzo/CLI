@@ -1,0 +1,73 @@
+.connector-body {
+  padding: 18px 24px 24px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-textMuted);
+}
+.connector-body p {
+  margin: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+.connector-body strong,
+.connector-body summary,
+.connector-actions label {
+  color: var(--color-textPrimary);
+}
+.connector-body summary,
+.connector-actions label {
+  cursor: pointer;
+}
+.connector-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.connector-row strong,
+.connector-row h3 {
+  margin-right: auto;
+}
+.connector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.connector-grid .settings-card {
+  min-width: 0;
+  gap: 6px;
+}
+.connector-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: var(--color-borderSubtle);
+  color: var(--color-textPrimary);
+  border-radius: 8px;
+  font-size: 18px;
+}
+.connector-actions {
+  margin-top: auto;
+  padding-top: 8px;
+}
+.connector-actions label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.connector-actions label:last-of-type {
+  margin-right: auto;
+}
+.connector-body form input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin: 4px 0 10px;
+  padding: 8px;
+  border: 1px solid var(--color-borderSubtle);
+  background: var(--color-bgPanel);
+  color: var(--color-textPrimary);
+  border-radius: 6px;
+}

@@ -44,7 +44,7 @@ const READ_PATHS = new RegExp(
 
 /** Escrituras permitidas (M28 fase 3). Cada una la llama una tool que se confirma. */
 const WRITE_PATHS =
-  /^\/(?:stock\/shoppinglist\/(?:add-product|remove-product)|stock\/products\/[1-9]\d{0,9}\/(?:add|consume|open)|recipes\/[1-9]\d{0,9}\/(?:consume|add-not-fulfilled-products-to-shoppinglist)|stock\/transactions\/[A-Za-z0-9]{1,40}\/undo|objects\/meal_plan)$/;
+  /^\/(?:stock\/shoppinglist\/(?:add-product|remove-product)|stock\/products\/[1-9]\d{0,9}\/(?:add|consume|open)|recipes\/[1-9]\d{0,9}\/(?:consume|add-not-fulfilled-products-to-shoppinglist)|stock\/transactions\/[A-Za-z0-9]{1,40}\/undo|objects\/(?:meal_plan|recipes|recipes_pos))$/;
 
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);

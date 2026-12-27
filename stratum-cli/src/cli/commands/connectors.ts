@@ -1,3 +1,4 @@
+import { desktopCommand } from './desktop-connectors.js';
 import { readFileSync } from 'fs';
 import { createInterface } from 'readline';
 import { Command } from 'commander';
@@ -530,4 +531,5 @@ export const connectorsCommand = new Command('connectors')
   .addCommand(list)
   .addCommand(enable)
   .addCommand(disable)
-  .addCommand(setup);
+  .addCommand(setup)
+  .addCommand(desktopCommand, { hidden: true });

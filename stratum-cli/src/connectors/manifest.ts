@@ -152,8 +152,11 @@ export const ConnectorManifestSchema = z
     version: z.string().regex(/^\d+\.\d+\.\d+$/),
     name: z.string().min(1).max(60),
     description: z.string().min(1).max(300),
-    /** Agentes que pueden activarlo. En v1, solo el `companion`. */
-    agents: z.array(z.literal('companion')).min(1),
+    /** Agentes que pueden activarlo. Modos admitidos por cada conector. */
+    agents: z
+      .array(z.enum(['companion', 'assistant', 'coding']))
+      .min(1)
+      .refine((a) => a.includes('companion')),
     /** Informativo en v1: la caja tiene salida a internet (A2). */
     hosts: z.array(z.string().min(1).max(253)),
     secrets: z.array(SecretSchema),

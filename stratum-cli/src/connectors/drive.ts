@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { z } from 'zod';
 import { DOCUMENT_LIMIT, saveDocument } from '../box/documents.js';
 import { SOURCE_PATTERN } from '../connector-servers/drive/sources.js';
@@ -47,7 +47,11 @@ function message(text: string, isError = false) {
 }
 
 /** Solo en el conector integrado. Nunca pasa los bytes al historial ni acepta rutas del servidor. */
-export function driveAdapter(dataDir: string, grant: () => boolean): McpCallAdapter {
+export function driveAdapter(
+  dataDir: string,
+  grant: () => boolean,
+  desktop?: { preset: 'assistant' | 'coding'; cwd: string },
+): McpCallAdapter {
   return async (tool, args, signal, call) => {
     const live = () => !signal.aborted && grant();
     const revoked = () =>
@@ -72,7 +76,14 @@ export function driveAdapter(dataDir: string, grant: () => boolean): McpCallAdap
     const data = Buffer.from(base64, 'base64');
     if (data.toString('base64') !== base64) return message('Datos de Drive no válidos.', true);
     try {
-      const path = await saveDocument(join(dataDir, 'exchange'), ext, data, live);
+      const folder = desktop?.preset === 'assistant' ? 'scratch' : '.stratum-drive';
+      const saved = await saveDocument(
+        desktop ? join(desktop.cwd, folder) : join(dataDir, 'exchange'),
+        ext,
+        data,
+        live,
+      );
+      const path = desktop ? join(folder, basename(saved)) : saved;
       return message(
         'Drive · ' +
           fuente +

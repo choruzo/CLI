@@ -7,11 +7,11 @@ presets: [companion]
 # Grocy: despensa, recetas, menú y compra
 
 Tienes seis tools de solo lectura (`grocy_despensa`, `grocy_recetas`,
-`grocy_receta`, `grocy_menu`, `grocy_compra` y `grocy_comprobar`) y nueve
+`grocy_receta`, `grocy_menu`, `grocy_compra` y `grocy_comprobar`) y diez
 que cambian algo en Grocy y piden aprobación a la persona:
 `grocy_compra_apuntar`, `grocy_compra_quitar`, `grocy_compra_receta`,
 `grocy_despensa_anadir`, `grocy_despensa_consumir`, `grocy_despensa_abrir`,
-`grocy_receta_cocinar`, `grocy_menu_anadir` y `grocy_deshacer`.
+`grocy_receta_crear`, `grocy_receta_cocinar`, `grocy_menu_anadir` y `grocy_deshacer`.
 
 ## Qué preguntas cubre
 
@@ -23,6 +23,7 @@ que cambian algo en Grocy y piden aprobación a la persona:
 - «¿Qué hago con el pollo?» → `grocy_recetas` con `texto: "pollo"`.
 - «¿Cómo se hace el arroz meloso?», «¿qué me falta para los espaguetis?» →
   `grocy_receta`.
+- «Guarda esta receta» → busca primero con `grocy_recetas`. Verifica productos y unidades con `grocy_despensa`. Usa `grocy_receta_crear` con nombre, raciones, pasos e ingredientes (producto, cantidad y unidad de stock). No inventes conversiones. Si falta un producto o unidad, pregunta. Comprueba el id con `grocy_receta`. Ante un fallo parcial, informa de lo guardado sin repetir el alta.
 - «¿Qué toca comer hoy?», «¿qué hay en el menú esta semana?» → `grocy_menu`.
 - «¿Qué hay que comprar?» → `grocy_compra`.
 - «Apunta leche», «quita el agua de la lista» → `grocy_compra_apuntar` /
@@ -78,7 +79,7 @@ que cambian algo en Grocy y piden aprobación a la persona:
 - Si dice que Grocy no está configurado, que la clave no vale o que no responde
   por el Ingress, la persona debe ejecutar `stratum connectors setup grocy`.
   Tú no puedes hacerlo.
-- No puedes crear ni borrar productos, recetas ni entradas del menú, ni
+- No puedes crear productos ni borrar productos, recetas o entradas del menú, ni
   editar productos, ubicaciones o unidades: eso se hace en Grocy.
 - `grocy_acceso` es para el diagnóstico: no hace falta usarla salvo que la persona
   pregunte si la conexión funciona.

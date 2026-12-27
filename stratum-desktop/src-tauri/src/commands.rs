@@ -797,9 +797,29 @@ pub async fn desktop_settings_get<R: Runtime>(
     .map_err(|_| settings_task_failed())
 }
 
-/// Cambia una clave editable del `.stratumrc.json` global. El nivel lo decide
-/// el lado nativo: el B abre la ventana de confirmación y solo escribe si la
-/// persona confirma allí y el valor no cambió mientras tanto.
+/// Catálogo local y cambios confirmados fuera del webview.
+#[tauri::command]
+pub async fn desktop_connectors<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    request: crate::connectors::Request,
+) -> Result<Value, CommandError> {
+    main_window(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<DesktopState>();
+        let _busy = settings_guard(&state)?;
+        let presenter =
+            crate::confirm::TauriPresenter::new(app.clone(), state.confirm_windows.clone());
+        let confirmer = WindowConfirmer {
+            gate: &state.settings_gate,
+            presenter: &presenter,
+        };
+        crate::connectors::execute(&InstalledCli::from_env(), &confirmer, request)
+    })
+    .await
+    .map_err(|_| settings_task_failed())?
+}
+
 #[tauri::command]
 pub async fn desktop_settings_set<R: Runtime>(
     app: AppHandle<R>,

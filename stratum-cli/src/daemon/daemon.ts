@@ -106,6 +106,7 @@ import {
   type StateEventData,
   WATCH_LIMITS,
 } from '../protocol/index.js';
+import { desktopConnectorsWanted } from '../connectors/desktop.js';
 import { bundledCatalog } from '../connectors/active.js';
 import type { ConnectorCatalog } from '../connectors/catalog.js';
 import {
@@ -631,7 +632,9 @@ export class Stratumd {
         config: opts.config.box,
         onProgress: (line) => log.debug('box build', { line }),
         // M20: con algún conector activo, `start` arranca también su caja.
-        connectorsWanted: () => enabledConnectorIds(connectorsFile(this.companionDir)).length > 0,
+        connectorsWanted: () =>
+          desktopConnectorsWanted(this.daemonDir) ||
+          enabledConnectorIds(connectorsFile(this.companionDir)).length > 0,
       });
     // M23 — avisos de degradación: sin el LLM, por la misma sonda.
     this.health =

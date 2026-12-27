@@ -459,7 +459,7 @@ export class HostedSession {
       ...(preset === 'companion' && opts.companionDataDir
         ? { companionDataDir: opts.companionDataDir }
         : {}),
-      ...(preset === 'companion' && opts.connectorSecretsDir
+      ...(opts.connectorSecretsDir
         ? { connectorSecretsDir: opts.connectorSecretsDir }
         : {}),
       env: opts.env,

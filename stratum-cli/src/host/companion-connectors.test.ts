@@ -157,6 +157,40 @@ const systemOf = (req: CompletionRequest | undefined): string => {
 const warnings = (events: AgentEvent[]): string[] =>
   events.flatMap((e) => (e.type === 'warning' ? [e.message] : []));
 
+describe('Desktop — conectores en Chat y Código', () => {
+  for (const mode of ['chat', 'code']) {
+    it(`${mode}: monta y retira herramientas y skills en el siguiente turno`, async () => {
+      const provider = new RecordingProvider([makeTextRound('uno'), makeTextRound('dos')]);
+      const { src, state } = source(ENABLED);
+      const dir = join(root, 'desktop-' + mode);
+      const cfg = config();
+      const router = new ProviderRouter(cfg);
+      vi.spyOn(router, 'getActive').mockReturnValue(provider);
+      const host = await SessionHost.create({
+        env: createSessionEnv({ cwd: ensureCompanionWorkspace(dir), env: {} }),
+        config: cfg,
+        router,
+        connectors: src,
+        ...(mode === 'chat'
+          ? { preset: 'assistant' as const, assistantData: { dir, legacyMemoryDir: null } }
+          : {}),
+      });
+      hosts.push(host);
+      await collect(host.run('primero'));
+      expect(toolsOf(provider.requests[0])).toContain('mcp__fix__echo');
+      expect(systemOf(provider.requests[0])).toContain('connector-fix');
+      if (mode === 'chat') {
+        expect(toolsOf(provider.requests[0])).not.toContain('exec');
+        expect(systemOf(provider.requests[0])).toContain('# Your connectors');
+      }
+      state.active = { servers: [], readOnlyTools: {}, skills: [], warnings: [] };
+      await collect(host.run('segundo'));
+      expect(toolsOf(provider.requests[1])).not.toContain('mcp__fix__echo');
+      expect(systemOf(provider.requests[1])).not.toContain('connector-fix');
+    }, 30000);
+  }
+});
+
 describe('companion — conectores del catálogo (M20)', () => {
   it('monta los servers al empezar el turno: sus tools llegan al modelo en ese turno', async () => {
     const provider = new RecordingProvider([makeTextRound('hola')]);

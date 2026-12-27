@@ -1,6 +1,8 @@
 import { existsSync } from 'fs';
 import { createInterface } from 'readline';
 import { Command } from 'commander';
+import { defaultEndpointDir } from '../../client/discovery.js';
+import { desktopConnectorsWanted } from '../../connectors/desktop.js';
 import { connectorsFile, enabledConnectorIds } from '../../connectors/store.js';
 import { companionDataDir } from '../../host/companion.js';
 import { askLine } from '../readline-prompt.js';
@@ -23,17 +25,19 @@ import { BOX_EXCHANGE } from '../../box/spec.js';
  */
 
 /** La sección `box` de la config global: es la única que cuenta. */
-function globalBoxConfig(): BoxConfig {
+export function globalBoxConfig(): BoxConfig {
   if (!existsSync(GLOBAL_CONFIG_PATH)) return BoxConfigSchema.parse({});
   return validateConfigLayer(GLOBAL_CONFIG_PATH, readConfigFile(GLOBAL_CONFIG_PATH)).box;
 }
 
-function manager(): BoxManager {
+export function manager(): BoxManager {
   return new BoxManager({
     config: globalBoxConfig(),
     onProgress: (line) => process.stderr.write(`  ${line}\n`),
     // M20: con algún conector activo, `start` arranca también la caja de conectores.
-    connectorsWanted: () => enabledConnectorIds(connectorsFile(companionDataDir())).length > 0,
+    connectorsWanted: () =>
+      desktopConnectorsWanted(defaultEndpointDir()) ||
+      enabledConnectorIds(connectorsFile(companionDataDir())).length > 0,
   });
 }
 
@@ -132,7 +136,9 @@ const boxStatus = new Command('status')
       const m = manager();
       const status = await m.status();
       const connectors = await m.connectorsStatus();
-      const anyEnabled = enabledConnectorIds(connectorsFile(companionDataDir())).length > 0;
+      const anyEnabled =
+        desktopConnectorsWanted(defaultEndpointDir()) ||
+        enabledConnectorIds(connectorsFile(companionDataDir())).length > 0;
       if (opts.json) {
         process.stdout.write(`${JSON.stringify({ ...status, connectors }, null, 2)}\n`);
         return;

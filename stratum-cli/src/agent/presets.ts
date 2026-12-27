@@ -73,13 +73,18 @@ export const ASSISTANT_FILE_TOOLS: readonly string[] = [
   'generate_image',
 ];
 
-export function assistantToolsetFilter(opts: { workspace?: boolean } = {}): ToolsetFilter {
+export function assistantToolsetFilter(
+  opts: { workspace?: boolean; connectors?: string[] } = {},
+): ToolsetFilter {
   // El navegador del agente (solo si hay uno instalado y el asistente lo tiene
   // registrado). No va en `ASSISTANT_TOOLS`: el `companion` hereda esa lista.
   return {
-    allowedTools: opts.workspace
-      ? [...ASSISTANT_TOOLS, SEARCH_CONVERSATIONS_TOOL, ...ASSISTANT_FILE_TOOLS, ...BROWSER_TOOLS]
-      : [...ASSISTANT_TOOLS, SEARCH_CONVERSATIONS_TOOL, ...BROWSER_TOOLS],
+    allowedTools: [
+      ...(opts.workspace
+        ? [...ASSISTANT_TOOLS, SEARCH_CONVERSATIONS_TOOL, ...ASSISTANT_FILE_TOOLS, ...BROWSER_TOOLS]
+        : [...ASSISTANT_TOOLS, SEARCH_CONVERSATIONS_TOOL, ...BROWSER_TOOLS]),
+      ...(opts.connectors ?? []),
+    ],
   };
 }
 

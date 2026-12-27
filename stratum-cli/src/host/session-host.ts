@@ -40,6 +40,7 @@ import {
 } from './assistant.js';
 import { buildCompanionConfig, buildCompanionRegistry, companionDataDir } from './companion.js';
 import { createSearchConversationsTool } from '../transcripts/tool.js';
+import { desktopConnectorDir } from '../connectors/desktop.js';
 import { activeConnectorsSource, type ActiveConnectorsSource } from '../connectors/active.js';
 import type { SkillEntry } from '../skills/registry.js';
 
@@ -114,9 +115,8 @@ export interface SessionHostOptions {
    */
   watchProposals?: WatchProposals;
   /**
-   * M20 — de dónde salen los conectores activos del `companion` (se miran al
-   * empezar cada turno). Ausente: los de `connectors.json` en sus datos;
-   * `false`: ninguno. Solo cuenta con `preset: 'companion'`.
+   * Fuente por turno. El daemon usa la selección de cada modo, el companion
+   * la suya propia. Con false no se monta ningún conector del catálogo.
    */
   connectors?: ActiveConnectorsSource | false;
   /**
@@ -277,11 +277,24 @@ export class SessionHost {
     // Copia propia: de la identidad de este objeto cuelgan el pool SSH y la
     // auditoría de la sesión (`closeSessionExecRuntime`), y dos sesiones no
     // pueden compartirla aunque partan de la misma config cargada.
-    // Un agente embebido (asistente o companion): toolset cerrado, sin MCP ni plugins.
+    // Los agentes embebidos nunca heredan los MCP ni los plugins de un proyecto.
     const embedded = opts.preset !== undefined;
     let config: StratumConfig = { ...opts.config };
     let registry: ToolRegistry;
     let connectors: ActiveConnectorsSource | null = null;
+    if (opts.preset !== 'companion' && opts.connectors !== false) {
+      connectors =
+        opts.connectors ??
+        (opts.connectorSecretsDir
+          ? activeConnectorsSource({
+              dataDir: desktopConnectorDir(opts.connectorSecretsDir, embedded ? 'chat' : 'code'),
+              secretsDir: opts.connectorSecretsDir,
+              desktop: { preset: embedded ? 'assistant' : 'coding', cwd: opts.env.cwd },
+              box: config.box,
+            })
+          : null);
+      if (connectors) config.mcp = { ...config.mcp };
+    }
     if (opts.preset === 'companion') {
       const dataDir = opts.companionDataDir ?? companionDataDir();
       config = buildCompanionConfig(config, dataDir);
@@ -329,7 +342,7 @@ export class SessionHost {
     }
 
     // Los servers MCP nacen en el directorio de la sesión, no en el del proceso.
-    // El asistente no tiene: sus tools son las suyas y nada más. M17: el
+    // El asistente solo monta los conectores dinámicos autorizados. El
     // `companion` tiene sus conectores (su config ya solo lleva los suyos), y
     // lo que no declaren de solo lectura se confirma: actúa fuera de la caja.
     const companion = opts.preset === 'companion';
@@ -350,7 +363,8 @@ export class SessionHost {
     }
     // M20: los conectores se suman en cada turno (`syncConnectors`), y el
     // manager necesita el registry aunque la config no traiga servers.
-    if (connectors) mcp.registerInto(registry);
+    if (connectors && (config.mcp.servers.length === 0 || (opts.mcp ?? 'eager') !== 'eager'))
+      mcp.registerInto(registry);
     // PL1: los agentes embebidos no cargan plugins (su toolset es cerrado); el
     // resto, los globales más lo que pidan los flags de quien aloja.
     const plugins = embedded
@@ -484,14 +498,24 @@ export class SessionHost {
     const warnings: string[] = [];
     let readOnly: Record<string, string[]> = {};
     let skills: { id: string; skill: SkillEntry }[] = [];
+    let connectorIds: string[] = [];
     try {
       const active = await this.connectors.resolve();
       warnings.push(...active.warnings);
-      readOnly = active.readOnlyTools;
-      skills = active.skills;
+      const reserved = new Set(this.config.mcp.servers.map((s) => s.name));
+      const available = active.servers.filter((s) => !reserved.has(s.config.name));
+      for (const { config } of active.servers) {
+        if (reserved.has(config.name))
+          warnings.push(`Connector "${config.name}" skipped: MCP name already in use.`);
+      }
+      readOnly = Object.fromEntries(
+        Object.entries(active.readOnlyTools).filter(([id]) => !reserved.has(id)),
+      );
+      skills = active.skills.filter((s) => !reserved.has(s.id));
       // Lo de solo lectura se declara antes de registrar sus tools.
       this.config.mcp.readOnlyTools = { ...this.baseReadOnlyTools, ...readOnly };
-      for (const w of await this.mcp.setDynamicServers(active.servers)) warnings.push(w.message);
+      for (const w of await this.mcp.setDynamicServers(available)) warnings.push(w.message);
+      connectorIds = available.map((s) => s.config.name);
     } catch (err) {
       warnings.push(`Connectors are off for this turn: ${(err as Error).message}`);
       this.config.mcp.readOnlyTools = { ...this.baseReadOnlyTools };
@@ -504,7 +528,10 @@ export class SessionHost {
         .filter((c) => c.status === 'connected')
         .map((c) => c.name),
     );
-    this.agent.setExtraSkills(skills.filter((s) => connected.has(s.id)).map((s) => s.skill));
+    this.agent.setExtraSkills(
+      skills.filter((s) => connected.has(s.id)).map((s) => s.skill),
+      connectorIds.filter((id) => connected.has(id)),
+    );
     const key = JSON.stringify(warnings);
     if (key !== this.lastConnectorWarnings) {
       this.lastConnectorWarnings = key;

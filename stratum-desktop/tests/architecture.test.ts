@@ -149,6 +149,7 @@ describe('el webview solo conoce el contrato', () => {
       'desktop_cancel_job',
       'desktop_cancel_run',
       'desktop_close_session',
+      'desktop_connectors',
       'desktop_context',
       'desktop_decide_plan',
       'desktop_deny',
@@ -433,6 +434,7 @@ describe('ajustes editables: el lado nativo lee y escribe, el webview solo ve y 
     // Y los comandos de ajustes solo se atienden desde la ventana principal.
     const commands = rustCode(join(tauriSrc, 'commands.rs'));
     for (const name of [
+      'desktop_connectors',
       'desktop_settings_get',
       'desktop_settings_set',
       'desktop_settings_add_provider',

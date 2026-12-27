@@ -78,6 +78,7 @@
     "allow-desktop-memory-undo-change",
     "allow-desktop-prefs",
     "allow-desktop-open-config",
+    "allow-desktop-connectors",
     "allow-desktop-settings-get",
     "allow-desktop-settings-set",
     "allow-desktop-settings-add-provider",

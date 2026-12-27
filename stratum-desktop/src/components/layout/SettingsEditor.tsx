@@ -121,7 +121,7 @@ function useSave(level: SettingsLevel, save: () => Promise<SettingsChange | void
 }
 
 /** Texto que parece una clave: se pinta con puntos, sin ser un campo de contraseña. */
-const SECRET_INPUT_PROPS = {
+export const SECRET_INPUT_PROPS = {
   type: 'text',
   className: 'settings-input settings-input--secret',
   autoComplete: 'off',

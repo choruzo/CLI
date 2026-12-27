@@ -29,6 +29,7 @@ mod os;
 mod page;
 mod prefs;
 mod retention;
+mod connectors;
 mod settings;
 mod settings_cli;
 mod settings_gate;
@@ -188,6 +189,7 @@ pub fn run() {
             commands::desktop_memory_undo_change,
             commands::desktop_prefs,
             commands::desktop_open_config,
+            commands::desktop_connectors,
             commands::desktop_settings_get,
             commands::desktop_settings_set,
             commands::desktop_settings_add_provider,

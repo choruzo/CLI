@@ -5,7 +5,7 @@
   "name": "Google Drive",
   "description": "Consulta revisiones y trae copias de documentos autorizados por alias. Permite actualizar informes con vigilantes y rutinas. Sin escritura en Drive.",
   "agents": [
-    "companion"
+    "companion", "assistant", "coding"
   ],
   "hosts": [
     "oauth2.googleapis.com",

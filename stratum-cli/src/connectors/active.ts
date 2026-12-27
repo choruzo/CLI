@@ -48,6 +48,7 @@ export interface ActiveConnectorsOptions {
   secretsDir?: string;
   catalog?: ConnectorCatalog;
   launch?: ConnectorLaunchDeps;
+  desktop?: { preset: 'assistant' | 'coding'; cwd: string };
 }
 
 export function activeConnectorsSource(opts: ActiveConnectorsOptions): ActiveConnectorsSource {
@@ -82,6 +83,7 @@ export async function resolveActiveConnectors(
       continue;
     }
     const { manifest } = entry;
+    if (!manifest.agents.includes(opts.desktop?.preset ?? 'companion')) continue;
     if (manifest.secrets.length > 0) {
       secrets ??= readConnectorSecrets(opts.secretsDir ?? defaultEndpointDir());
     }
@@ -121,7 +123,12 @@ export async function resolveActiveConnectors(
       return {
         ...l,
         generation,
-        adaptCall: driveAdapter(opts.dataDir, () => box.enabled && live()),
+        ...(opts.desktop ? { forcedTools: ['drive_importar'] } : {}),
+        adaptCall: driveAdapter(
+          opts.dataDir,
+          () => (!!opts.desktop || box.enabled) && live(),
+          opts.desktop,
+        ),
       };
     }
     const forced = forcedById.get(l.config.name) ?? [];
@@ -130,7 +137,10 @@ export async function resolveActiveConnectors(
     return { ...l, forcedTools: forced, ...(notice ? { forcedNotice: notice } : {}) };
   });
   for (const { manifest, skill } of entries) {
-    const ro = readOnlyToolsOf(manifest);
+    // En Desktop importar crea un archivo local en la sesión.
+    const ro = readOnlyToolsOf(manifest).filter(
+      (name) => !(opts.desktop && manifest.id === 'drive' && name === 'drive_importar'),
+    );
     if (ro.length > 0) out.readOnlyTools[manifest.id] = ro;
     if (skill) out.skills.push({ id: manifest.id, skill });
   }

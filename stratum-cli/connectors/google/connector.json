@@ -4,7 +4,7 @@
   "version": "1.3.0",
   "name": "Google (Gmail, Tasks y Calendar)",
   "description": "Lee tu correo de Gmail y deja borradores (nunca envía), consulta y crea tus tareas de Google Tasks y consulta, crea y mueve eventos de Google Calendar sin avisar a nadie, con un cliente OAuth propio.",
-  "agents": ["companion"],
+  "agents": ["companion", "assistant", "coding"],
   "hosts": ["oauth2.googleapis.com", "gmail.googleapis.com", "tasks.googleapis.com", "www.googleapis.com"],
   "secrets": [
     {

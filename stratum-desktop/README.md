@@ -82,6 +82,19 @@ npm run smoke:clients            # Desktop ↔ Dot ↔ CLI contra un stratumd re
   (7) la carpeta de una conversación pasa a `<id>.tar.gz`, y tras `deleteAfterDays` (150, cinco meses) se
   elimina; la conversación sigue legible. `0` desactiva cada etapa. Escribir o adjuntar restaura la
   archivada solo; el panel de ficheros también ofrece «Restaurar».
+- **Conectores**. El enchufe de la barra lateral abre el catálogo de la CLI instalada.
+  Activa cada servicio por separado para Chat y Código. Ambas selecciones empiezan vacías
+  y surten efecto en el siguiente turno. Código se aplica a todos los proyectos de código
+  alojados por ese daemon. Una CLI independiente conserva su configuración habitual.
+  La selección vive en `~/.stratum/daemon/desktop/{chat,code}/connectors.json` y la de Dot
+  sigue en su propia carpeta. Los tres usan las mismas credenciales del daemon.
+  Para Google y Drive pega el JSON del cliente OAuth de escritorio y autoriza en el navegador.
+  En Drive indica los documentos por alias. Importar requiere aprobación y guarda una copia
+  en `scratch/` del chat o en `.stratum-drive/` del proyecto. Evita versionar estas copias.
+  Se necesita la caja de conectores en marcha con Docker o Podman. El botón **Comprobar**
+  está disponible para los servicios con prueba de acceso. Para desarrollo, compila la CLI
+  y usa `STRATUM_DESKTOP_CLI` con la ruta absoluta de `stratum-cli/dist/index.js` y un daemon
+  de esa misma versión.
 - **Ajustes editables**: el `.stratumrc.json` **global**, igual que `stratum config`. El lado nativo (Rust)
   lo lee y lo escribe llamando a la CLI instalada (`stratum config list|set|unset --global`, el valor por la
   entrada estándar): no duplica el esquema ni toca el JSON, y por el protocolo no pasa nada (el daemon no

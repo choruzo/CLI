@@ -88,6 +88,11 @@ impl CliRunner for InstalledCli {
         if !args.iter().all(|a| plain_argument(a)) {
             return Err(CliError::Io("argumento no permitido".into()));
         }
+        let timeout = if args == ["connectors", "desktop"] {
+            Duration::from_secs(360) // OAuth interactivo y arranque de la caja
+        } else {
+            self.timeout
+        };
         let (program, all) = self.command_line(args);
         let mut command = Command::new(&program);
         command
@@ -129,7 +134,7 @@ impl CliRunner for InstalledCli {
         let status = loop {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
-                Ok(None) if started.elapsed() >= self.timeout => {
+                Ok(None) if started.elapsed() >= timeout => {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(CliError::Timeout);

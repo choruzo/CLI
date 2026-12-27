@@ -4,7 +4,7 @@
   "version": "1.5.0",
   "name": "Home Assistant",
   "description": "Consulta y maneja tu casa con Home Assistant, en tu red local.",
-  "agents": ["companion"],
+  "agents": ["companion", "assistant", "coding"],
   "hosts": ["la URL de HA_URL (tu red local)"],
   "secrets": [
     {

@@ -89,6 +89,30 @@ const ApuntarSchema = z
 const QuitarSchema = z
   .object({ producto: productRef, cantidad: amount('cantidad').optional() })
   .strict();
+const CrearSchema = z
+  .object({
+    nombre: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .regex(/^[^<>\r\n]+$/),
+    raciones: z.number().int().min(1).max(100),
+    pasos: z.string().trim().min(1).max(5000),
+    ingredientes: z
+      .array(
+        z
+          .object({
+            producto: productRef,
+            cantidad: amount('cantidad'),
+            unidad: z.string().trim().min(1).max(60),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(40),
+  })
+  .strict();
 const RecetaSchema = z.object({ receta: recipeRef }).strict();
 const AnadirSchema = z
   .object({
@@ -606,6 +630,108 @@ export function createGrocyWriteTools(need: () => GrocyClient, now: () => number
     },
   };
 
+  const crear: ConnectorTool = {
+    name: 'grocy_receta_crear',
+    description:
+      'Crea una receta nueva con pasos e ingredientes enlazados. Requiere aprobación. Consulta grocy_despensa para usar productos existentes y cantidades en su unidad de stock. No repitas una escritura incierta.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['nombre', 'raciones', 'pasos', 'ingredientes'],
+      properties: {
+        nombre: { type: 'string', minLength: 1, maxLength: 100 },
+        raciones: { type: 'integer', minimum: 1, maximum: 100 },
+        pasos: {
+          type: 'string',
+          description: 'Preparación en texto plano, un paso por línea.',
+          minLength: 1,
+          maxLength: 5000,
+        },
+        ingredientes: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 40,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['producto', 'cantidad', 'unidad'],
+            properties: {
+              producto: PRODUCT_PROP,
+              cantidad: { type: 'number', exclusiveMinimum: 0, maximum: MAX_AMOUNT },
+              unidad: { type: 'string', description: 'Nombre de la unidad de stock en Grocy.' },
+            },
+          },
+        },
+      },
+    },
+    async handler(args, signal) {
+      const a = parseArgs(CrearSchema, args);
+      const c = await writable(signal);
+      const [cat, recipes] = await Promise.all([
+        loadCatalog(c, signal),
+        c.objects('recipes', signal),
+      ]);
+      const duplicate = recipes.find(
+        (r) => typeof r.name === 'string' && normalizeName(r.name) === normalizeName(a.nombre),
+      );
+      if (duplicate)
+        throw new ToolUserError(
+          'Ya existe una receta con ese nombre. Consulta grocy_receta. No ha cambiado nada.',
+        );
+      const positions = a.ingredientes.map((i) => {
+        const p = findProduct(cat, i.producto);
+        const unit = p.quStock === null ? undefined : cat.units.get(p.quStock);
+        if (
+          !unit ||
+          ![unit.name, unit.plural].some((n) => n && normalizeName(n) === normalizeName(i.unidad))
+        )
+          throw new ToolUserError(
+            `Unidad incorrecta para #${p.id}. Usa ${unit ? displayName(unit.name) : 'una unidad de stock configurada en Grocy'}. No ha cambiado nada.`,
+          );
+        return { product_id: p.id, amount: i.cantidad, qu_id: unit.id };
+      });
+      if (new Set(positions.map((i) => i.product_id)).size !== positions.length)
+        throw new ToolUserError(
+          'Producto repetido. Agrupa las cantidades antes de crear la receta.',
+        );
+      const description = a.pasos
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replace(/\r?\n/g, '<br>');
+      let id = 0,
+        saved = 0;
+      try {
+        const res = await c.post(
+          '/objects/recipes',
+          {
+            name: a.nombre,
+            base_servings: a.raciones,
+            desired_servings: a.raciones,
+            description,
+            type: 'normal',
+          },
+          signal,
+        );
+        const raw = isRecord(res) ? res.created_object_id : null;
+        if (!['number', 'string'].includes(typeof raw) || !/^[1-9]\d{0,9}$/.test(String(raw)))
+          throw new ToolUserError('Sin identificador de receta.');
+        id = Number(raw);
+        for (const pos of positions) {
+          await c.post('/objects/recipes_pos', { recipe_id: id, ...pos }, signal);
+          saved++;
+        }
+      } catch {
+        throw new ToolUserError(
+          id
+            ? `Receta #${id} creada. Confirmados ${saved} de ${positions.length} ingredientes. Comprueba grocy_receta antes de completar en Grocy. No vuelvas a crearla.`
+            : 'No se pudo confirmar la creación. Busca el nombre con grocy_recetas antes de volver a intentarlo.',
+        );
+      }
+      return `Creada la receta #${id} ${displayName(a.nombre)} con ${a.raciones} raciones y ${saved} ingredientes. Consulta grocy_receta para verla.`;
+    },
+  };
+
   const cocinar: ConnectorTool = {
     name: 'grocy_receta_cocinar',
     description:
@@ -756,5 +882,16 @@ export function createGrocyWriteTools(need: () => GrocyClient, now: () => number
     },
   };
 
-  return [apuntar, quitar, compraReceta, anadir, consumir, abrir, cocinar, menuAnadir, deshacer];
+  return [
+    apuntar,
+    quitar,
+    compraReceta,
+    anadir,
+    consumir,
+    abrir,
+    crear,
+    cocinar,
+    menuAnadir,
+    deshacer,
+  ];
 }

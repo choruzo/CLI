@@ -157,6 +157,7 @@ export function importLegacyGlobalDecisions(dataDir: string, legacyDir: string):
 export function buildAssistantConfig(base: StratumConfig, dataDir: string): StratumConfig {
   return {
     ...base,
+    mcp: { ...base.mcp, servers: [], readOnlyTools: {} },
     memory: {
       ...base.memory,
       decisionsFile: join(dataDir, 'memory', 'decisions.json'),

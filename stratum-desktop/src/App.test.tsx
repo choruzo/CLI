@@ -97,6 +97,10 @@ function rig() {
       throw new Error('sin prefs en el test');
     }),
     openConfig: vi.fn(async () => undefined),
+    connectors: vi.fn(async () => ({
+      box: 'running' as const, check: null,
+      connectors: [{id:'renfe',name:'Renfe',description:'Trenes',hosts:[],tools:[],needs:[],enabled:true,code:false,oauth:false,canCheck:false}],
+    })),
     settingsGet: vi.fn(async () => {
       throw new Error('sin ajustes en el test');
     }),
@@ -183,6 +187,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Desktop sobre stratumd (M12)', () => {
+  it('muestra la selección por modo y espera el catálogo antes de marcar Código', async () => {
+    const { native } = rig();
+    render(<App native={native} />);
+    fireEvent.click(await screen.findByRole('button', {name:'Conectores'}));
+    const code = await screen.findByLabelText('Renfe · Código') as HTMLInputElement;
+    expect((screen.getByLabelText('Renfe · Chat') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(code);
+    await waitFor(()=>expect(native.connectors).toHaveBeenCalledWith({action:'enable',id:'renfe',mode:'code'}));
+    expect(code.checked).toBe(false);
+  });
+
   it('reconstruye lista y conversación desde las fotos; tras reconectar manda la foto nueva', async () => {
     const { native, emit } = rig();
     render(<App native={native} />);

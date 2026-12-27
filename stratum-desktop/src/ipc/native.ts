@@ -149,7 +149,32 @@ export interface DesktopPrefs {
   imageGeneration: boolean;
 }
 
+export interface DesktopConnector {
+  id: string;
+  name: string;
+  description: string;
+  hosts: string[];
+  tools: { name: string; summary: string; readOnly: boolean }[];
+  needs: { name: string; description: string; configured: boolean }[];
+  enabled: boolean;
+  code: boolean;
+  oauth: boolean;
+  canCheck: boolean;
+}
+export interface ConnectorRequest {
+  action: 'list' | 'enable' | 'disable' | 'setup' | 'check' | 'start';
+  mode?: 'chat' | 'code';
+  id?: string;
+  values?: Record<string, string>;
+}
+export interface ConnectorCatalog {
+  box: 'running' | 'absent' | 'stopped' | 'unavailable';
+  connectors: DesktopConnector[];
+  check: 'ok' | 'auth' | 'unreachable' | 'error' | null;
+}
+
 export interface NativeBridge {
+  connectors(request: ConnectorRequest): Promise<ConnectorCatalog>;
   /** La interfaz está lista: lo que haya llega después por `onEvent`. */
   attach(): Promise<AppInfo>;
   /** Volver a empezar: descubrir, arrancar el daemon si hace falta, conectar. */
@@ -346,6 +371,7 @@ export const tauriBridge: NativeBridge = {
   memoryUndoChange: (changeId) => invoke<unknown>('desktop_memory_undo_change', { changeId }),
   prefs: () => invoke<DesktopPrefs>('desktop_prefs'),
   openConfig: () => invoke('desktop_open_config'),
+  connectors: (request) => invoke<ConnectorCatalog>('desktop_connectors', { request }),
   settingsGet: () => invoke<SettingsView>('desktop_settings_get'),
   settingsSet: (path, value) => invoke<SettingsChange>('desktop_settings_set', { path, value }),
   settingsAddProvider: (provider) => invoke<SettingsChange>('desktop_settings_add_provider', { provider }),

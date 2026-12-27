@@ -96,6 +96,25 @@ async function adapter() {
   return (await resolveActiveConnectors(context())).servers[0]!.adaptCall!;
 }
 describe('M26.5 Drive', () => {
+  it.each(['assistant', 'coding'] as const)(
+    'Desktop %s importa en la sesión y exige confirmar la escritura',
+    async (preset) => {
+      const f = fixture();
+      const cwd = join(dir, 'session');
+      const active = await resolveActiveConnectors({ ...context(), desktop: { preset, cwd } });
+      expect(active.readOnlyTools.drive).not.toContain('drive_importar');
+      expect(active.servers[0]?.forcedTools).toContain('drive_importar');
+      const run = active.servers[0]!.adaptCall!;
+      const out = await run('drive_importar', args, signal, () => f.call('drive_importar', args));
+      expect(out.isError).toBe(false);
+      const folder = preset === 'assistant' ? 'scratch' : '.stratum-drive';
+      const files = readdirSync(join(cwd, folder));
+      expect(files).toHaveLength(1);
+      expect(readFileSync(join(cwd, folder, files[0]!), 'utf8')).toBe(f.state.body);
+      expect(JSON.stringify(out)).toContain(folder);
+      expect(existsSync(join(dir, 'exchange'))).toBe(false);
+    },
+  );
   it('solo permite alias cerrados y nunca consulta un id, URL ni ruta del agente', async () => {
     for (const s of ['', 'a=../test', 'a=url?alt=media', 'a=x,a=y', 'a=x,b=', 'a=b=c'])
       expect(driveSources(s)).toBeNull();

@@ -85,6 +85,7 @@ export function Sidebar({
   panels = CHAT_PANELS,
   onToggle,
   onSettings,
+  onConnectors,
   trajectory,
   browser,
   badges,
@@ -96,6 +97,7 @@ export function Sidebar({
   panels?: readonly SidebarPanel[];
   onToggle: (panel: SidebarPanel) => void;
   onSettings: () => void;
+  onConnectors?: () => void;
   /**
    * Panel de trayectoria: no es uno de los paneles de 280 px (necesita ancho
    * para el timeline), así que se ancla a la derecha del chat; el raíl solo lo
@@ -188,6 +190,11 @@ export function Sidebar({
           </button>
         )}
         <span className="sidebar__spacer" />
+        {onConnectors && (
+          <button type="button" className="rail-button" title="Conectores" aria-label="Conectores" onClick={onConnectors}>
+            <Icon d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0V8Zm7 10v3" />
+          </button>
+        )}
         <button
           type="button"
           className="rail-button"

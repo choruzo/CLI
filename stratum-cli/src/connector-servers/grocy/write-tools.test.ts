@@ -194,6 +194,8 @@ function makeWorld(opts: { version?: string | null } = {}) {
       world.undone.add(m[1]!);
       return new Response(null, { status: 204 });
     }
+    if (path === '/objects/recipes') return json({ created_object_id: '42' });
+    if (path === '/objects/recipes_pos') return json({ created_object_id: 99 });
     if (path === '/objects/meal_plan') return json({ created_object_id: 7 });
     return json({}, 404);
   }) as typeof fetch;
@@ -237,6 +239,7 @@ const WRITE_TOOLS = [
   'grocy_despensa_anadir',
   'grocy_despensa_consumir',
   'grocy_despensa_abrir',
+  'grocy_receta_crear',
   'grocy_receta_cocinar',
   'grocy_menu_anadir',
   'grocy_deshacer',
@@ -248,6 +251,12 @@ const VALID_ARGS: Record<string, unknown> = {
   grocy_despensa_anadir: { producto: 1, cantidad: 1, caducidad: 'no caduca' },
   grocy_despensa_consumir: { producto: 1, cantidad: 1 },
   grocy_despensa_abrir: { producto: 1 },
+  grocy_receta_crear: {
+    nombre: 'Batido',
+    raciones: 2,
+    pasos: 'Mezclar <bien>',
+    ingredientes: [{ producto: 1, cantidad: 1, unidad: 'Pack' }],
+  },
   grocy_receta_cocinar: { receta: 1 },
   grocy_menu_anadir: { dia: 'hoy', receta: 1 },
   grocy_deshacer: { transaccion: 'abc123' },
@@ -285,7 +294,7 @@ describe('versión y configuración', () => {
     expect(infos()).toHaveLength(2);
   });
 
-  it('sin configurar, las nueve dicen que Grocy no está configurado', async () => {
+  it('sin configurar, las diez dicen que Grocy no está configurado', async () => {
     let called = 0;
     const tools = createGrocyTools({
       fetch: (async () => {
@@ -792,6 +801,52 @@ describe('grocy_menu_anadir', () => {
       'No hay ninguna receta con id 99',
     );
     expect(w.world.posts()).toHaveLength(0);
+  });
+});
+
+describe('grocy_receta_crear', () => {
+  const base = VALID_ARGS.grocy_receta_crear as Row;
+  it('enlaza el producto con su unidad, escapa HTML y fija ambas raciones', async () => {
+    const w = makeWorld();
+    expect((await w.call('grocy_receta_crear', base)).text).toContain('#42');
+    expect(w.world.posts().map((p) => [p.path, p.body])).toEqual([
+      [
+        '/objects/recipes',
+        {
+          name: 'Batido',
+          description: 'Mezclar &lt;bien&gt;',
+          base_servings: 2,
+          desired_servings: 2,
+          type: 'normal',
+        },
+      ],
+      ['/objects/recipes_pos', { recipe_id: 42, product_id: 1, amount: 1, qu_id: 3 }],
+    ]);
+  });
+  it('rechaza duplicados, unidades erróneas y productos ausentes antes de escribir', async () => {
+    const w = makeWorld();
+    for (const override of [
+      { nombre: 'ESPAGUETIS CON NATA' },
+      { ingredientes: [{ producto: 1, cantidad: 1, unidad: 'kg' }] },
+      { ingredientes: [{ producto: 999, cantidad: 1, unidad: 'Pack' }] },
+    ])
+      expect((await w.call('grocy_receta_crear', { ...base, ...override })).error).toBeTruthy();
+    expect(w.world.posts()).toEqual([]);
+  });
+  it('informa del alta parcial sin repetir la operación', async () => {
+    const w = makeWorld();
+    let calls = 0;
+    w.world.over['/objects/recipes_pos'] = () =>
+      ++calls === 1 ? Response.json({ created_object_id: 5 }) : new Response(null, { status: 500 });
+    const result = await w.call('grocy_receta_crear', {
+      ...base,
+      ingredientes: [
+        { producto: 1, cantidad: 1, unidad: 'Pack' },
+        { producto: 2, cantidad: 1, unidad: 'Piece' },
+      ],
+    });
+    expect(result.error).toContain('#42 creada. Confirmados 1 de 2');
+    expect(w.world.posts()).toHaveLength(3);
   });
 });
 

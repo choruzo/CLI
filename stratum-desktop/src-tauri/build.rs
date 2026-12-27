@@ -56,6 +56,7 @@ const COMMANDS: &[&str] = &[
     "desktop_memory_undo_change",
     "desktop_prefs",
     "desktop_open_config",
+    "desktop_connectors",
     "desktop_settings_get",
     "desktop_settings_set",
     "desktop_settings_add_provider",

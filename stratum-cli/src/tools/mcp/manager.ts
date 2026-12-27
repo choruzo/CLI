@@ -423,7 +423,7 @@ export class McpManager {
       (this._isDynamic(client) ? this.dynamic.get(client.name) : undefined) ?? {};
     for (const mcpTool of client.tools) {
       const def = buildMcpTool(client, mcpTool, {
-        confirmMutating: this.confirmMutating,
+        confirmMutating: this.confirmMutating || this._isDynamic(client),
         ...(adaptCall ? { adaptCall } : {}),
         forced: this._forcedOf(client).has(mcpTool.name),
         ...(notice ? { notice: (input: unknown) => notice(mcpTool.name, input) } : {}),

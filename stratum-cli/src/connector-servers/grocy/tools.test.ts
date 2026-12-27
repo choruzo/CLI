@@ -106,7 +106,7 @@ const MINIMAL_ARGS: Record<string, unknown> = {
 };
 
 describe('el conjunto de tools', () => {
-  it('son las dieciséis (7 de lectura, con grocy_acceso, y 9 de escritura), como el manifiesto, con argumentos cerrados', () => {
+  it('son las diecisiete (7 de lectura, con grocy_acceso, y 10 de escritura), como el manifiesto, con argumentos cerrados', () => {
     const { tools } = setup();
     const manifest = JSON.parse(
       readFileSync(
@@ -114,7 +114,7 @@ describe('el conjunto de tools', () => {
         'utf8',
       ),
     ) as { tools: Array<{ name: string }> };
-    expect(tools).toHaveLength(16);
+    expect(tools).toHaveLength(17);
     expect(tools.map((t) => t.name).slice(0, 7)).toEqual([...NAMES, 'grocy_acceso']);
     expect(tools.map((t) => t.name).sort()).toEqual(manifest.tools.map((t) => t.name).sort());
     for (const t of tools) {

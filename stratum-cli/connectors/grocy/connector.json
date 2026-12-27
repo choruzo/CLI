@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "grocy",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "name": "Grocy",
   "description": "Despensa, recetas, menú y lista de la compra de tu Grocy, en tu red local. Lo que cambia algo pide aprobación.",
-  "agents": ["companion"],
+  "agents": ["companion", "assistant", "coding"],
   "hosts": ["la URL de GROCY_URL (tu red local)"],
   "secrets": [
     {
@@ -83,6 +83,12 @@
       "name": "grocy_despensa_abrir",
       "readOnly": false,
       "summary": "Marca como abierto un producto."
+    },
+    {
+      "name": "grocy_receta_crear",
+      "readOnly": false,
+      "forced": true,
+      "summary": "Crea una receta con raciones, preparación e ingredientes enlazados."
     },
     {
       "name": "grocy_receta_cocinar",
