@@ -50,6 +50,9 @@ export function StatusBar({
           data-tone={contextTone(ctx.pct)}
           title={`${ctx.estimated ? 'Estimado: ' : ''}${ctx.used} de ${ctx.max} tokens de contexto`}
         >
+          <span className="context-meter" aria-hidden="true">
+            <span style={{ width: Math.min(100, Math.max(0, ctx.pct)) + '%' }} />
+          </span>
           ctx {ctx.estimated ? '~' : ''}
           {formatTokens(ctx.used)} / {formatTokens(ctx.max)} ·{' '}
           <span className="status-bar__pct">{Math.round(ctx.pct)}%</span>

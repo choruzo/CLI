@@ -322,7 +322,7 @@ mod tests {
             ),
             (
                 "provider.providers.nube.models",
-                serde_json::json!({ "set": { "id": "org/qwen3.6:9b", "contextWindow": 8192, "vision": "norm1000" } }),
+                serde_json::json!({ "set": { "id": "org/qwen3.6:9b", "contextWindow": 8192, "vision": "norm1000", "reasoningEffort": "high" } }),
             ),
             (
                 "provider.providers.nube.timeouts.idleMs",
@@ -348,6 +348,7 @@ mod tests {
         assert!(patterns.contains(&"rm".into()) && patterns.contains(&"kubectl delete".into()));
         let models = &written["provider"]["providers"]["nube"]["models"];
         assert_eq!(models["org/qwen3.6:9b"]["contextWindow"], 8192);
+        assert_eq!(models["org/qwen3.6:9b"]["reasoningEffort"], "high");
         for key in ["timeouts.idleMs", "cache.cacheKey"] {
             let key = format!("provider.providers.nube.{key}");
             assert!(

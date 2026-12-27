@@ -11,7 +11,7 @@ import {
   type Preview,
   type WorkspaceFileInfo,
 } from '../../../ipc/files';
-import { MarkdownRenderer } from '../markdown/MarkdownRenderer';
+import { DeferredMarkdown } from '../markdown/DeferredMarkdown';
 import { parseDelimited } from './csv';
 
 /**
@@ -49,7 +49,7 @@ function PreviewBody({ name, preview }: { name: string; preview: Preview }) {
     return (
       <>
         <div className="file-card__markdown">
-          <MarkdownRenderer text={preview.text} />
+          <DeferredMarkdown text={preview.text} />
         </div>
         {truncated}
       </>

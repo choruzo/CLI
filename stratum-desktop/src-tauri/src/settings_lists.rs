@@ -80,6 +80,7 @@ pub struct ModelRow {
     pub id: String,
     pub context_window: Option<i64>,
     pub vision: Option<String>,
+    pub reasoning_effort: Option<String>,
     /// Tiene precio, que se conserva y se edita con `stratum config`.
     pub priced: bool,
 }
@@ -181,6 +182,10 @@ fn model_row(id: &str, entry: &Value) -> Result<ModelRow, String> {
         id: id.to_string(),
         context_window,
         vision,
+        reasoning_effort: entry
+            .get("reasoningEffort")
+            .map(|v| v.as_str().map(String::from).ok_or(NOT_UNDERSTOOD))
+            .transpose()?,
         priced: entry.contains_key("pricing"),
     })
 }
@@ -293,6 +298,7 @@ struct ModelInput {
     id: String,
     context_window: Option<i64>,
     vision: Option<String>,
+    reasoning_effort: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -568,6 +574,9 @@ fn describe_model(row: &ModelRow) -> String {
     if let Some(v) = &row.vision {
         parts.push(format!("ve imágenes (coordenadas {v})"));
     }
+    if let Some(level) = &row.reasoning_effort {
+        parts.push(format!("razonamiento {level}"));
+    }
     if row.priced {
         parts.push("con precio".into());
     }
@@ -621,8 +630,17 @@ fn plan_model(op: &Value, raw: Option<&Value>) -> Result<Option<Plan>, String> {
                 Some(v) => entry.insert("vision".into(), json!({ "coordinates": v })),
                 None => entry.remove("vision"),
             };
+            match input.reasoning_effort.as_deref() {
+                Some(level @ ("none" | "minimal" | "low" | "medium" | "high" | "xhigh")) => {
+                    entry.insert("reasoningEffort".into(), json!(level));
+                }
+                Some(_) => return Err("Nivel de razonamiento desconocido.".into()),
+                None => {
+                    entry.remove("reasoningEffort");
+                }
+            }
             if entry.is_empty() && before.is_none() {
-                return Err("Indica su ventana de contexto o si ve imágenes.".into());
+                return Err("Indica la ventana, la visión o el nivel de razonamiento.".into());
             }
             let entry = Value::Object(entry);
             if before.as_ref() == Some(&entry) {
@@ -918,6 +936,7 @@ mod tests {
         assert!(plan.note.unwrap().contains("precio"));
         for set in [
             json!({ "id": "", "contextWindow": 8, "vision": null }),
+            json!({ "id": "nuevo", "reasoningEffort": "invalid" }),
             json!({ "id": "a b", "contextWindow": 8, "vision": null }),
             json!({ "id": "__proto__", "contextWindow": 8, "vision": null }),
             json!({ "id": "nuevo", "contextWindow": null, "vision": null }),
@@ -950,5 +969,22 @@ mod tests {
                 "{shape:?} {raw}"
             );
         }
+    }
+
+    #[test]
+    fn reasoning_is_optional_and_preserves_pricing() {
+        let raw = json!({"org/m": {"pricing": {"input": 1}}});
+        let set = |level: Value| json!({"set":{"id":"org/m","reasoningEffort":level}});
+        let updated = after(
+            Shape::Models,
+            set(json!("none")),
+            Some(raw.clone()),
+            Value::Null,
+        );
+        assert_eq!(updated["org/m"]["reasoningEffort"], "none");
+        assert_eq!(
+            after(Shape::Models, set(Value::Null), Some(updated), Value::Null),
+            raw
+        );
     }
 }

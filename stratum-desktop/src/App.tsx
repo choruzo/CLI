@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Toast } from './components/layout/Toast';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import {
   closeSession,
@@ -60,8 +61,6 @@ import { MIN_CONVERSATION_WIDTH, ResizeHandle, useStoredWidth } from './componen
 import { OutlinePanel } from './components/layout/OutlinePanel';
 import { SessionContextPanel } from './components/layout/SessionContextPanel';
 import { SessionsPanel } from './components/layout/SessionsPanel';
-import { ConnectorsPanel } from './components/layout/ConnectorsPanel';
-import { SettingsPanel } from './components/layout/SettingsPanel';
 import {
   CHAT_PANELS,
   CODE_PANELS,
@@ -78,7 +77,6 @@ import { StatusBar } from './components/layout/StatusBar';
 import { TitleBar } from './components/layout/TitleBar';
 import { UpdateBanner } from './components/layout/UpdateBanner';
 import { StartupFailure } from './components/onboarding/StartupFailure';
-import { TrajectoryPanel } from './components/trajectory/TrajectoryPanel';
 import { TurnWatch } from './hooks/turn-notifications';
 import { useChanges } from './hooks/useChanges';
 import { useUpdates } from './hooks/useUpdates';
@@ -98,6 +96,16 @@ import {
   type AppMode,
 } from './view/mode';
 import { sessionItems, sessionTitle } from './view/sessions';
+
+const ConnectorsPanel = lazy(async () => ({
+  default: (await import('./components/layout/ConnectorsPanel')).ConnectorsPanel,
+}));
+const TrajectoryPanel = lazy(async () => ({
+  default: (await import('./components/trajectory/TrajectoryPanel')).TrajectoryPanel,
+}));
+const SettingsPanel = lazy(async () => ({
+  default: (await import('./components/layout/SettingsPanel')).SettingsPanel,
+}));
 
 /** Preferencia de la interfaz: el aviso de conversaciones antiguas ya se cerró. */
 const LEGACY_NOTICE_KEY = 'stratum.desktop.legacyNoticeHidden';
@@ -255,7 +263,11 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
       alive = false;
     };
   }, [native, connected, mode, profilesCwd]);
-  const olderMessages = history?.sessionId === selectedId ? history.older : [];
+  const olderMessages = history?.sessionId === selectedId ? history.older : undefined;
+  const messages = useMemo(
+    () => snapshot ? chatMessages(olderMessages ?? [], snapshot) : [],
+    [olderMessages, snapshot],
+  );
 
   useEffect(() => {
     if (connected) void listModels(native, true).then((list) => list && setCatalog(list));
@@ -315,7 +327,6 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
 
   const stream: SessionStream = useMemo(() => {
     const pending = ui.pending;
-    const sessionNotices = ui.notices.filter((n) => n.sessionId === selectedId || n.sessionId === null);
     if (!selectedId) {
       return {
         sessionId: '',
@@ -330,14 +341,13 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
         loadingOlder: false,
         historyError: null,
         controls: [],
-        notices: sessionNotices,
       };
     }
     return {
       sessionId: selectedId,
       cwd: snapshot?.session.agent === 'assistant' ? snapshot.session.cwd : null,
       loaded: snapshot !== null,
-      messages: snapshot ? chatMessages(olderMessages, snapshot) : [],
+      messages,
       activeTurnId: snapshot?.session.currentRunId ?? null,
       todos: snapshot?.todos ?? [],
       composer: composerMode(connection, snapshot),
@@ -348,9 +358,8 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
       controls: pending.flatMap((p) =>
         p.kind === 'control' && p.sessionId === selectedId && p.action !== 'steer' ? [p.action] : [],
       ),
-      notices: sessionNotices,
     };
-  }, [selectedId, snapshot, olderMessages, connection, ui.pending, ui.notices, history]);
+  }, [selectedId, snapshot, messages, connection, ui.pending, history]);
 
   // Cambiar de sesión: fuera el selector de modelos y foco al input.
   useEffect(() => {
@@ -876,17 +885,9 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
             </button>
           </p>
         )}
-        {ui.notices
-          .filter((n) => n.sessionId !== null && n.sessionId !== selectedId)
-          .slice(-1)
-          .map((n) => (
-            <p key={n.id} className="notice notice--dismissable app__notice" data-tone={n.tone} role="status">
-              {n.text}
-              <button type="button" className="icon-button" aria-label="Cerrar aviso" onClick={() => uiActions.dismiss(n.id)}>
-                ×
-              </button>
-            </p>
-          ))}
+        <div className="toast-stack">
+          {ui.notices.map((notice) => <Toast key={notice.id} notice={notice} />)}
+        </div>
 
         <div className="app__body" ref={bodyRef}>
           <Sidebar
@@ -925,10 +926,9 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
               onCancel={cancel}
               onControl={runControl}
               onLoadOlder={() => selectedId && void loadOlder(native, selectedId)}
-              onDismissNotice={uiActions.dismiss}
               onCommand={onCommand}
               extensionCommands={extensions.commands}
-              onVisibleTurn={setVisibleTurn}
+              onVisibleTurn={sidebar.open && activePanel === 'outline' ? setVisibleTurn : undefined}
               mode={mode}
               intro={mode === 'code' ? CODE_INTRO : CHAT_INTRO}
               header={
@@ -994,14 +994,16 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
             />
           )}
           {trajectoryOpen && (
-            <TrajectoryPanel
-              key={selectedId ?? 'none'}
-              width={trajectoryWidth}
-              trajectory={trace}
-              hasSession={selected !== null}
-              connected={connected}
-              onClose={() => setRightPanel(null)}
-            />
+            <Suspense fallback={<span role="status">Abriendo trayectoria…</span>}>
+              <TrajectoryPanel
+                key={selectedId ?? 'none'}
+                width={trajectoryWidth}
+                trajectory={trace}
+                hasSession={selected !== null}
+                connected={connected}
+                onClose={() => setRightPanel(null)}
+              />
+            </Suspense>
           )}
           {browserOpen && (
             <ResizeHandle
@@ -1042,22 +1044,26 @@ export function App({ native = tauriBridge }: { native?: NativeBridge }) {
           />
         )}
         {connectorsOpen && (
-          <ConnectorsPanel native={native} onClose={() => {
-            setConnectorsOpen(false);
-            viewRef.current?.focusInput();
-          }} />
+          <Suspense fallback={<span role="status">Abriendo conectores…</span>}>
+            <ConnectorsPanel native={native} onClose={() => {
+              setConnectorsOpen(false);
+              viewRef.current?.focusInput();
+            }} />
+          </Suspense>
         )}
         {settingsOpen && (
-          <SettingsPanel
-            native={native}
-            prefs={prefs}
-            updates={updates}
-            onOpenConfig={() => native.openConfig()}
-            onClose={() => {
-              setSettingsOpen(false);
-              viewRef.current?.focusInput();
-            }}
-          />
+          <Suspense fallback={<span role="status">Abriendo ajustes…</span>}>
+            <SettingsPanel
+              native={native}
+              prefs={prefs}
+              updates={updates}
+              onOpenConfig={() => native.openConfig()}
+              onClose={() => {
+                setSettingsOpen(false);
+                viewRef.current?.focusInput();
+              }}
+            />
+          </Suspense>
         )}
       </main>
     </div>

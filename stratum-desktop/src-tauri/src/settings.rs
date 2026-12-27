@@ -388,7 +388,7 @@ pub const SPECS: &[Spec] = &[
         "provider.providers.*.models",
         "providers",
         "Ajustes por modelo",
-        "Ventana y visión de un modelo concreto. Ganan a los del provider.",
+        "Ventana de contexto, visión y razonamiento de cada modelo.",
         Collection(Shape::Models),
         B,
     ),

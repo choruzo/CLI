@@ -1797,7 +1797,7 @@ body {
   outline: none;
 }
 .json-editor__input::selection {
-  background: rgba(245, 158, 11, 0.3);
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
   color: transparent;
 }
 .json-key {
@@ -2104,7 +2104,9 @@ kbd {
 
 /* Mensajes: cada uno entra con un leve ascenso. */
 .message {
-  animation: message-in var(--dur-med) var(--ease-out) both;
+  /* Al terminar, libera el efecto de transform/opacity de cada mensaje.
+     El estilo base ya coincide con el último fotograma. */
+  animation: message-in var(--dur-med) var(--ease-out) backwards;
 }
 @keyframes message-in {
   from {
@@ -4386,15 +4388,10 @@ kbd {
 }
 :is(.settings__content, .settings-editor) > .settings-card {
   gap: 10px;
-  padding: 0 0 24px;
-  border: 0;
-  border-bottom: 1px solid var(--glass-divider);
-  border-radius: 0;
-  background: none;
-}
-.settings__content > .settings-card:last-of-type {
-  padding-bottom: 0;
-  border-bottom: 0;
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--color-bgPanel);
 }
 :is(.settings__content, .settings-editor) > .settings-card > .settings-card__title,
 :is(.settings__content, .settings-editor) > .settings-card > .settings-card__header > .settings-card__title {
@@ -5702,4 +5699,80 @@ body[data-resizing] iframe {
   overflow-wrap: anywhere;
   border: 1px solid var(--color-borderSubtle);
   border-radius: 8px;
+}
+
+/* Conversaciones y estado */
+.message--agent {
+  position: relative;
+  padding-inline-start: 22px;
+}
+.turn-logo {
+  position: absolute;
+  inset: 4px auto auto 0;
+  width: 15px;
+  height: 15px;
+}
+.hljs-variable, .hljs-template-variable { color: var(--color-textPrimary); }
+.hljs-type, .hljs-name { color: var(--color-accent); }
+.hljs-meta, .hljs-tag { color: var(--color-textMuted); }
+.hljs-regexp { color: var(--color-code); font-weight: 600; }
+
+.status-bar__item + .status-bar__item { border-color: var(--color-borderMedium); }
+.status-bar__model {
+  border-radius: 5px;
+  padding: 2px 6px;
+  background: var(--color-bgApp);
+}
+.context-meter {
+  display: inline-block;
+  vertical-align: middle;
+  width: 40px;
+  height: 5px;
+  border-radius: 4px;
+  margin-right: 5px;
+  overflow: hidden;
+  background: var(--color-borderMedium);
+}
+.context-meter > span { display: block; height: 100%; background: var(--color-success); }
+[data-tone='warn'] .context-meter > span { background: var(--color-warning); }
+[data-tone='error'] .context-meter > span { background: var(--color-error); }
+
+.toast-stack {
+  position: fixed;
+  z-index: 45;
+  right: 16px;
+  bottom: 44px;
+  display: grid;
+  gap: 8px;
+  max-width: min(390px, 90vw);
+  pointer-events: none;
+}
+.notice.toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-borderMedium);
+  border-inline-start: 3px solid currentColor;
+  border-radius: 10px;
+  background: var(--color-bgDropdown);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+  pointer-events: auto;
+  overflow-wrap: anywhere;
+}
+.toast > span { max-height: 12vh; overflow: auto; }
+.appearance { display: flex; align-items: center; gap: 16px; }
+.appearance select { max-width: 220px; }
+.effort-hint { flex: 1 1 160px; color: var(--color-textMuted); }
+.settings-list__vision select { min-width: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .conversation__viewport, .toast { animation: surface-in 120ms ease-out; }
+}
+@keyframes surface-in { from { opacity: 0; } }
+.section-icon {
+  margin-inline-end: 8px;
+  vertical-align: -3px;
+  color: var(--color-accent);
 }

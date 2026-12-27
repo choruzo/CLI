@@ -198,6 +198,45 @@ describe('Desktop sobre stratumd (M12)', () => {
     expect(code.checked).toBe(false);
   });
 
+  it('solo mide las anclas con el índice abierto y resuelve el turno por búsqueda binaria', async () => {
+    const { native, emit } = rig();
+    const { container } = render(<App native={native} />);
+    await waitFor(() => expect(native.attach).toHaveBeenCalled());
+    await emit({ type: 'connection', state: connected() });
+    await emit({ type: 'overview', overview: { sessions: [idleSession()], approvals: [], questions: [], plans: [] } });
+    await emit({
+      type: 'snapshot', sessionId: SID,
+      snapshot: sampleSnapshot({
+        session: idleSession(), run: null,
+        messages: Array.from({ length: 128 }, (_, i) => msg(i + 1, 'user', 'Pregunta ' + i)),
+      }),
+    });
+    const scroller = container.querySelector<HTMLElement>('.conversation__scroll')!;
+    const nodes = container.querySelectorAll<HTMLElement>('[data-user-turn]');
+    expect(nodes.length).toBe(128);
+    let reads = 0;
+    for (const [i, node] of nodes.entries()) {
+      node.getBoundingClientRect = () => {
+        reads++;
+        return new DOMRect(0, i * 50 - scroller.scrollTop, 200, 50);
+      };
+    }
+    Object.defineProperties(scroller, {
+      clientHeight: { value: 300 },
+      scrollHeight: { value: 6400 },
+    });
+    scroller.scrollTop = 3310;
+    fireEvent.scroll(scroller);
+    expect(reads).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: /Índice de la conversación/ }));
+    expect(container.querySelector('.outline-item[aria-current]')?.textContent).toBe('Pregunta 68');
+    expect(reads).toBeLessThanOrEqual(8);
+    const jump = vi.fn();
+    nodes[12].scrollIntoView = jump;
+    fireEvent.click(container.querySelectorAll('.outline-item')[12]);
+    expect(jump).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  });
+
   it('reconstruye lista y conversación desde las fotos; tras reconectar manda la foto nueva', async () => {
     const { native, emit } = rig();
     render(<App native={native} />);
@@ -221,10 +260,18 @@ describe('Desktop sobre stratumd (M12)', () => {
     expect(screen.getByText('¿Qué visito?')).toBeTruthy();
     expect(screen.getByText('El Alfama.')).toBeTruthy();
 
-    // Lo anterior, bajo demanda (M11), antes de lo que trae la foto.
+    // La página previa añade 400 px arriba y conserva el punto de lectura.
+    const viewport = document.querySelector<HTMLElement>('.conversation__scroll')!;
+    Object.defineProperties(viewport, {
+      clientHeight: { value: 300 },
+      scrollHeight: { get: () => viewport.querySelectorAll('[data-user-turn]').length > 1 ? 1400 : 1000 },
+    });
+    viewport.scrollTop = 75;
+    fireEvent.scroll(viewport);
     fireEvent.click(screen.getByRole('button', { name: 'Ver mensajes anteriores' }));
     await waitFor(() => expect(screen.getByText('lo primero')).toBeTruthy());
     expect(native.history).toHaveBeenCalledWith(SID, 'm2', 50);
+    expect(viewport.scrollTop).toBe(475);
 
     // Se cae el daemon y vuelve: la foto que llega sustituye a lo que había.
     await emit({ type: 'connection', state: { kind: 'reconnecting', attempt: 1 } });
@@ -287,7 +334,7 @@ describe('Desktop sobre stratumd (M12)', () => {
     // El botón del raíl la abre y se pide la traza de la sesión que se mira.
     fireEvent.click(screen.getByRole('button', { name: 'Trayectoria (Ctrl+J)' }));
     await waitFor(() => expect(native.traceSession).toHaveBeenLastCalledWith(SID));
-    expect(screen.getByText('Cargando la trayectoria…')).toBeTruthy();
+    expect(await screen.findByText('Cargando la trayectoria…')).toBeTruthy();
 
     // Lo que llega se pinta; lo de otra sesión, no.
     await emit({

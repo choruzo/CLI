@@ -1,3 +1,4 @@
+import { AppLogo } from '../onboarding/AppLogo';
 import { Fragment, useEffect, useRef, type RefObject } from 'react';
 import type { AgentPart, AgentTurn } from '../../view/model';
 import { useCopy } from '../../hooks/useCopy';
@@ -218,6 +219,7 @@ export function AgentMessage({
           )}
         </p>
       )}
+      <AppLogo className="turn-logo" />
       {!streaming && !queued && (
         <MessageActions
           markdown={turnMarkdown(turn)}

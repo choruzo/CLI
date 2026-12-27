@@ -53,7 +53,7 @@ const nube: SettingsProvider = {
   contextWindow: 32768,
   apiKey: { set: true, envVar: null },
   advanced: { 'timeouts.idleMs': 5000 },
-  models: { type: 'models', models: [{ id: 'org/qwen3.6', contextWindow: 8192, vision: null, priced: true }] },
+  models: { type: 'models', models: [{ id: 'org/qwen3.6', contextWindow: 8192, vision: null, reasoningEffort: 'low', priced: true }] },
   modelsLocked: null,
 };
 
@@ -530,11 +530,14 @@ describe('SettingsEditor: la configuración global de Stratum', () => {
       const models = row('provider.providers.nube.models');
       expect(within(models).getByText(/8192 tokens · con precio/)).toBeTruthy();
       fireEvent.click(within(models).getByRole('button', { name: 'Editar org/qwen3.6' }));
-      fireEvent.change(within(models).getByRole('combobox'), { target: { value: 'pixels' } });
+      fireEvent.change(within(models).getByRole('combobox', { name: /Ve imágenes/ }), { target: { value: 'pixels' } });
+      const effort = within(models).getByRole('combobox', { name: 'Razonamiento' });
+      expect((effort as HTMLSelectElement).value).toBe('low');
+      fireEvent.change(effort, { target: { value: 'high' } });
       fireEvent.click(within(models).getByRole('button', { name: /^Guardar/ }));
       await waitFor(() =>
         expect(native.settingsSet).toHaveBeenCalledWith('provider.providers.nube.models', {
-          set: { id: 'org/qwen3.6', contextWindow: 8192, vision: 'pixels' },
+          set: { id: 'org/qwen3.6', contextWindow: 8192, vision: 'pixels', reasoningEffort: 'high' },
         }),
       );
     });

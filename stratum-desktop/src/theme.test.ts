@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { theme as cliTheme } from '../../stratum-cli/src/cli/ui/theme';
-import { A11Y_OVERRIDES, cssVar, injectCssVars, theme } from './theme';
+import { appearance, saveAppearance, A11Y_OVERRIDES, cssVar, injectCssVars, lightTheme, theme } from './theme';
 
 /** Contraste WCAG 2.x entre dos colores `#RRGGBB`. */
 function contrast(a: string, b: string): number {
@@ -16,6 +16,16 @@ function contrast(a: string, b: string): number {
 }
 
 describe('theme', () => {
+  it('recuerda la elección y cambia la paleta sin reiniciar', () => {
+    saveAppearance('light');
+    expect(appearance()).toBe('light');
+    expect(document.documentElement.style.getPropertyValue('--color-bgApp')).toBe(lightTheme.bgApp);
+    saveAppearance('dark');
+    expect(appearance()).toBe('dark');
+    expect(document.documentElement.style.colorScheme).toBe('dark');
+    saveAppearance('system');
+  });
+
   it('reexporta la paleta de la CLI (salvo los ajustes de contraste) y añade los fondos de ventana', () => {
     for (const [k, v] of Object.entries(cliTheme)) {
       const override = A11Y_OVERRIDES[k as keyof typeof A11Y_OVERRIDES];
@@ -34,7 +44,7 @@ describe('theme', () => {
     expect(style.getPropertyValue('--color-accent')).toBe('#F59E0B');
   });
 
-  it('todo color de texto llega a 4,5:1 sobre cada fondo (D7, WCAG AA)', () => {
+  it.each([theme, lightTheme])('todo color de texto llega a 4,5:1 sobre cada fondo (D7, WCAG AA)', (palette) => {
     const texts = [
       'textPrimary',
       'textResponse',
@@ -51,7 +61,7 @@ describe('theme', () => {
     const backgrounds = ['bgApp', 'bgPanel', 'bgStatusbar', 'bgDropdown'] as const;
     for (const fg of texts) {
       for (const bg of backgrounds) {
-        expect(contrast(theme[fg], theme[bg]), `${fg} sobre ${bg}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(palette[fg], palette[bg]), `${fg} sobre ${bg}`).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

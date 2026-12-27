@@ -5,7 +5,7 @@ import type {
   ConnectorRequest,
   NativeBridge,
 } from "../../ipc/native";
-import { SECRET_INPUT_PROPS } from "./SettingsEditor";
+import { SECRET_INPUT_PROPS } from "./secret-input";
 import "./connectors.css";
 
 const boxLabels = {

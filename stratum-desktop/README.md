@@ -247,6 +247,18 @@ de inyectar el blob (`signtool remove /s`, si hay Windows SDK): tras la
 inyección esa firma quedaba rota, y un binario con firma rota es peor que uno sin
 firmar —y estorba a la firma propia—.
 
+## Apariencia y razonamiento por modelo
+
+En **Ajustes → General → Tema** puedes seguir al sistema o elegir claro u oscuro.
+La elección se guarda en Desktop y se aplica al momento.
+
+En **Ajustes → Providers → Modelos, plazos y caché → Ajustes por modelo** pulsa
+**Editar** junto al modelo o escribe su identificador exacto. Elige el nivel de
+**Razonamiento** y confirma el cambio. Se guarda en la configuración compartida
+de Stratum como `reasoningEffort`. «Por defecto del proveedor» elimina el ajuste.
+«Desactivado» envía `none`. Comprueba qué niveles acepta el servidor antes de
+forzarlos. Esta opción es independiente de desplegar el razonamiento en el chat.
+
 ## Pulido (D7)
 
 ### Ventana frameless (15.14)

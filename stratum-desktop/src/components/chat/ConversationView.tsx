@@ -1,6 +1,5 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { SendOutcome } from '../../client/actions';
-import type { Notice } from '../../client/ui-store';
 import { useAttachments } from '../../hooks/useAttachments';
 import type { ProtocolTodo } from '../../protocol';
 import type { ComposerMode } from '../../view/chat';
@@ -78,7 +77,6 @@ export interface SessionStream {
   historyError: string | null;
   /** Órdenes sobre el run pedidas y aún no reflejadas en la foto. */
   controls: Array<'pause' | 'resume' | 'cancel'>;
-  notices: Notice[];
 }
 
 /**
@@ -95,7 +93,6 @@ export const ConversationView = forwardRef(function ConversationView(
     onCancel,
     onControl,
     onLoadOlder,
-    onDismissNotice,
     onCommand,
     extensionCommands,
     onVisibleTurn,
@@ -113,7 +110,6 @@ export const ConversationView = forwardRef(function ConversationView(
     onCancel: () => void;
     onControl?: (action: 'pause' | 'resume' | 'cancel') => void;
     onLoadOlder: () => void;
-    onDismissNotice: (id: number) => void;
     extensionCommands?: SlashCommand[];
     onCommand?: (name: CommandName, arg: string) => string | void;
     onVisibleTurn?: (turnId: string | null) => void;
@@ -153,20 +149,22 @@ export const ConversationView = forwardRef(function ConversationView(
     [],
   );
 
+  const anchors = useRef<NodeListOf<HTMLElement> | null>(null);
   const reportVisible = () => {
     const el = scrollRef.current;
-    if (!el || !onVisibleTurn) return;
+    const nodes = anchors.current;
+    if (!el || !onVisibleTurn || !nodes) return;
     const top = el.getBoundingClientRect().top + el.clientHeight / 3;
-    let current: string | null = null;
-    for (const node of el.querySelectorAll<HTMLElement>('[data-user-turn]')) {
-      if (node.getBoundingClientRect().top <= top) current = node.dataset.userTurn ?? null;
-      else break;
+    // Última pregunta por encima de la línea de lectura. Las alturas pueden
+    // cambiar al abrir herramientas, así que solo cacheamos las referencias.
+    let low = 0;
+    let high = nodes.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (nodes[mid].getBoundingClientRect().top <= top) low = mid + 1;
+      else high = mid;
     }
-    if (!current) {
-      const first = el.querySelector<HTMLElement>('[data-user-turn]');
-      current = first?.dataset.userTurn ?? null;
-    }
-    onVisibleTurn(current);
+    onVisibleTurn(nodes[Math.max(0, low - 1)]?.dataset.userTurn ?? null);
   };
 
   const onScroll = () => {
@@ -179,11 +177,17 @@ export const ConversationView = forwardRef(function ConversationView(
     reportVisible();
   };
 
-  // Un mensaje nuevo del usuario vuelve a anclar al fondo.
-  const userCount = stream.messages.filter((m) => m.role === 'user').length;
-  const seenUsers = useRef(userCount);
-  if (userCount > seenUsers.current) stickRef.current = true;
-  seenUsers.current = userCount;
+  // Una página anterior también aumenta el número de usuarios, pero no
+  // cambia la pregunta más reciente. Solo una nueva pregunta vuelve al fondo.
+  let latestUser: string | null = null;
+  for (let i = stream.messages.length - 1; i >= 0; i--) {
+    const message = stream.messages[i];
+    if (message.role === 'user') {
+      latestUser = message.turnId;
+      break;
+    }
+  }
+  const previousUser = useRef(latestUser);
 
   // Lo anterior se añade arriba: se conserva la posición de lectura.
   const firstId = stream.messages[0]?.turnId ?? null;
@@ -194,9 +198,14 @@ export const ConversationView = forwardRef(function ConversationView(
   }
   prevFirst.current = firstId;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+    if (latestUser !== previousUser.current && latestUser !== null) {
+      stickRef.current = true;
+      anchorFromBottom.current = null;
+    }
+    previousUser.current = latestUser;
     if (anchorFromBottom.current !== null) {
       el.scrollTop = el.scrollHeight - anchorFromBottom.current;
       anchorFromBottom.current = null;
@@ -204,7 +213,25 @@ export const ConversationView = forwardRef(function ConversationView(
     else if (el.scrollHeight > lastHeight.current) setUnread(true);
     lastHeight.current = el.scrollHeight;
   });
-  useEffect(reportVisible, [userCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    anchors.current = onVisibleTurn
+      ? scrollRef.current?.querySelectorAll<HTMLElement>('[data-user-turn]') ?? null
+      : null;
+    reportVisible();
+  }, [stream.messages, onVisibleTurn]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // El Markdown diferido puede cambiar de altura sin otro render del padre.
+  useEffect(() => {
+    const el = scrollRef.current;
+    const list = el?.querySelector('.message-list');
+    if (!el || !list || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (stickRef.current) el.scrollTop = el.scrollHeight;
+      lastHeight.current = el.scrollHeight;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [stream.messages.length > 0]);
 
   const scrollToEnd = () => {
     const el = scrollRef.current;
@@ -287,7 +314,6 @@ export const ConversationView = forwardRef(function ConversationView(
           ) : (
             <MessageList
               messages={stream.messages}
-              onRetry={() => undefined}
               canRetry={false}
               cwd={stream.cwd ?? undefined}
             />
@@ -307,24 +333,6 @@ export const ConversationView = forwardRef(function ConversationView(
         )}
       </div>
 
-      {stream.notices.map((n) => (
-        <p
-          key={n.id}
-          className="notice notice--dismissable"
-          data-tone={n.tone}
-          role={n.tone === 'info' ? 'status' : 'alert'}
-        >
-          {n.text}
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Cerrar aviso"
-            onClick={() => onDismissNotice(n.id)}
-          >
-            ×
-          </button>
-        </p>
-      ))}
       {pending}
       {models && onPickModel && onCloseModels && (
         <ModelPicker offer={models} onPick={onPickModel} onClose={onCloseModels} />

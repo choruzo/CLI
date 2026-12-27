@@ -1,3 +1,5 @@
+import { SectionIcon } from './SectionIcon';
+import { appearance, saveAppearance, type Appearance } from '../../theme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Updates } from '../../hooks/useUpdates';
 import { useAppVersion } from '../../hooks/useAppVersion';
@@ -132,6 +134,7 @@ export function SettingsPanel({
             <section className="settings-card" aria-labelledby="settings-config">
               <header className="settings-card__header">
                 <h3 id="settings-config" className="settings-card__title">
+                  <SectionIcon name="general" />
                   General
                 </h3>
                 <button
@@ -142,6 +145,15 @@ export function SettingsPanel({
                   Abrir la configuración
                 </button>
               </header>
+              <label className="appearance">
+                Tema
+                <select className="settings-input" defaultValue={appearance()}
+                  onChange={(e) => saveAppearance(e.target.value as Appearance)}>
+                  <option value="system">Seguir al sistema</option>
+                  <option value="dark">Oscuro</option>
+                  <option value="light">Claro</option>
+                </select>
+              </label>
               <p className="settings__lead">
                 Stratum Desktop es un cliente de <code>stratumd</code>: los providers, modelos y permisos
                 son los de tu Stratum, los mismos que edita <code>stratum config</code>. Lo que cambia
@@ -169,6 +181,7 @@ export function SettingsPanel({
             <section className="settings-card" aria-labelledby="settings-updates">
               <header className="settings-card__header">
                 <h3 id="settings-updates" className="settings-card__title">
+                  <SectionIcon name="updates" />
                   Actualizaciones
                 </h3>
                 <button
@@ -195,6 +208,7 @@ export function SettingsPanel({
             <section className="settings-card" aria-labelledby="settings-diagnostics">
               <header className="settings-card__header">
                 <h3 id="settings-diagnostics" className="settings-card__title">
+                  <SectionIcon name="diagnostics" />
                   Diagnóstico
                 </h3>
                 <button

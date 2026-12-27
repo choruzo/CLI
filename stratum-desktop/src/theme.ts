@@ -1,4 +1,4 @@
-import { theme as cliTheme } from '../../stratum-cli/src/cli/ui/theme';
+import { lightPalette, theme as cliTheme } from '../../stratum-cli/src/cli/ui/theme';
 
 /**
  * Paleta de Stratum Desktop: la de la CLI (`stratum-cli/src/cli/ui/theme.ts`,
@@ -21,7 +21,30 @@ export const theme = {
   bgPanel: '#111111',
 } as const;
 
-export type Theme = typeof theme;
+export type Theme = Record<keyof typeof theme, string>;
+export const lightTheme: Theme = { ...lightPalette, bgApp: '#FFFFFF', bgPanel: '#F8FAFC' };
+
+export type Appearance = 'system' | 'light' | 'dark';
+const key = 'stratum.desktop.appearance';
+
+export function appearance(): Appearance {
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch { /* El almacenamiento puede estar desactivado. */ }
+  return 'system';
+}
+
+export function applyAppearance(mode: Appearance): void {
+  const light = mode === 'light' || (mode === 'system' && window.matchMedia?.('(prefers-color-scheme: light)').matches);
+  injectCssVars(light ? lightTheme : theme);
+  document.documentElement.style.colorScheme = light ? 'light' : 'dark';
+}
+
+export function saveAppearance(mode: Appearance): void {
+  try { localStorage.setItem(key, mode); } catch { /* Solo durante esta sesión. */ }
+  applyAppearance(mode);
+}
 
 /** Nombre de la variable CSS de un token: `accent` → `--color-accent`. */
 export function cssVar(token: keyof Theme): string {

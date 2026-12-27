@@ -53,6 +53,7 @@ export interface ModelRow {
   contextWindow: number | null;
   /** Coordenadas con las que señala en una imagen; `null`: no ve imágenes. */
   vision: string | null;
+  reasoningEffort: string | null;
   priced: boolean;
 }
 
@@ -69,7 +70,7 @@ export type SettingsOp =
   | { remove: string }
   | { guard: string; action: string }
   | { value: string; reason: string }
-  | { set: { id: string; contextWindow: number | null; vision: string | null } };
+  | { set: { id: string; contextWindow: number | null; vision: string | null; reasoningEffort: string | null } };
 
 export interface SettingsField {
   path: string;

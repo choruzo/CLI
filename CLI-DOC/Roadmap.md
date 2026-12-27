@@ -28,7 +28,7 @@ Otros pendientes sin fecha
 - **CLI**. `run --background` y `chat --daemon` alojan el trabajo en `stratumd` desde el inicio. `/desktop` traspasa un chat en reposo a Código. Antes de cambiar el alojamiento por defecto, resolver cómo conservar el entorno de la terminal. Sigue abierto el endurecimiento de la identidad del cliente en el daemon (PRD §22, Q1 y Q2).
 - **Evaluaciones**. Repetir las mediciones de M24 en Linux. El corte de lecturas idénticas deja pasar consultas que varían un argumento en cada vuelta. Véase la [guía de evaluación](../stratum-cli/docs/eval.md).
 - **Dot**. Ampliar las pruebas de voz de extremo a extremo y estudiar los eventos de Home Assistant por WebSocket. Hoy los vigilantes comprueban periódicamente las condiciones.
-- **Desktop**. [Propuestas visuales](../stratum-desktop/MEJORAS_VISUALES.md) como tema claro, avisos flotantes y resaltado de sintaxis. El razonamiento por modelo se configura desde la CLI.
+- **Desktop**. Pendientes de publicación las [mejoras visuales](../stratum-desktop/MEJORAS_VISUALES.md) y el ajuste de razonamiento por modelo. Se revisaron ambos temas en Windows y se redujo un 46 % el JavaScript inicial. Con 1.000 mensajes, la optimización del historial elevó la mediana de 56 a 143 FPS a 40 px por cuadro en Windows. Con CPU previa de hasta el 25 %, el chat vacío quedó listo en 945 ms de mediana (10 aperturas).
 
 ### Hitos entregados
 

@@ -1,3 +1,5 @@
+import { SECRET_INPUT_PROPS } from './secret-input';
+import { SectionIcon } from './SectionIcon';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { toCommandError, type NativeBridge } from '../../ipc/native';
 import {
@@ -120,16 +122,6 @@ function useSave(level: SettingsLevel, save: () => Promise<SettingsChange | void
   return { status, run, reset: () => setStatus(IDLE) };
 }
 
-/** Texto que parece una clave: se pinta con puntos, sin ser un campo de contraseña. */
-export const SECRET_INPUT_PROPS = {
-  type: 'text',
-  className: 'settings-input settings-input--secret',
-  autoComplete: 'off',
-  autoCorrect: 'off',
-  autoCapitalize: 'off',
-  spellCheck: false,
-} as const;
-
 function SecretControl({
   label,
   secret,
@@ -242,6 +234,7 @@ function CollectionControl({
 }) {
   const [draft, setDraft] = useState('');
   const [extra, setExtra] = useState('');
+  const [effort, setEffort] = useState('');
   const [vision, setVision] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const op = useRef<SettingsOp>({ add: '' });
@@ -259,6 +252,7 @@ function CollectionControl({
     setDraft('');
     setExtra('');
     setVision('');
+    setEffort('');
   };
   const add = (next: SettingsOp) => (e: FormEvent) => {
     e.preventDefault();
@@ -371,7 +365,16 @@ function CollectionControl({
         setProblem('La ventana tiene que ser un número entero.');
         return;
       }
-      add({ set: { id: draft.trim(), contextWindow, vision: vision || null } })(e);
+      add({ set: { id: draft.trim(), contextWindow, vision: vision || null, reasoningEffort: effort || null } })(e);
+    };
+    const selectModel = (id: string) => {
+      setDraft(id);
+      const model = collection.models.find((m) => m.id === id.trim());
+      if (model) {
+        setExtra(draftOf(model.contextWindow));
+        setVision(model.vision ?? '');
+        setEffort(model.reasoningEffort ?? '');
+      }
     };
     const known = collection.models.some((m) => m.id === draft.trim());
     body = (
@@ -386,6 +389,7 @@ function CollectionControl({
                     m.contextWindow !== null && `${m.contextWindow} tokens`,
                     m.vision && 've imágenes',
                     m.priced && 'con precio',
+                    m.reasoningEffort && 'razonamiento ' + m.reasoningEffort,
                   ]
                     .filter(Boolean)
                     .join(' · ') || 'sin ajustes'}
@@ -397,11 +401,7 @@ function CollectionControl({
                   className="link-button"
                   disabled={busy}
                   aria-label={`Editar ${m.id}`}
-                  onClick={() => {
-                    setDraft(m.id);
-                    setExtra(draftOf(m.contextWindow));
-                    setVision(m.vision ?? '');
-                  }}
+                  onClick={() => selectModel(m.id)}
                 >
                   Editar
                 </button>
@@ -412,7 +412,7 @@ function CollectionControl({
         </ul>
         {!disabled && (
           <form className="settings-list__add settings-list__add--model" onSubmit={saveModel}>
-            {input(`${field.label}: modelo`, draft, setDraft, 'Modelo')}
+            {input(`${field.label}: modelo`, draft, selectModel, 'Modelo')}
             {input(`${field.label}: ventana de contexto`, extra, setExtra, 'Ventana (tokens)')}
             <label className="settings-list__vision">
               Ve imágenes
@@ -425,6 +425,16 @@ function CollectionControl({
                 ))}
               </select>
             </label>
+            <label className="settings-list__vision">
+              Razonamiento
+              <select className="settings-input" value={effort} disabled={busy} onChange={(e) => setEffort(e.target.value)}>
+                <option value="">Por defecto del proveedor</option>
+                {Object.entries(EFFORT_LABELS).map(([level, label]) => (
+                  <option key={level} value={level}>{label} ({level})</option>
+                ))}
+              </select>
+            </label>
+            <small className="effort-hint">Elige un nivel solo si el modelo admite reasoning_effort.</small>
             {addButton(draft.trim() !== '', known ? 'Guardar' : 'Añadir')}
           </form>
         )}
@@ -644,6 +654,10 @@ function FieldRow({
     </div>
   );
 }
+
+const EFFORT_LABELS = {
+  none: 'Desactivado', minimal: 'Mínimo', low: 'Bajo', medium: 'Medio', high: 'Alto', xhigh: 'Muy alto',
+};
 
 function ProviderCard({
   provider,
@@ -952,6 +966,7 @@ export function SettingsEditor({
     return (
       <section className="settings-card" aria-labelledby="settings-editor">
         <h3 id="settings-editor" className="settings-card__title">
+          <SectionIcon name="group" />
           Configuración de Stratum
         </h3>
         {loadError ? (
@@ -982,6 +997,7 @@ export function SettingsEditor({
       <section className="settings-card" aria-labelledby="settings-providers">
         <header className="settings-card__header">
           <h3 id="settings-providers" className="settings-card__title">
+            <SectionIcon name="providers" />
             Providers
           </h3>
         </header>
@@ -1006,6 +1022,7 @@ export function SettingsEditor({
       {view.sections.map((section) => (
         <section key={section.id} className="settings-card" aria-labelledby={`settings-s-${section.id}`}>
           <h3 id={`settings-s-${section.id}`} className="settings-card__title">
+            <SectionIcon name="group" />
             {section.title}
           </h3>
           {section.intro && <p className="settings-card__hint">{section.intro}</p>}
@@ -1024,6 +1041,7 @@ export function SettingsEditor({
       ))}
       <section className="settings-card" aria-labelledby="settings-cli-only">
         <h3 id="settings-cli-only" className="settings-card__title">
+          <SectionIcon name="cli" />
           Solo desde la CLI
         </h3>
         <p className="settings-card__hint">

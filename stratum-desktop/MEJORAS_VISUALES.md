@@ -79,7 +79,9 @@ Misma paleta; cambia el orden en que se lee cada pantalla.
 
 **Verificación**: `tsc`, los 206 tests de Vitest, capturas antes/después con el arnés E2E y un guion sobre la app real (foco al abrir, índice, Esc, clic fuera).
 
-## Sugerencias pendientes
+## Mejoras de interfaz
+
+El 27 de diciembre se incorporaron los puntos 5, 7, 8 y 10–13. Los errores requieren cierre manual. El tema sigue al sistema por defecto y admite selección manual.
 
 Por orden de relación impacto/esfuerzo. Todas son compatibles con la restricción de rendimiento.
 
@@ -92,21 +94,132 @@ Por orden de relación impacto/esfuerzo. Todas son compatibles con la restricci�
 
 ### Media prioridad
 
-5. **Marca del agente al inicio de cada turno**: el logo de estratos en miniatura (14 px) junto a la primera línea de la respuesta, en lugar de texto suelto. Ayuda a escanear conversaciones largas.
+5. ✅ **Marca del agente al inicio de cada turno**: el logo de estratos en miniatura (14 px) junto a la primera línea de la respuesta, en lugar de texto suelto. Ayuda a escanear conversaciones largas.
 6. ✅ *(aplicada, ver §3)* **Acciones por mensaje al pasar el ratón** (copiar respuesta, reintentar, copiar como markdown), alineadas a la derecha y solo con `:hover`/`:focus-within`, como las de `.conv-item__actions`.
-7. **Avisos como toasts** (esquina inferior derecha, se van solos a los 5 s) en vez de líneas `notice--dismissable` que empujan el composer hacia arriba.
-8. **StatusBar por segmentos**: separadores `·` o pequeñas «píldoras» con fondo en provider, modelo, tokens y contexto; el porcentaje de contexto como una barra de 40 px (ya existe `.progress`).
+7. ✅ **Avisos como toasts** (esquina inferior derecha, se van solos a los 5 s) en vez de líneas `notice--dismissable` que empujan el composer hacia arriba.
+8. ✅ **StatusBar por segmentos**: separadores `·` o pequeñas «píldoras» con fondo en provider, modelo, tokens y contexto; el porcentaje de contexto como una barra de 40 px (ya existe `.progress`).
 9. ✅ *(aplicada, ver §3)* **Tipografía propia empaquetada**: Inter (UI) y JetBrains Mono (código) en `woff2` locales con `font-display: swap`, ~150 kB en total y sin red. Da identidad y un render idéntico en Windows, macOS y Linux (hoy depende de `system-ui`). Subconjunto latino para no pagar glifos que no se usan.
-10. **Resaltado de sintaxis más rico**: la paleta de `hljs-*` solo cubre seis clases; añadir `hljs-variable`, `hljs-type`, `hljs-meta`, `hljs-tag`/`hljs-name` (HTML/JSX) y `hljs-regexp`. Solo CSS.
+10. ✅ **Resaltado de sintaxis más rico**: la paleta de `hljs-*` solo cubre seis clases; añadir `hljs-variable`, `hljs-type`, `hljs-meta`, `hljs-tag`/`hljs-name` (HTML/JSX) y `hljs-regexp`. Solo CSS.
 
 ### Baja prioridad / más trabajo
 
-11. **Tema claro**: la paleta ya es un objeto de tokens (`theme.ts` → `--color-*`), así que bastaría un segundo objeto y `prefers-color-scheme`. Requiere revisar el contraste AA con `theme.test.ts` y los colores fijos que quedan (`#c42b1c` del cierre, `rgba(245,158,11,…)` del editor JSON).
-12. **Ajustes en tarjetas**: agrupar las secciones de `SettingsPanel` en tarjetas con título e icono, como hacen las apps de escritorio modernas.
-13. **Transición entre conversaciones**: un `opacity` de 120 ms al cambiar de conversación en el sidebar, para que no «parpadee» el contenido.
+11. ✅ **Tema claro**: la paleta ya es un objeto de tokens (`theme.ts` → `--color-*`), así que bastaría un segundo objeto y `prefers-color-scheme`. Requiere revisar el contraste AA con `theme.test.ts` y los colores fijos que quedan (`#c42b1c` del cierre, `rgba(245,158,11,…)` del editor JSON).
+12. ✅ **Ajustes en tarjetas**: agrupar las secciones de `SettingsPanel` en tarjetas con título e icono, como hacen las apps de escritorio modernas.
+13. ✅ **Transición entre conversaciones**: un `opacity` de 120 ms al cambiar de conversación en el sidebar, para que no «parpadee» el contenido.
 
 ### Mejoras de rendimiento que acompañan a lo visual
 
-- **`content-visibility: auto`** (con `contain-intrinsic-size`) en los mensajes cerrados de `.message-list`: en conversaciones largas el navegador deja de maquetar y pintar lo que está fuera de pantalla. Es la contrapartida que permite añadir más detalle visual sin coste. Probarlo con el scroll «pegado» abajo y con el índice (`OutlinePanel`), que salta a anclas.
-- **Partir el bundle** (Vite avisa: 671 kB, 205 kB gzip): `common` de lowlight registra ~35 lenguajes al arrancar; cargar el renderer de markdown/resaltado, `SettingsPanel` y `ProviderWizard` con `import()` dinámico acorta el arranque de la ventana.
+- Se descartó `content-visibility: auto` con altura estimada. En la prueba exploratoria con 1.000 mensajes cambió el recorrido de 126.890 a unos 117.500 px. La solución conserva la altura y todas las anclas.
+- ✅ **Carga bajo demanda**. Markdown y el resaltado se cargan al mostrar una respuesta o una vista previa Markdown. Ajustes, Conectores y Trayectoria se cargan al abrirlos. Una sesión restaurada con respuestas puede necesitar Markdown desde el inicio.
 - Mantener la regla actual: las animaciones nuevas, en `transform`/`opacity`, y cualquier bucle nuevo, detrás de `prefers-reduced-motion`.
+
+### Validación del 27 de diciembre de 2026
+
+En el build de producción de Vite, el JavaScript inicial pasó de 904 772 a 489 098 bytes (−45,9 %). Con gzip de Node pasó de 266 913 a 141 857 bytes. La suma de los seis módulos es de 907 475 bytes sin comprimir. Estas cifras miden JavaScript, sin CSS, fuentes ni ejecutable nativo. Las mediciones de arranque se detallan más abajo.
+
+La prueba `e2e/appearance.e2e.mjs` usa Tauri con un daemon aislado y un modelo simulado. En Windows con WebView2, a 1100 × 720, se revisaron las capturas del chat, los ajustes generales y el editor de razonamiento en ambos temas. Para repetirla, compila con `npm run e2e:build` y ejecuta `node --test e2e/appearance.e2e.mjs` con los drivers de la suite. Define `STRATUM_E2E_ARTIFACTS` para guardar las seis capturas.
+
+### Arranque e historial en Windows · 27 de diciembre de 2026
+
+[Prueba reproducible](e2e/benchmark.mjs) y [muestras completas](e2e/benchmark-windows.json).
+Windows 11 Home, Ryzen 5 5600G, WebView2 159, 1100 × 720, frontend de producción
+`index-CLAKFyPV.js` y host Rust de depuración. Cada tanda usa un HOME temporal, un
+daemon real ya iniciado y un modelo local simulado. No se vacían las cachés del sistema.
+
+Desde la creación del proceso hasta detectar el campo de entrada habilitado, la
+mediana fue 1.234 ms en vacío (10 aperturas, 899–1.978 ms) y 1.236 ms con
+historial (6 aperturas, 867–1.440 ms). La barra de título apareció en el DOM
+a los 1.222 y 1.204 ms de mediana, respectivamente. WebDriver puede detectar
+los elementos con retraso. El primer pintado de contenido solo se registró en
+9 de 16 aperturas y se conserva separado. La comprobación y el arranque del
+daemon mediante la CLI tardaron entre 4,63 y 7,18 s en cuatro ejecuciones.
+Ese intervalo incluye dos invocaciones de la CLI y no se suma al de Desktop.
+
+La sesión sintética contiene 500 preguntas y 500 respuestas con Markdown y
+un bloque de JavaScript cada cinco respuestas. Solo se carga el historial
+visible de la conversación, sin reconstruir el contexto del modelo. Los últimos
+200 mensajes con Markdown aparecieron en el DOM a los 1.561 ms de mediana.
+Se cargaron 16 páginas anteriores de 50 mensajes por apertura. Desde el clic
+hasta detectar el cambio y esperar dos cuadros más, la mediana fue 145 ms
+en 96 páginas, 126,5 ms para la primera y 214,5 ms para la última.
+
+| Mensajes montados | Elementos en el área de scroll | FPS a 40 px por cuadro | p95 de intervalo (ms) | FPS al recorrer todo |
+|---:|---:|---:|---:|---:|
+| 200 | 2.463 | 135 | 7,1 | 113 |
+| 500 | 6.153 | 95 | 14,0 | 48 |
+| 1.000 | 12.301 | 56 | 27,9 | 23 |
+
+Medianas de tres pasadas de 120 intervalos de `requestAnimationFrame` por
+tamaño y modo. El recorrido completo aumenta el salto entre cuadros. El fijo
+recorre los últimos 4.800 px. Se mide la cadencia de callbacks, sin medir la
+presentación física del monitor. Las tandas se ejecutaron por separado.
+No hay medición anterior al cambio de bundle.
+
+Para repetir en Windows, prepara los drivers de la suite E2E y la CLI compilada,
+define `STRATUM_E2E_NATIVE_DRIVER` con la ruta de msedgedriver y ejecuta desde
+`stratum-desktop` con nombres de salida nuevos.
+
+```powershell
+npm run build
+cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
+$env:STRATUM_BENCH_SCROLL = 'full'
+node e2e/benchmark.mjs full.json
+$env:STRATUM_BENCH_SCROLL = 'fixed'
+node e2e/benchmark.mjs fixed.json
+```
+
+### Repetición tras optimizar el historial · 27 de diciembre de 2026
+
+[Muestras posteriores](e2e/benchmark-windows-optimized.json). Misma prueba,
+equipo, tamaño, perfil de compilación y datos sintéticos, con `index-CT4lw3lg.js`.
+Cada par muestra la mediana anterior y la nueva.
+
+| Mensajes | FPS a 40 px por cuadro | FPS en recorrido completo | p95 fijo (ms) | p95 completo (ms) |
+|---:|---:|---:|---:|---:|
+| 200 | 135 → 132 | 113 → 130 | 7,1 → 7,1 | 14 → 7,1 |
+| 500 | 95 → 144 | 48 → 143 | 14 → 7,1 | 29,4 → 7,1 |
+| 1.000 | 56 → 143 | 23 → 128 | 27,9 → 7,1 | 56,2 → 13,9 |
+
+Con 1.000 mensajes permanecen los 12.301 elementos y 126.890 px de recorrido.
+Los intervalos por encima de 33,4 ms pasaron de 18 a 0 en modo fijo y de 321 a 0
+en recorrido completo, sobre 360 intervalos por modo. La mediana de las 96
+páginas de 50 mensajes bajó de 145 a 77,5 ms y la de la última de 214,5 a 82,5 ms.
+
+El índice solo busca el turno cuando está abierto y usa búsqueda binaria.
+La lista reutiliza los mensajes cerrados de texto sin volver a procesarlos al
+paginar. La animación de entrada deja de mantener el efecto al terminar.
+Sin este último cambio, la tanda intermedia dio 81 FPS fijos y 65 en recorrido
+completo con 1.000 mensajes. Se conserva la lista completa para selección,
+búsqueda y navegación. En la comprobación nativa el chat abrió al fondo,
+la posición varió 0,66 px al paginar y el índice seleccionó el turno correcto
+con un desfase de 0,41 px.
+
+**Arranque.** La mediana en vacío subió de 1.234 a 1.612 ms. Hubo mucha
+variación entre tandas (2.135–4.637 ms y 854–1.089 ms). Con historial, el
+campo se habilitó en 932,5 ms frente a 1.236 ms y el Markdown inicial apareció
+en 1.386 ms frente a 1.561 ms. La carga de otras aplicaciones no se controló.
+Estas muestras no permiten atribuir al cambio las diferencias de arranque.
+
+### Arranque en vacío con control de carga previa · 27 de diciembre de 2026
+
+[Muestras de arranque](e2e/benchmark-empty-windows.json). Mismo binario
+`index-CT4lw3lg.js`, WebView2 a 1100 × 720, plan Equilibrado, daemon activo y
+perfil temporal sin sesiones. Se hicieron dos calentamientos y diez arranques
+medidos, sin builds ni otras pruebas en paralelo. Se esperó a que la CPU
+media del sistema durante los 1,5 s previos fuese como máximo del 25 %.
+El rango observado antes de abrir fue 18,7–23,8 % y durante la apertura
+36,2–58,3 %. No se interrumpieron otras aplicaciones.
+
+El campo de entrada se habilitó en 945 ms de mediana (851–1.124 ms).
+WebView2 informó del primer pintado en ocho de las diez aperturas, con
+1.298 ms de mediana. Se trata de procesos nuevos con cachés calientes.
+No se reprodujo la mediana anterior de 1.612 ms. No se repitió el binario
+anterior a la optimización con este control de carga.
+
+Para repetir con los mismos requisitos del benchmark anterior en Windows:
+
+```powershell
+$env:STRATUM_BENCH_EMPTY = '1'
+try { node e2e/benchmark.mjs empty.json }
+finally { Remove-Item Env:STRATUM_BENCH_EMPTY }
+```

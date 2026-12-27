@@ -70,6 +70,7 @@ const themes = {
     bgDropdown: '#F1F5F9',
   },
 };
+export const lightPalette: Readonly<Theme> = themes.light;
 export type ThemeName = keyof typeof themes;
 export const themeNames = Object.keys(themes) as ThemeName[];
 /** Una TUI por proceso. Los componentes leen la paleta durante el render. */
