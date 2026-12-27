@@ -4,6 +4,14 @@ Cambios de cada versión de la app de escritorio, de la más reciente a la más 
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [0.14.0] — 2026-12-27
+
+Actualiza también a **Stratum CLI 0.22.0**. Reinicia `stratumd` cuando terminen los turnos pendientes.
+
+- Configura el esfuerzo de razonamiento por modelo y gestiona conectores desde Chat y Código.
+- Mejoras de contraste en los temas claro y oscuro, avisos y ajustes.
+- Menos JavaScript al abrir la aplicación y desplazamiento más fluido en conversaciones largas. [Pruebas en Windows](MEJORAS_VISUALES.md).
+
 ## [0.13.0] — 2026-12-26
 
 Actualiza también a **Stratum CLI 0.21.0** para usar las extensiones de Código. Reinicia `stratumd` cuando hayan terminado los turnos pendientes.

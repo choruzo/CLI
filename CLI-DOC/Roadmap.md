@@ -14,8 +14,8 @@ locales. El asistente de Dot trabaja en una caja con su propia memoria.
 
 | Entrega | Alcance |
 |---|---|
-| [CLI 0.21.0](../stratum-cli/CHANGELOG.md) | [Plugins PL2–PL5.5](Plugins-Implementacion.md), referencias a ficheros, temas, contexto en vivo, `/reasoning` y sesiones en segundo plano |
-| [Desktop 0.13.0](../stratum-desktop/CHANGELOG.md) | Preliminar. Paneles y comandos interactivos de plugins compartidos con la CLI en Código |
+| [CLI 0.22.0](../stratum-cli/CHANGELOG.md) | Arranque más rápido, conectores en Chat y Código y creación de recetas en Grocy |
+| [Desktop 0.14.0](../stratum-desktop/CHANGELOG.md) | Preliminar. Razonamiento por modelo, conectores, temas e historiales largos |
 | [Dot 0.6.0](../stratum-dot/CHANGELOG.md) | Preliminar. Adjuntos múltiples, descargas aprobadas y rutinas por cambios |
 
 ### Próximos trabajos
@@ -28,7 +28,6 @@ Otros pendientes sin fecha
 - **CLI**. `run --background` y `chat --daemon` alojan el trabajo en `stratumd` desde el inicio. `/desktop` traspasa un chat en reposo a Código. Antes de cambiar el alojamiento por defecto, resolver cómo conservar el entorno de la terminal. Sigue abierto el endurecimiento de la identidad del cliente en el daemon (PRD §22, Q1 y Q2).
 - **Evaluaciones**. Repetir las mediciones de M24 en Linux. El corte de lecturas idénticas deja pasar consultas que varían un argumento en cada vuelta. Véase la [guía de evaluación](../stratum-cli/docs/eval.md).
 - **Dot**. Ampliar las pruebas de voz de extremo a extremo y estudiar los eventos de Home Assistant por WebSocket. Hoy los vigilantes comprueban periódicamente las condiciones.
-- **Desktop**. Pendientes de publicación las [mejoras visuales](../stratum-desktop/MEJORAS_VISUALES.md) y el ajuste de razonamiento por modelo. Se revisaron ambos temas en Windows y se redujo un 46 % el JavaScript inicial. Con 1.000 mensajes, la optimización del historial elevó la mediana de 56 a 143 FPS a 40 px por cuadro en Windows. Con CPU previa de hasta el 25 %, el chat vacío quedó listo en 945 ms de mediana (10 aperturas).
 
 ### Hitos entregados
 

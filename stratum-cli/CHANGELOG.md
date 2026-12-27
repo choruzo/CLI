@@ -6,6 +6,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 > Las versiones anteriores a la 0.2.1-beta.0 solo existen como tags de git: la primera publicación en npm fue la 0.2.1-beta.0.
 
+## [0.22.0] — 2026-12-27
+
+- Los comandos cargan sus dependencias al usarlas. En Windows, la mediana de arranque hasta el primer prompt del chat pasó de 1941 a 1071 ms en cinco aperturas con proveedor simulado. [Mediciones y método](docs/benchmark-startup.md).
+- Los conectores están disponibles en Chat y Código de Desktop 0.14.0. Grocy permite crear recetas con aprobación.
+- Si distribuyes una compilación manual, conserva todo el directorio `dist`. El paquete npm ya incluye los módulos necesarios.
+
 ## [0.21.0] — 2026-12-26
 
 Para compartir los paneles y diálogos de los plugins, usa **Stratum Desktop 0.13.0** y reinicia `stratumd` tras actualizar la CLI, una vez que hayan terminado los turnos pendientes.
