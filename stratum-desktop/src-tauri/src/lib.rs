@@ -22,6 +22,7 @@
 mod code;
 mod commands;
 mod confirm;
+mod connectors;
 mod files;
 mod images;
 mod logs;
@@ -29,7 +30,6 @@ mod os;
 mod page;
 mod prefs;
 mod retention;
-mod connectors;
 mod settings;
 mod settings_cli;
 mod settings_gate;
