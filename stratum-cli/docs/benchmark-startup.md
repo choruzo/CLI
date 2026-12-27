@@ -86,3 +86,46 @@ Desde stratum-cli, después de compilar, ejecutar
 `node scripts/tui/benchmark-response.mjs litellm` una vez por serie.
 El argumento elige el proveedor del perfil global y utiliza su modelo configurado.
 Cada ejecución envía seis consultas reales.
+
+## Desglose del primer turno con qwen4
+
+[Datos de las fases y control de repetición](benchmark-phases-windows.json).
+Desde stratum-cli con el build ESM local, ejecutar
+`node scripts/tui/benchmark-response.mjs litellm --paired` para lanzar 12 consultas
+reales o sustituir `--paired` por `--phases` para las seis del agente.
+La sonda se precarga solo en el proceso de prueba y depende de los nombres
+de las clases del build sin minificar. No usar su arranque para comparar builds.
+
+Se alternó el orden de los escenarios en seis pares, descartando el primer par
+como calentamiento. En ambos se preparó el turno completo. El control reemplazó
+los mensajes por la pregunta y quitó las herramientas justo antes de fetch.
+Cada pregunta llevaba una referencia temporal única. Las diez muestras medidas
+emitieron razonamiento y declararon cero tokens de entrada reutilizados.
+
+| Medianas en ms salvo tokens | Agente | Pregunta sola |
+| --- | ---: | ---: |
+| Tokens de entrada | 8857 | 55 |
+| Enter hasta la entrada al agente | 4 | 4 |
+| Preparación del turno hasta el proveedor | 34 | 33 |
+| Proveedor hasta fetch | 1 | 1 |
+| Fetch hasta cabeceras | 141 | 119 |
+| Cabeceras hasta primer fragmento de razonamiento | 2028 | 127 |
+| Primer razonamiento hasta primer texto | 91 | 193 |
+| Primer texto hasta detectar «azul» en pantalla | 95 | 106 |
+| Enter hasta detectar «azul» | 2378 | 622 |
+
+Las medianas se calculan por intervalo. De fetch al primer razonamiento se midieron
+2157 ms (2060–2172) y 246 ms (205–287). Los 1911 ms de diferencia son compatibles
+con un coste alto de procesar la entrada. También cambian las herramientas y el
+comportamiento del modelo. LiteLLM no desglosa cola, prefill ni ejecución de GPU.
+El razonamiento declarado fue de 23 y 33 tokens de mediana, respectivamente.
+
+La conexión TCP independiente al mismo host y puerto antes de cada proceso tardó
+5,26 y 5,29 ms de mediana. Es una referencia de red que incluye el establecimiento
+de conexión y, si procede, DNS. No mide la transferencia del cuerpo ni el salto al
+backend. El overhead declarado por LiteLLM fue de 16,45 y 11,21 ms. Esas dos
+referencias no se suman al recorrido. La detección visual usa sondeo cada 50 ms.
+
+En el diagnóstico previo, repetir literalmente la consulta corta produjo texto
+sin fragmentos de razonamiento aunque se declararon 59 tokens de razonamiento.
+Se conservaron esos seis ensayos aparte. No hubo confirmación de acierto de caché.
