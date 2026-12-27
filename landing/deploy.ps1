@@ -22,7 +22,7 @@ if (-not $SkipRefresh) {
 # Se sube una copia sin los scripts de mantenimiento ni el zip: todo lo que hay en la carpeta publicada es público.
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) "stratum-landing-$PID"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-Copy-Item $PSScriptRoot $stage -Recurse -Exclude "*.ps1", "*.zip"
+Copy-Item $PSScriptRoot $stage -Recurse -Exclude "*.ps1", "*.zip", ".wrangler"
 
 # Los instaladores viven en install/ (única copia) y se sirven desde la raíz:
 # https://taskplatform.pro/install.sh y /install.ps1. Van después del filtro de

@@ -105,8 +105,10 @@ const MILESTONES = [
     body: ["24 escenarios del día a día con un daemon temporal y servicios de prueba: casa, calendario, correo, tiempo, transporte y despensa.", "stratum eval run --repeat exige acertar todas las repeticiones y desglosa los resultados por área."] },
   { id: "M26", title: "Documentos", date: "2026-12-26", track: "dot", status: "done", release: "v0.20.0 · dot 0.6.0 β",
     body: ["Hasta diez archivos por lote desde Dot o Telegram: PDF, Office y OpenDocument leídos dentro de la caja, con OCR local para los escaneos.", "Informes en XLSX, DOCX y PDF, versiones recuperables y Google Drive como fuente; cada entrega se confirma."] },
-  { id: "PL", title: "Plugins y sesiones compartidas", date: "2026-12-26", track: "desktop", status: "current", release: "v0.21.0 · desktop 0.13.0",
+  { id: "PL", title: "Plugins y sesiones compartidas", date: "2026-12-26", track: "desktop", status: "done", release: "v0.21.0 · desktop 0.13.0",
     body: ["Los plugins aportan herramientas, comandos, perfiles, skills y paneles, los mismos en la terminal y en Desktop Código.", "stratum run --background y stratum chat --daemon siguen al cerrar la terminal, y /desktop pasa un chat en reposo a Código."] },
+  { id: "CLI 0.22", title: "Arranque, conectores y razonamiento", date: "2026-12-27", track: "desktop", status: "current", release: "v0.22.0 · desktop 0.14.0",
+    body: ["La CLI carga cada comando cuando lo necesitas. Desktop agiliza los historiales largos y permite elegir el razonamiento de cada modelo.", "Activa los conectores por separado para Chat y Código. Grocy ya puede crear recetas con tu aprobación."] },
   { id: "M29", title: "Dot para la casa", date: "pendiente", track: "dot", status: "next",
     body: ["Varias personas, cada una con su conversación y su memoria, y un satélite de voz con palabra de activación."] },
   { id: "H18", title: "Tools de diagnóstico", date: "pendiente", track: "cli", status: "next",
@@ -119,6 +121,10 @@ const MILESTONES = [
 
 // `match` elige los commits que se cuentan en la tarjeta; sin él, los del hito (`Hito N`).
 const NEWS = [
+  { id: "v0.22 · desktop 0.14.0", title: "Chat más rápido y conectores en Desktop", date: "2026-12-27", match: /CLI 0\.22\.0|arranque|historiales largos|conectores en Chat/i, since: "2026-12-26T21:15",
+    text: "La terminal abre el chat más rápido. Desktop mejora los temas claro y oscuro y el desplazamiento por conversaciones largas. Puedes elegir cuánto razona cada modelo y activar distintos conectores en Chat y Código. Grocy crea recetas con tu aprobación.",
+    pre: "❯ npm install -g stratum-cli@latest\n❯ stratum --version\n0.22.0",
+    href: "./guias.html#desktop-configuracion", more: "configurar Desktop →" },
   { id: "v0.21 · desktop 0.13.0", title: "Plugins con paneles y trabajo que sigue sin la terminal", date: "2026-12-26", match: /plugins y sesiones|CLI 0\.21\.0|ps --watch|sessions\.extensions/, since: "2026-12-26T13:00",
     text: "Los plugins pueden aportar herramientas, comandos, perfiles, skills y paneles, y se ven igual en la terminal y en Desktop Código: tablas, diferencias, progreso y formularios. Los de un proyecto no cargan hasta que los autorizas. Una tarea puede seguir en el daemon al cerrar la terminal, y /desktop pasa un chat en reposo a Código con su carpeta y su historial. Además, @fichero con Tab, /theme y /reasoning.",
     pre: "❯ stratum run --background \"revisa los tests\"\n❯ stratum plugin add <paquete-npm>\nStratum_0.13.0_x64-setup.exe · paneles con stratum-cli ≥ 0.21",
@@ -420,7 +426,7 @@ const state = {
   commits: [],
   tags: [],
   prs: [],
-  version: "0.21.0",
+  version: "0.22.0",
   live: false,
   liveNew: 0,
   weekCommits: 0,

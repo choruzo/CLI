@@ -1,8 +1,89 @@
 window.__STRATUM_COMMITS__ = {
-  "generatedAt": "2026-12-26T21:03:35.6379804+01:00",
+  "generatedAt": "2026-12-27T19:27:47.6984969+01:00",
   "repository": "choruzo/CLI",
   "branch": "main",
   "commits": [
+    {
+      "sha": "02527047dcc66679e04a8593336c00a59dc7d1e0",
+      "date": "2026-12-27T19:25:15+01:00",
+      "author": "Javi_1",
+      "subject": "chore(release): Stratum CLI 0.22.0 y Desktop 0.14.0",
+      "add": 25,
+      "del": 12,
+      "files": 10
+    },
+    {
+      "sha": "99504ef7df788b02b844666251c50d731afc0a4b",
+      "date": "2026-12-27T19:17:09+01:00",
+      "author": "Javi_1",
+      "subject": "test(tools): compara descripciones compactas con Qwen4 en Nan y LiteLLM",
+      "add": 2081,
+      "del": 0,
+      "files": 5
+    },
+    {
+      "sha": "2958130ef7cf1ccb76a105bbac0e3f406d4a2b53",
+      "date": "2026-12-27T19:02:11+01:00",
+      "author": "Javi_1",
+      "subject": "test(cli): mide con Qwen4 las secciones del prompt del motor y los esquemas de herramientas",
+      "add": 493,
+      "del": 0,
+      "files": 4
+    },
+    {
+      "sha": "dcb81db1c8f9825509e1cd41704855ca95168a2e",
+      "date": "2026-12-27T18:56:38+01:00",
+      "author": "Javi_1",
+      "subject": "test(cli): separa preparación local, conexión TCP y tiempos del stream de qwen4",
+      "add": 673,
+      "del": 35,
+      "files": 5
+    },
+    {
+      "sha": "3fa6f8440252509cabc20395387fa14695e537cc",
+      "date": "2026-12-27T18:50:26+01:00",
+      "author": "Javi_1",
+      "subject": "test(cli): mide la primera respuesta visible del chat con un proveedor real",
+      "add": 184,
+      "del": 0,
+      "files": 3
+    },
+    {
+      "sha": "e2ce4f3e9f93f79cdf584c1dc838da64c1084dca",
+      "date": "2026-12-27T18:49:26+01:00",
+      "author": "Javi_1",
+      "subject": "perf(cli): carga comandos bajo demanda y reduce el tiempo hasta el primer prompt",
+      "add": 808,
+      "del": 249,
+      "files": 43
+    },
+    {
+      "sha": "9995e348e2f29537956bd40c37f501a6a027341e",
+      "date": "2026-12-27T18:49:17+01:00",
+      "author": "Javi_1",
+      "subject": "feat(desktop): mejora temas y ajustes de razonamiento y agiliza historiales largos",
+      "add": 1473,
+      "del": 152,
+      "files": 35
+    },
+    {
+      "sha": "acd52d905f34984ce33b0cf3e736acc1fdbb3022",
+      "date": "2026-12-27T14:50:38+01:00",
+      "author": "Javi_1",
+      "subject": "feat: integra conectores en Chat y Código de Desktop y permite crear recetas en Grocy",
+      "add": 1225,
+      "del": 62,
+      "files": 50
+    },
+    {
+      "sha": "b37d1a07b89f0d81a4e1154e9322cbfc41cf83f7",
+      "date": "2026-12-26T21:11:10+01:00",
+      "author": "Javi_1",
+      "subject": "docs(landing): CLI 0.21.0, Desktop 0.13.0 y Dot 0.6.0",
+      "add": 551,
+      "del": 496,
+      "files": 6
+    },
     {
       "sha": "8035e05433bf4389a2ae21899763a8e0742b4a9f",
       "date": "2026-12-26T16:13:59+01:00",
@@ -4421,90 +4502,17 @@ window.__STRATUM_COMMITS__ = {
       "add": 5,
       "del": 5,
       "files": 1
-    },
-    {
-      "sha": "e5b83bf7f5e82e27a223757bbf600761394c6660",
-      "date": "2026-06-16T12:55:59+02:00",
-      "author": "Javi_1",
-      "subject": "feat: remove obsolete vitest configuration files",
-      "add": 0,
-      "del": 44,
-      "files": 3
-    },
-    {
-      "sha": "d90d3f0299693df8dc572bb19c31ffc256d298df",
-      "date": "2026-06-16T12:44:56+02:00",
-      "author": "Javi_1",
-      "subject": "feat(mcp): implement managed server folder and non-blocking startup for MCP servers",
-      "add": 508,
-      "del": 19,
-      "files": 11
-    },
-    {
-      "sha": "5448a498837bac2d33d1ff4f8a6b9d96a903d425",
-      "date": "2026-06-15T16:35:42+02:00",
-      "author": "Javi_1",
-      "subject": "feat(mcp): implement MCP server client and tool management",
-      "add": 2413,
-      "del": 155,
-      "files": 35
-    },
-    {
-      "sha": "6e9e3a98bba9e52af27409c2374ba318fa3b314b",
-      "date": "2026-06-15T09:58:54+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add implementation milestone plan for Stratum Desktop",
-      "add": 342,
-      "del": 0,
-      "files": 1
-    },
-    {
-      "sha": "192f30d05f86e0f104445947570e45969a509bc2",
-      "date": "2026-06-14T21:12:14+02:00",
-      "author": "Javi_1",
-      "subject": "feat: update project definition with sidecar architecture and IPC improvements",
-      "add": 293,
-      "del": 175,
-      "files": 1
-    },
-    {
-      "sha": "67679fcc2d05507ea69770f1c9b7215edbcdc706",
-      "date": "2026-06-14T21:00:21+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add design review section with identified blind spots and recommendations",
-      "add": 215,
-      "del": 0,
-      "files": 1
-    },
-    {
-      "sha": "0bf75868f41db8d95098e1477c41892262ac4564",
-      "date": "2026-06-14T20:54:28+02:00",
-      "author": "Javi_1",
-      "subject": "feat: enhance project definition with window management and onboarding flow details",
-      "add": 172,
-      "del": 1,
-      "files": 1
-    },
-    {
-      "sha": "86d553a356aa3ecc73c901592614d4c9fd2cdc58",
-      "date": "2026-06-14T20:44:56+02:00",
-      "author": "Javi_1",
-      "subject": "feat: enhance sidebar specifications with detailed structure and behavior",
-      "add": 193,
-      "del": 13,
-      "files": 1
-    },
-    {
-      "sha": "d7efc38c43336f7833837bdd4a5980be053ebbd5",
-      "date": "2026-06-12T15:25:46+02:00",
-      "author": "Javi_1",
-      "subject": "feat: update STRATUM.md with window dimensions and sidebar enhancements",
-      "add": 46,
-      "del": 22,
-      "files": 1
     }
   ],
   "tags": [
+    {
+      "name": "desktop-v0.14.0",
+      "date": "2026-12-27T19:25:15+01:00"
+    },
+    {
+      "name": "v0.22.0",
+      "date": "2026-12-27T19:25:15+01:00"
+    },
     {
       "name": "desktop-v0.13.0",
       "date": "2026-12-26T16:01:52+01:00"
