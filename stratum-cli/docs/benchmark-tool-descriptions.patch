@@ -1,0 +1,58 @@
+diff --git a/stratum-cli/src/tools/fs/glob.ts b/stratum-cli/src/tools/fs/glob.ts
+index e1aaf0a31..00163a7eb 100644
+--- a/stratum-cli/src/tools/fs/glob.ts
++++ b/stratum-cli/src/tools/fs/glob.ts
+@@ -114,9 +114,6 @@ export const globTool: ToolDefinition = {
+   name: 'glob',
+   description:
+-    '- Fast file pattern matching tool that works with any codebase size\n' +
+-    '- Supports glob patterns like "**/*.js" or "src/**/*.ts" (also * and ?)\n' +
+-    '- Returns up to 200 matching relative paths. Excludes node_modules, .git, dist, etc.\n' +
+-    '- Use this tool when you need to find files by name patterns\n' +
+-    '- You have the capability to call multiple tools in a single response. It is always better to speculatively perform multiple searches as a batch that are potentially useful.',
++    'Find files by name pattern (e.g. src/**/*.ts; supports *, ** and ?). Returns up to 200 ' +
++    'relative paths, excluding node_modules, .git, dist, etc. Batch independent searches in one response.',
+   schema,
+   destructive: false,
+diff --git a/stratum-cli/src/tools/fs/grep.ts b/stratum-cli/src/tools/fs/grep.ts
+index bf78801f5..9ec29eb85 100644
+--- a/stratum-cli/src/tools/fs/grep.ts
++++ b/stratum-cli/src/tools/fs/grep.ts
+@@ -193,10 +193,6 @@ export const grepTool: ToolDefinition = {
+   name: 'grep',
+   description:
+-    '- Fast content search tool that works with any codebase size\n' +
+-    '- Searches file contents using regular expressions (eg. "log.*Error", "function\\s+\\w+")\n' +
+-    '- Filter files by pattern with the include parameter (eg. "*.ts", "*.{ts,tsx}")\n' +
+-    '- Returns file paths and line numbers with matching lines\n' +
+-    '- Use this tool when you need to find files containing specific patterns\n' +
+-    '- You have the capability to call multiple tools in a single response. It is always better to speculatively perform multiple searches as a batch that are potentially useful.',
++    'Search file contents by regex. Returns matching lines with paths and line numbers. ' +
++    'Restrict files with an include glob. Batch independent searches in one response.',
+   schema,
+   destructive: false,
+diff --git a/stratum-cli/src/tools/fs/read.ts b/stratum-cli/src/tools/fs/read.ts
+index a2f81942f..bfd868cf9 100644
+--- a/stratum-cli/src/tools/fs/read.ts
++++ b/stratum-cli/src/tools/fs/read.ts
+@@ -31,16 +31,8 @@ export const readFileTool: ToolDefinition = {
+   name: 'read_file',
+   description:
+-    'Read a file from the local filesystem. If the path does not exist, an error is returned.\n' +
+-    '\n' +
+-    'Usage:\n' +
+-    `- By default, this tool returns up to ${MAX_LINES} lines from the start of the file.\n` +
+-    '- The offset parameter is the line number to start from (1-indexed).\n' +
+-    '- To read later sections, call this tool again with a larger offset.\n' +
+-    '- Contents are returned with each line prefixed by its line number as `<line>: <content>`. For example, if a file has contents "foo\\n", you will receive "1: foo\\n".\n' +
+-    `- Any line longer than ${MAX_LINE_LEN} characters is truncated.\n` +
+-    '- Use the grep tool to find specific content in large files or files with long lines.\n' +
+-    '- If you are unsure of the correct file path, use the glob tool to look up filenames by glob pattern.\n' +
+-    '- Call this tool in parallel when you know there are multiple files you want to read.\n' +
+-    '- Avoid tiny repeated slices (30 line chunks). If you need more context, read a larger window.',
++    `Read a local file as "<line>: <content>" (missing path returns an error). Up to ${MAX_LINES} lines ` +
++    `from line 1 by default; lines truncate at ${MAX_LINE_LEN} characters. Increase offset to page; ` +
++    'prefer large windows over repeated tiny reads. Use glob for unknown paths, grep for content ' +
++    'in large files or long lines. Read independent files in parallel.',
+   schema,
+   destructive: false,

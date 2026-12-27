@@ -1,0 +1,546 @@
+[
+  {
+    "variant": "files-only",
+    "model": "qwen4-35b-a3b",
+    "results": [
+      {
+        "i": 0,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8776
+      },
+      {
+        "i": 0,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8478
+      },
+      {
+        "i": 1,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8468
+      },
+      {
+        "i": 1,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8766
+      },
+      {
+        "i": 2,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8777
+      },
+      {
+        "i": 2,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8479
+      },
+      {
+        "i": 3,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8471
+      },
+      {
+        "i": 3,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8769
+      },
+      {
+        "i": 4,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8770
+      },
+      {
+        "i": 4,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8472
+      },
+      {
+        "i": 5,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8472
+      },
+      {
+        "i": 5,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8770
+      },
+      {
+        "i": 6,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8766
+      },
+      {
+        "i": 6,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8468
+      },
+      {
+        "i": 7,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "normal",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 10254
+      },
+      {
+        "i": 7,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "normal",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 10552
+      },
+      {
+        "i": 8,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8778
+      },
+      {
+        "i": 8,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8480
+      },
+      {
+        "i": 9,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8476
+      },
+      {
+        "i": 9,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8774
+      },
+      {
+        "i": 10,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 8774
+      },
+      {
+        "i": 10,
+        "provider": "nan",
+        "model": "qwen4-35b-a3b",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 8476
+      }
+    ]
+  },
+  {
+    "variant": "files-only",
+    "model": "qwen4-max",
+    "results": [
+      {
+        "i": 0,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8764
+      },
+      {
+        "i": 0,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8466
+      },
+      {
+        "i": 1,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8456
+      },
+      {
+        "i": 1,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8754
+      },
+      {
+        "i": 2,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8765
+      },
+      {
+        "i": 2,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8467
+      },
+      {
+        "i": 3,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8459
+      },
+      {
+        "i": 3,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8757
+      },
+      {
+        "i": 4,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8758
+      },
+      {
+        "i": 4,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8460
+      },
+      {
+        "i": 5,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8460
+      },
+      {
+        "i": 5,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8758
+      },
+      {
+        "i": 6,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8754
+      },
+      {
+        "i": 6,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8456
+      },
+      {
+        "i": 7,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "normal",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 10244
+      },
+      {
+        "i": 7,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "normal",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 10542
+      },
+      {
+        "i": 8,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8766
+      },
+      {
+        "i": 8,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8468
+      },
+      {
+        "i": 9,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8464
+      },
+      {
+        "i": 9,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8762
+      },
+      {
+        "i": 10,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 8762
+      },
+      {
+        "i": 10,
+        "provider": "nan",
+        "model": "qwen4-max",
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 8464
+      }
+    ]
+  }
+]

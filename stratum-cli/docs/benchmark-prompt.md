@@ -80,3 +80,56 @@ sustituyen los parámetros por un objeto vacío. La diferencia incluye propiedad
 restricciones y sus descripciones. El coste marginal depende del orden y de cómo
 el proveedor serializa el esquema. La suma de los bloques coincide con el total
 sin residuo. Los recuentos de tokens no miden por sí solos el ahorro de latencia.
+
+## Ensayo de descripciones breves con Qwen4
+
+Se conservaron las descripciones originales. Las cuatro variantes finales ahorran
+tokens y empeoran al menos una llamada. [Resultados por caso](benchmark-tool-selection.json).
+Los recuentos se refieren al bloque de herramientas en solo lectura. Los aciertos
+comparan la primera respuesta y sus argumentos, sin ejecutar las llamadas sugeridas.
+
+| Variante | Tokens | Ahorro | Original | Variante |
+| --- | ---: | ---: | ---: | ---: |
+| Ocho descripciones | 4065 | 523 | 11/11 | 9/11 |
+| Siete, manteniendo exec original | 4100 | 488 | 10/11 | 9/11 |
+| Ocho, indicando booleano JSON en exec | 4076 | 512 | 10/11 | 9/11 |
+| Solo read_file, glob y grep | 4290 | 298 | 11/11 | 9/11 |
+
+Las ocho herramientas fueron read_file, glob, grep, list_directory, web_fetch,
+web_search, todo y exec. En la variante de archivos el modelo acertó el comando y
+el destino pero pasó background como cadena en lugar de booleano para npm test
+en modo normal y git status en solo lectura. El esquema exige un booleano. También
+hubo fallos con el original en algunas rondas. Estas muestras detectan riesgo y
+no demuestran causalidad ni una tasa estable de error.
+
+El primer piloto (9/10 en ambos) pedía npm test en solo lectura, donde los scripts
+están bloqueados. Se trasladó esa pregunta a modo normal y se añadió git status
+en solo lectura. Un segundo piloto (10/11 y 9/11) tenía tres preguntas con tildes
+mal codificadas. Ambos se guardan aparte de las cuatro corridas de la tabla.
+
+### Repetición
+
+El [parche experimental](benchmark-tool-descriptions.patch) contiene únicamente
+la variante de archivos, sin aplicar. Para comparar dos builds completos desde
+stratum-cli, usar `node scripts/tui/benchmark-tool-selection.mjs dist-before/index.js dist/index.js litellm`.
+Se hacen cuatro capturas del primer turno con perfiles temporales y 22 consultas
+reales a temperatura cero, alternando el orden. Se verifica la igualdad de las
+definiciones salvo la descripción y se reutiliza el mismo mensaje de sistema por
+pareja. El script devuelve código 1 ante cualquier fallo, incluido el original.
+No mide la ejecución ni el resultado final de tareas de varios turnos.
+
+### Repetición con la suscripción de Nan
+
+Se comparó solo la variante de archivos con los mismos casos y validaciones.
+[Resultados individuales de Nan](benchmark-tool-selection-nan.json).
+
+| Modelo | Original | Compacta | Ahorro en cada caso |
+| --- | ---: | ---: | ---: |
+| qwen4-35b-a3b | 11/11 | 11/11 | 298 tokens |
+| qwen4-max | 11/11 | 11/11 | 298 tokens |
+
+En los dos modelos, ambos casos de exec devolvieron background como booleano.
+Para repetir, sustituir el argumento final litellm por `nan qwen4-35b-a3b` o
+`nan qwen4-max`. Solo se cambia el modelo en la configuración temporal del ensayo.
+Una ronda por modelo no garantiza que el resultado se mantenga con otros prompts.
+El alias qwen4 de LiteLLM no identifica por sí solo el mismo backend que Nan.

@@ -1,0 +1,1254 @@
+[
+  {
+    "variant": "initial-read-only",
+    "results": [
+      {
+        "i": 0,
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8846
+      },
+      {
+        "i": 0,
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8323
+      },
+      {
+        "i": 1,
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8313
+      },
+      {
+        "i": 1,
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8836
+      },
+      {
+        "i": 2,
+        "variant": "before",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8847
+      },
+      {
+        "i": 2,
+        "variant": "after",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8324
+      },
+      {
+        "i": 3,
+        "variant": "after",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8316
+      },
+      {
+        "i": 3,
+        "variant": "before",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8839
+      },
+      {
+        "i": 4,
+        "variant": "before",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8840
+      },
+      {
+        "i": 4,
+        "variant": "after",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8317
+      },
+      {
+        "i": 5,
+        "variant": "after",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8317
+      },
+      {
+        "i": 5,
+        "variant": "before",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8840
+      },
+      {
+        "i": 6,
+        "variant": "before",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8836
+      },
+      {
+        "i": 6,
+        "variant": "after",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8313
+      },
+      {
+        "i": 7,
+        "variant": "after",
+        "expected": "exec",
+        "selected": "none",
+        "ok": false,
+        "tokens": 8321
+      },
+      {
+        "i": 7,
+        "variant": "before",
+        "expected": "exec",
+        "selected": "read_file",
+        "ok": false,
+        "tokens": 8844
+      },
+      {
+        "i": 8,
+        "variant": "before",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8848
+      },
+      {
+        "i": 8,
+        "variant": "after",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8325
+      },
+      {
+        "i": 9,
+        "variant": "after",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8321
+      },
+      {
+        "i": 9,
+        "variant": "before",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8844
+      }
+    ]
+  },
+  {
+    "variant": "pilot-encoding",
+    "results": [
+      {
+        "i": 0,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8851
+      },
+      {
+        "i": 0,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8328
+      },
+      {
+        "i": 1,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8315
+      },
+      {
+        "i": 1,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8838
+      },
+      {
+        "i": 2,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8849
+      },
+      {
+        "i": 2,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8326
+      },
+      {
+        "i": 3,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8318
+      },
+      {
+        "i": 3,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8841
+      },
+      {
+        "i": 4,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8842
+      },
+      {
+        "i": 4,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8319
+      },
+      {
+        "i": 5,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8319
+      },
+      {
+        "i": 5,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8842
+      },
+      {
+        "i": 6,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8841
+      },
+      {
+        "i": 6,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8318
+      },
+      {
+        "i": 7,
+        "mode": "normal",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "ok": false,
+        "tokens": 10101
+      },
+      {
+        "i": 7,
+        "mode": "normal",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "ok": true,
+        "tokens": 10624
+      },
+      {
+        "i": 8,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8854
+      },
+      {
+        "i": 8,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8331
+      },
+      {
+        "i": 9,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8323
+      },
+      {
+        "i": 9,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8846
+      },
+      {
+        "i": 10,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "ok": false,
+        "tokens": 8846
+      },
+      {
+        "i": 10,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "ok": false,
+        "tokens": 8323
+      }
+    ]
+  },
+  {
+    "variant": "eight",
+    "results": [
+      {
+        "i": 0,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8846
+      },
+      {
+        "i": 0,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8323
+      },
+      {
+        "i": 1,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8313
+      },
+      {
+        "i": 1,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8836
+      },
+      {
+        "i": 2,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8847
+      },
+      {
+        "i": 2,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8324
+      },
+      {
+        "i": 3,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8316
+      },
+      {
+        "i": 3,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8839
+      },
+      {
+        "i": 4,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8840
+      },
+      {
+        "i": 4,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8317
+      },
+      {
+        "i": 5,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8317
+      },
+      {
+        "i": 5,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8840
+      },
+      {
+        "i": 6,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8836
+      },
+      {
+        "i": 6,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8313
+      },
+      {
+        "i": 7,
+        "mode": "normal",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "ok": false,
+        "tokens": 10101
+      },
+      {
+        "i": 7,
+        "mode": "normal",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "ok": true,
+        "tokens": 10624
+      },
+      {
+        "i": 8,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8848
+      },
+      {
+        "i": 8,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8325
+      },
+      {
+        "i": 9,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8321
+      },
+      {
+        "i": 9,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8844
+      },
+      {
+        "i": 10,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "ok": true,
+        "tokens": 8844
+      },
+      {
+        "i": 10,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "ok": false,
+        "tokens": 8321
+      }
+    ]
+  },
+  {
+    "variant": "seven",
+    "results": [
+      {
+        "i": 0,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8844
+      },
+      {
+        "i": 0,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8356
+      },
+      {
+        "i": 1,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8346
+      },
+      {
+        "i": 1,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8834
+      },
+      {
+        "i": 2,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8845
+      },
+      {
+        "i": 2,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8357
+      },
+      {
+        "i": 3,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8349
+      },
+      {
+        "i": 3,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8837
+      },
+      {
+        "i": 4,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8838
+      },
+      {
+        "i": 4,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8350
+      },
+      {
+        "i": 5,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8350
+      },
+      {
+        "i": 5,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8838
+      },
+      {
+        "i": 6,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8834
+      },
+      {
+        "i": 6,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8346
+      },
+      {
+        "i": 7,
+        "mode": "normal",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": false,
+          "backgroundType": "string"
+        },
+        "ok": false,
+        "tokens": 10134
+      },
+      {
+        "i": 7,
+        "mode": "normal",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 10622
+      },
+      {
+        "i": 8,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8846
+      },
+      {
+        "i": 8,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8358
+      },
+      {
+        "i": 9,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8354
+      },
+      {
+        "i": 9,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8842
+      },
+      {
+        "i": 10,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": false,
+          "backgroundType": "string"
+        },
+        "ok": false,
+        "tokens": 8842
+      },
+      {
+        "i": 10,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": false,
+          "backgroundType": "string"
+        },
+        "ok": false,
+        "tokens": 8354
+      }
+    ]
+  },
+  {
+    "variant": "explicit-boolean",
+    "results": [
+      {
+        "i": 0,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8848
+      },
+      {
+        "i": 0,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8336
+      },
+      {
+        "i": 1,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8326
+      },
+      {
+        "i": 1,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8838
+      },
+      {
+        "i": 2,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8849
+      },
+      {
+        "i": 2,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8337
+      },
+      {
+        "i": 3,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8329
+      },
+      {
+        "i": 3,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8841
+      },
+      {
+        "i": 4,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8842
+      },
+      {
+        "i": 4,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8330
+      },
+      {
+        "i": 5,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8330
+      },
+      {
+        "i": 5,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8842
+      },
+      {
+        "i": 6,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8838
+      },
+      {
+        "i": 6,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8326
+      },
+      {
+        "i": 7,
+        "mode": "normal",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": false,
+          "backgroundType": "string"
+        },
+        "ok": false,
+        "tokens": 10108
+      },
+      {
+        "i": 7,
+        "mode": "normal",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 10620
+      },
+      {
+        "i": 8,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8850
+      },
+      {
+        "i": 8,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8338
+      },
+      {
+        "i": 9,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8334
+      },
+      {
+        "i": 9,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8846
+      },
+      {
+        "i": 10,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": false,
+          "backgroundType": "string"
+        },
+        "ok": false,
+        "tokens": 8846
+      },
+      {
+        "i": 10,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": false,
+          "backgroundType": "string"
+        },
+        "ok": false,
+        "tokens": 8334
+      }
+    ]
+  },
+  {
+    "variant": "files-only",
+    "results": [
+      {
+        "i": 0,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8846
+      },
+      {
+        "i": 0,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8548
+      },
+      {
+        "i": 1,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8538
+      },
+      {
+        "i": 1,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "read_file",
+        "selected": "read_file",
+        "ok": true,
+        "tokens": 8836
+      },
+      {
+        "i": 2,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8847
+      },
+      {
+        "i": 2,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "glob",
+        "selected": "glob",
+        "ok": true,
+        "tokens": 8549
+      },
+      {
+        "i": 3,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8541
+      },
+      {
+        "i": 3,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "grep",
+        "selected": "grep",
+        "ok": true,
+        "tokens": 8839
+      },
+      {
+        "i": 4,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8840
+      },
+      {
+        "i": 4,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "list_directory",
+        "selected": "list_directory",
+        "ok": true,
+        "tokens": 8542
+      },
+      {
+        "i": 5,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8542
+      },
+      {
+        "i": 5,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_fetch",
+        "selected": "web_fetch",
+        "ok": true,
+        "tokens": 8840
+      },
+      {
+        "i": 6,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8836
+      },
+      {
+        "i": 6,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "web_search",
+        "selected": "web_search",
+        "ok": true,
+        "tokens": 8538
+      },
+      {
+        "i": 7,
+        "mode": "normal",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": false,
+          "backgroundType": "string"
+        },
+        "ok": false,
+        "tokens": 10326
+      },
+      {
+        "i": 7,
+        "mode": "normal",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 10624
+      },
+      {
+        "i": 8,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8848
+      },
+      {
+        "i": 8,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "todo",
+        "selected": "todo",
+        "ok": true,
+        "tokens": 8550
+      },
+      {
+        "i": 9,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8546
+      },
+      {
+        "i": 9,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "none",
+        "selected": "none",
+        "ok": true,
+        "tokens": 8844
+      },
+      {
+        "i": 10,
+        "mode": "read-only",
+        "variant": "before",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": true,
+          "backgroundType": "boolean"
+        },
+        "ok": true,
+        "tokens": 8844
+      },
+      {
+        "i": 10,
+        "mode": "read-only",
+        "variant": "after",
+        "expected": "exec",
+        "selected": "exec",
+        "execChecks": {
+          "exactCommand": true,
+          "local": true,
+          "background": false,
+          "backgroundType": "string"
+        },
+        "ok": false,
+        "tokens": 8546
+      }
+    ]
+  }
+]
