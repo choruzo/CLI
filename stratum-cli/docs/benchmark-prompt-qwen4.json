@@ -1,0 +1,275 @@
+{
+  "model": "qwen4",
+  "actual": 8863,
+  "base": 55,
+  "sections": [
+    {
+      "name": "Introduction",
+      "bytes": 387,
+      "tokens": 81
+    },
+    {
+      "name": "Identity",
+      "bytes": 525,
+      "tokens": 115
+    },
+    {
+      "name": "Tone and style",
+      "bytes": 3012,
+      "tokens": 661
+    },
+    {
+      "name": "Proactiveness",
+      "bytes": 627,
+      "tokens": 131
+    },
+    {
+      "name": "Following conventions",
+      "bytes": 1083,
+      "tokens": 219
+    },
+    {
+      "name": "Code style",
+      "bytes": 70,
+      "tokens": 17
+    },
+    {
+      "name": "Doing tasks",
+      "bytes": 1435,
+      "tokens": 298
+    },
+    {
+      "name": "Tool usage policy",
+      "bytes": 895,
+      "tokens": 184
+    },
+    {
+      "name": "Code References",
+      "bytes": 360,
+      "tokens": 81
+    },
+    {
+      "name": "Language",
+      "bytes": 829,
+      "tokens": 171
+    },
+    {
+      "name": "Model",
+      "bytes": 78,
+      "tokens": 23
+    },
+    {
+      "name": "Environment",
+      "bytes": 361,
+      "tokens": 122
+    },
+    {
+      "name": "Shell",
+      "bytes": 374,
+      "tokens": 119
+    },
+    {
+      "name": "Long-term memory",
+      "bytes": 2878,
+      "tokens": 628
+    },
+    {
+      "name": "Read-only mode",
+      "bytes": 738,
+      "tokens": 183
+    },
+    {
+      "name": "Browser",
+      "bytes": 658,
+      "tokens": 142
+    },
+    {
+      "name": "Asking the user",
+      "bytes": 935,
+      "tokens": 196
+    },
+    {
+      "name": "Work routing",
+      "bytes": 2308,
+      "tokens": 560
+    },
+    {
+      "name": "Skills",
+      "bytes": 927,
+      "tokens": 212
+    },
+    {
+      "name": "Agent profiles",
+      "bytes": 307,
+      "tokens": 77
+    }
+  ],
+  "tools": [
+    {
+      "name": "read_file",
+      "bytes": 1399,
+      "parameterBytes": 402,
+      "tokens": 364,
+      "emptyTokens": 261,
+      "parameterTokens": 103
+    },
+    {
+      "name": "glob",
+      "bytes": 831,
+      "parameterBytes": 287,
+      "tokens": 209,
+      "emptyTokens": 143,
+      "parameterTokens": 66
+    },
+    {
+      "name": "list_directory",
+      "bytes": 693,
+      "parameterBytes": 292,
+      "tokens": 185,
+      "emptyTokens": 109,
+      "parameterTokens": 76
+    },
+    {
+      "name": "grep",
+      "bytes": 1049,
+      "parameterBytes": 424,
+      "tokens": 265,
+      "emptyTokens": 157,
+      "parameterTokens": 108
+    },
+    {
+      "name": "exec",
+      "bytes": 2759,
+      "parameterBytes": 1344,
+      "tokens": 680,
+      "emptyTokens": 349,
+      "parameterTokens": 331
+    },
+    {
+      "name": "list_jobs",
+      "bytes": 416,
+      "parameterBytes": 181,
+      "tokens": 105,
+      "emptyTokens": 67,
+      "parameterTokens": 38
+    },
+    {
+      "name": "get_job_status",
+      "bytes": 546,
+      "parameterBytes": 317,
+      "tokens": 149,
+      "emptyTokens": 71,
+      "parameterTokens": 78
+    },
+    {
+      "name": "get_job_output",
+      "bytes": 1097,
+      "parameterBytes": 651,
+      "tokens": 287,
+      "emptyTokens": 118,
+      "parameterTokens": 169
+    },
+    {
+      "name": "cancel_job",
+      "bytes": 389,
+      "parameterBytes": 197,
+      "tokens": 102,
+      "emptyTokens": 56,
+      "parameterTokens": 46
+    },
+    {
+      "name": "web_search",
+      "bytes": 601,
+      "parameterBytes": 283,
+      "tokens": 162,
+      "emptyTokens": 88,
+      "parameterTokens": 74
+    },
+    {
+      "name": "web_fetch",
+      "bytes": 850,
+      "parameterBytes": 274,
+      "tokens": 207,
+      "emptyTokens": 141,
+      "parameterTokens": 66
+    },
+    {
+      "name": "recall_decisions",
+      "bytes": 710,
+      "parameterBytes": 338,
+      "tokens": 168,
+      "emptyTokens": 92,
+      "parameterTokens": 76
+    },
+    {
+      "name": "read_skill",
+      "bytes": 487,
+      "parameterBytes": 195,
+      "tokens": 124,
+      "emptyTokens": 80,
+      "parameterTokens": 44
+    },
+    {
+      "name": "question",
+      "bytes": 1183,
+      "parameterBytes": 620,
+      "tokens": 308,
+      "emptyTokens": 140,
+      "parameterTokens": 168
+    },
+    {
+      "name": "todo",
+      "bytes": 1913,
+      "parameterBytes": 1136,
+      "tokens": 499,
+      "emptyTokens": 189,
+      "parameterTokens": 310
+    },
+    {
+      "name": "delegate_task",
+      "bytes": 1069,
+      "parameterBytes": 631,
+      "tokens": 250,
+      "emptyTokens": 105,
+      "parameterTokens": 145
+    },
+    {
+      "name": "browser_navigate",
+      "bytes": 732,
+      "parameterBytes": 303,
+      "tokens": 201,
+      "emptyTokens": 116,
+      "parameterTokens": 85
+    },
+    {
+      "name": "browser_snapshot",
+      "bytes": 361,
+      "parameterBytes": 62,
+      "tokens": 89,
+      "emptyTokens": 85,
+      "parameterTokens": 4
+    },
+    {
+      "name": "browser_console",
+      "bytes": 275,
+      "parameterBytes": 62,
+      "tokens": 65,
+      "emptyTokens": 61,
+      "parameterTokens": 4
+    },
+    {
+      "name": "browser_screenshot",
+      "bytes": 342,
+      "parameterBytes": 62,
+      "tokens": 82,
+      "emptyTokens": 78,
+      "parameterTokens": 4
+    }
+  ],
+  "system": 4220,
+  "toolBlock": 4588,
+  "toolTemplate": 87,
+  "withoutParameters": 2593,
+  "full": 8863,
+  "residual": 0
+}
