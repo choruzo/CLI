@@ -2,6 +2,7 @@ import { installPlugin, removePlugin, listInstalled } from '../../plugins/packag
 import { defaultPluginsDir, loadPlugins } from '../../plugins/index.js';
 import { inspectProject, TrustStore } from '../../plugins/trust.js';
 import { describeProject } from '../plugin-trust.js';
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { loadConfig } from '../../config/loader.js';
 import { formatPluginsReport, pluginsToJson } from '../../plugins/report.js';
@@ -45,8 +46,7 @@ async function operation(action: () => Promise<string> | string) {
   }
 }
 
-export const pluginCommand = new Command('plugin')
-  .description('Manage npm plugins and project trust')
+export const pluginCommand = commandDefinitions.plugin()
   .addCommand(pluginList);
 pluginCommand
   .command('add <spec>')

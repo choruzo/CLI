@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { loadConfig } from '../../config/loader.js';
 import { SessionStore, describeSkippedSessions, parseDuration } from '../../session/store.js';
@@ -149,8 +150,7 @@ const sessionsPrune = new Command('prune')
     );
   });
 
-export const sessionsCommand = new Command('sessions')
-  .description('Manage saved conversation sessions')
+export const sessionsCommand = commandDefinitions.sessions()
   .addCommand(sessionsList)
   .addCommand(sessionsResume)
   .addCommand(sessionsDelete)

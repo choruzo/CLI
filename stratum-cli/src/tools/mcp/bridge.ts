@@ -8,7 +8,6 @@
  */
 
 import { z } from 'zod';
-import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { ToolDefinition, ToolResult } from '../../agent/types.js';
 import type { McpCallResult, McpServerClient, McpToolInfo } from './client.js';
 import type { StratumConfig } from '../../config/schema.js';
@@ -220,7 +219,7 @@ export function buildMcpTool(
       } catch (err) {
         return {
           ok: false,
-          error: describeCallError(err, serverClient.name, timeoutMs),
+          error: await describeCallError(err, serverClient.name, timeoutMs),
           recoverable: true,
         };
       }
@@ -233,7 +232,8 @@ export function buildMcpTool(
  * conexión se dice aparte: la tool pudo ejecutarse antes de que el server
  * cayera, y el modelo no debe darla por no hecha y repetirla sin comprobar.
  */
-function describeCallError(err: unknown, server: string, timeoutMs: number): string {
+async function describeCallError(err: unknown, server: string, timeoutMs: number): Promise<string> {
+  const { ErrorCode, McpError } = await import('@modelcontextprotocol/sdk/types.js');
   if (err instanceof McpError && err.code === ErrorCode.ConnectionClosed) {
     return (
       `MCP server '${server}' closed the connection during the call (it may have crashed) ` +

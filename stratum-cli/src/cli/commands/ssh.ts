@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { createInterface } from 'readline';
 import { loadConfig } from '../../config/loader.js';
@@ -179,7 +180,6 @@ const sshTrust = new Command('trust')
     await pool.closeAll();
   });
 
-export const sshCommand = new Command('ssh')
-  .description('Manage the SSH host inventory and their host keys')
+export const sshCommand = commandDefinitions.ssh()
   .addCommand(sshList)
   .addCommand(sshTrust);

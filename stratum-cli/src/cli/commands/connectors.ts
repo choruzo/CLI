@@ -1,6 +1,7 @@
 import { desktopCommand } from './desktop-connectors.js';
 import { readFileSync } from 'fs';
 import { createInterface } from 'readline';
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { StratumClient } from '../../client/client.js';
 import { defaultEndpointDir, fileDiscovery } from '../../client/discovery.js';
@@ -526,8 +527,7 @@ const setup = new Command('setup')
     if (!ok) process.exitCode = 1;
   });
 
-export const connectorsCommand = new Command('connectors')
-  .description('Manage the connectors of the assistant (services it can reach from its box)')
+export const connectorsCommand = commandDefinitions.connectors()
   .addCommand(list)
   .addCommand(enable)
   .addCommand(disable)

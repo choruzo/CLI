@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { existsSync, readFileSync } from 'fs';
 import chalk from 'chalk';
@@ -72,7 +73,6 @@ const tailSub = new Command('tail')
     }
   });
 
-export const logsCommand = new Command('logs')
-  .description('Inspect the Stratum log file (path, tail)')
+export const logsCommand = commandDefinitions.logs()
   .addCommand(pathSub)
   .addCommand(tailSub);

@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { createInterface } from 'readline';
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { GLOBAL_CONFIG_PATH, readConfigFile, validateConfigLayer } from '../../config/loader.js';
 import { VoiceConfigSchema, type VoiceConfig } from '../../config/schema.js';
@@ -533,8 +534,7 @@ const voiceReseal = new Command('reseal')
     }
   });
 
-export const voiceCommand = new Command('voice')
-  .description('Local voice model: download it, check it and transcribe a WAV (M25)')
+export const voiceCommand = commandDefinitions.voice()
   .addCommand(voiceStatus)
   .addCommand(voiceDownload)
   .addCommand(voiceRemove)

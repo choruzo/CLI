@@ -1,5 +1,6 @@
 import { existsSync } from 'fs';
 import { createInterface } from 'readline';
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { defaultEndpointDir } from '../../client/discovery.js';
 import { desktopConnectorsWanted } from '../../connectors/desktop.js';
@@ -190,10 +191,7 @@ const boxReset = new Command('reset')
     await runOperation(opts, (m) => m.reset());
   });
 
-export const boxCommand = new Command('box')
-  .description(
-    'Manage the box: an isolated container sessions can run commands in (container:<box>)',
-  )
+export const boxCommand = commandDefinitions.box()
   .addCommand(boxStatus)
   .addCommand(boxStart)
   .addCommand(boxStop)

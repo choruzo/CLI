@@ -1,5 +1,4 @@
-import { Client } from 'ssh2';
-import type { ClientChannel, ConnectConfig } from 'ssh2';
+import type { Client, ClientChannel, ConnectConfig } from 'ssh2';
 import type { StratumConfig, SSHHostConfig } from '../../config/schema.js';
 import type { DestructiveDecision } from '../../agent/types.js';
 import { buildConnectConfig, resolveHost } from './inventory.js';
@@ -110,6 +109,7 @@ export class SSHConnectionPool {
       );
     }) as ConnectConfig['hostVerifier'];
 
+    const { Client } = await import('ssh2');
     const client = new Client();
 
     return new Promise<Client>((resolve, reject) => {

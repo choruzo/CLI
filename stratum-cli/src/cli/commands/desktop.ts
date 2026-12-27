@@ -1,5 +1,5 @@
 import { homedir } from 'os';
-import { Command } from 'commander';
+import { commandDefinitions } from '../command-definitions.js';
 import { loadConfig } from '../../config/loader.js';
 import { resolveSessionStartup } from '../../host/session-startup.js';
 import {
@@ -20,7 +20,7 @@ import { cliVersion } from '../version.js';
  * `migrate/desktop-legacy.ts`. Lo de Desktop no se borra ni se modifica.
  */
 
-export const desktopCommand = new Command('desktop').description('Stratum Desktop helpers');
+export const desktopCommand = commandDefinitions.desktop();
 
 desktopCommand
   .command('import')

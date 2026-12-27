@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { existsSync, readFileSync } from 'fs';
 import { cpus } from 'os';
@@ -543,8 +544,7 @@ const importSub = new Command('import')
     process.stdout.write(`${out}\n`);
   });
 
-export const evalCommand = new Command('eval')
-  .description('Run reproducible scenarios, score them from the trace and compare runs')
+export const evalCommand = commandDefinitions.eval()
   .addCommand(runSub)
   .addCommand(listSub)
   .addCommand(reportSub)

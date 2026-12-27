@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { homedir } from 'os';
 import { StratumClient } from '../../client/client.js';
@@ -16,8 +17,6 @@ import {
   type AutostartState,
 } from '../../daemon/autostart.js';
 import { DaemonAlreadyRunningError } from '../../daemon/endpoint.js';
-import { Stratumd } from '../../daemon/daemon.js';
-import { defaultSessionsDir } from '../../daemon/session-archive.js';
 import { ProtocolError } from '../../ipc/codec.js';
 import { UnknownOutcomeError } from '../../ipc/peer.js';
 import { configureLogging, flushLogging, isLogLevel, type LogLevel } from '../../logging/index.js';
@@ -88,7 +87,9 @@ const run = new Command('run')
       ),
     );
 
-    let daemon: Stratumd;
+    const { Stratumd } = await import('../../daemon/daemon.js');
+    const { defaultSessionsDir } = await import('../../daemon/session-archive.js');
+    let daemon: import('../../daemon/daemon.js').Stratumd;
     try {
       daemon = await Stratumd.start({
         version: cliVersion(),
@@ -314,8 +315,7 @@ const autostart = new Command('autostart')
       ),
   );
 
-export const daemonCommand = new Command('daemon')
-  .description('Local control plane (stratumd): run, start, stop, status, autostart')
+export const daemonCommand = commandDefinitions.daemon()
   .addCommand(run)
   .addCommand(start)
   .addCommand(stop)

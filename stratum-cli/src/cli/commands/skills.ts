@@ -1,4 +1,5 @@
 import { pluginResourceRoots } from '../../plugins/index.js';
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { loadConfig } from '../../config/loader.js';
 import { sessionSkills, type SkillEntry } from '../../skills/registry.js';
@@ -60,6 +61,5 @@ const skillsList = new Command('list')
     );
   });
 
-export const skillsCommand = new Command('skills')
-  .description('Inspect the skills available to the agent')
+export const skillsCommand = commandDefinitions.skills()
   .addCommand(skillsList);

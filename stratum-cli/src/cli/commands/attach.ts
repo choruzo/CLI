@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { clearLine, createInterface, cursorTo, moveCursor } from 'readline';
-import { Command } from 'commander';
+import { commandDefinitions } from '../command-definitions.js';
 import { StratumClient } from '../../client/client.js';
 import type { Subscription } from '../../client/subscriptions.js';
 import { fileDiscovery } from '../../client/discovery.js';
@@ -49,11 +49,7 @@ function describeError(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export const attachCommand = new Command('attach')
-  .description(
-    'Talk to a live session of stratumd (daemon- or terminal-hosted) from this terminal, as a client',
-  )
-  .argument('<session-id>', 'id of a live session (see `stratum ps`)')
+export const attachCommand = commandDefinitions.attach()
   .action(async (sessionId: string) => {
     const out = process.stdout;
     const tty = out.isTTY === true;

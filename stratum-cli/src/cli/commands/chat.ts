@@ -3,7 +3,7 @@ import { askPluginTrust } from '../plugin-trust.js';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { Command } from 'commander';
+import { commandDefinitions } from '../command-definitions.js';
 import React from 'react';
 import { render } from 'ink';
 import { loadConfig } from '../../config/loader.js';
@@ -78,30 +78,7 @@ function resolveVersion(): string {
   }
 }
 
-export const chatCommand = new Command('chat')
-  .description('Start an interactive REPL session with the agent')
-  .option('--provider <name>', 'use a specific provider from config')
-  .option('--model <id>', 'start with a specific model of the provider (this session only)')
-  .option('--daemon', 'host this code session in stratumd and connect as an interactive client')
-  .option('--resume <session-id>', 'resume a previous session')
-  .option(
-    '--fork',
-    'with --resume: continue a copy of that session under a new id (the original is left as is)',
-  )
-  .option('--read-only', 'observation only: no file writes and only read-only commands')
-  .option('--profile <name>', 'session profile: auto | code | infra | full | <custom>')
-  .option('--infra', 'shortcut for --profile infra')
-  .option('--code', 'shortcut for --profile code')
-  .option('--trust-project-plugins', 'trust this project’s plugins for this invocation only')
-  .option('--no-plugins', 'load no plugins, not even the global ones')
-  .option(
-    '--plugin <path>',
-    'load this plugin file or folder for this session (repeatable)',
-    (value: string, previous: string[]) => [...previous, value],
-    [] as string[],
-  )
-  .option('--log-level <level>', 'log level: trace|debug|info|warn|error|silent')
-  .option('--debug', 'enable verbose debug logging (level debug + file sink)')
+export const chatCommand = commandDefinitions.chat()
   .action(
     // También se entra aquí tras cerrar una sesión con /sessions resume.
     async function chat(opts: {

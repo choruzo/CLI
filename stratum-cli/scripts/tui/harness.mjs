@@ -50,6 +50,7 @@ export const KEYS = {
 export function launch({
   config = null,
   args = ['chat'],
+  entry = ENTRY,
   cols = 110,
   rows = 40,
   files = {},
@@ -95,7 +96,7 @@ export function launch({
   }
 
   const term = new xterm.Terminal({ cols, rows, allowProposedApi: true, scrollback: 5000 });
-  const child = pty.spawn(process.execPath, [ENTRY, ...args], {
+  const child = pty.spawn(process.execPath, [entry, ...args], {
     name: 'xterm-256color',
     cols,
     rows,

@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { existsSync } from 'fs';
 import { basename, resolve } from 'path';
@@ -41,12 +42,7 @@ interface AuditorOptions {
   file?: string;
 }
 
-export const auditorCommand = new Command('auditor')
-  .description('Open the trajectory viewer (timeline of everything the agent did) for a session')
-  .argument('[sessionId]', 'session to inspect (default: the most recent one)')
-  .option('--no-open', 'do not launch the browser, just print the URL')
-  .option('--port <n>', 'port to listen on (default: a free one)')
-  .option('--file <path>', 'open a trace file directly (e.g. one saved by "stratum eval")')
+export const auditorCommand = commandDefinitions.auditor()
   .addCommand(listSub)
   .action(async (sessionId: string | undefined, opts: AuditorOptions) => {
     let id = sessionId;

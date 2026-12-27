@@ -1,5 +1,5 @@
 import { homedir } from 'os';
-import { Command } from 'commander';
+import { commandDefinitions } from '../command-definitions.js';
 import { StratumClient } from '../../client/client.js';
 import { defaultEndpointDir, fileDiscovery } from '../../client/discovery.js';
 import { bundledCatalog } from '../../connectors/active.js';
@@ -175,11 +175,7 @@ function unreachableCheck(): ProtocolDoctorCheck {
   };
 }
 
-export const doctorCommand = new Command('doctor')
-  .description(
-    "Check the assistant's setup: daemon, box, connectors, Telegram, model and voice (reads only, fixes nothing)",
-  )
-  .option('--json', 'output as JSON')
+export const doctorCommand = commandDefinitions.doctor()
   .action(async (opts: { json?: boolean }) => {
     const home = homedir();
     const found = await locateLiveDaemon();

@@ -1,4 +1,4 @@
-import { Command } from 'commander';
+import { commandDefinitions } from '../command-definitions.js';
 import { StratumClient } from '../../client/client.js';
 import { fileDiscovery } from '../../client/discovery.js';
 import type { ProtocolRun, ProtocolSession } from '../../protocol/index.js';
@@ -107,10 +107,7 @@ async function fetchAll(
   return { sessions, runs: runs.filter((r) => live.has(r.sessionId)) };
 }
 
-export const psCommand = new Command('ps')
-  .description('List the live sessions known to stratumd (daemon-hosted and CLI-hosted)')
-  .option('--json', 'machine-readable output: protocol DTOs')
-  .option('-w, --watch', 'keep running and refresh as sessions change')
+export const psCommand = commandDefinitions.ps()
   .action(async (opts: { json?: boolean; watch?: boolean }) => {
     let client: StratumClient;
     try {

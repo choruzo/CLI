@@ -23,14 +23,28 @@ export default defineConfig([
     clean: true,
     dts: { entry: { plugin: 'src/plugins/api.ts' } },
     shims: true,
-    splitting: false,
+    splitting: true,
+    // Ink usa throttle de es-toolkit/compat. Resolverlo en el build evita abrir
+    // cientos de módulos al arrancar la TUI. React y Yoga siguen externos.
+    noExternal: ['ink', 'es-toolkit'],
+    // Dependencias CommonJS de Ink (signal-exit y react-reconciler) dentro de ESM.
+    banner: {
+      js: "import { createRequire as createNodeRequire } from 'node:module'; const require = createNodeRequire(import.meta.url);",
+    },
     bundle: true,
     // Dependencias opcionales nativas / pesadas: nunca se bundlean. Se resuelven
     // en runtime vía import dinámico y degradan si no están instaladas.
     // `ssh2` no es opcional, pero resuelve su binding nativo (`cpu-features`,
     // `sshcrypto.node`) con requires dinámicos y degrada a JS puro: bundlearlo
     // rompe esa resolución.
-    external: ['@xenova/transformers', 'better-sqlite3', 'sqlite-vec', 'ssh2', 'onnxruntime-node'],
+    external: [
+      'react-devtools-core',
+      '@xenova/transformers',
+      'better-sqlite3',
+      'sqlite-vec',
+      'ssh2',
+      'onnxruntime-node',
+    ],
     define: {
       __VERSION__: JSON.stringify(pkg.version),
     },

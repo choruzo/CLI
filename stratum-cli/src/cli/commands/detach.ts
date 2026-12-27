@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { Command } from 'commander';
+import { commandDefinitions } from '../command-definitions.js';
 import { StratumClient } from '../../client/client.js';
 import { fileDiscovery } from '../../client/discovery.js';
 import { ProtocolError } from '../../ipc/codec.js';
@@ -27,12 +27,7 @@ async function connect(): Promise<StratumClient> {
   return client;
 }
 
-export const detachCommand = new Command('detach')
-  .description(
-    'Hand a terminal-hosted session over to stratumd (same id and context): it survives its terminal',
-  )
-  .argument('<session-id>', 'id of a live session (see `stratum ps`)')
-  .option('--json', 'machine-readable output')
+export const detachCommand = commandDefinitions.detach()
   .action(async (sessionId: string, opts: { json?: boolean }) => {
     const say = (data: Record<string, unknown>, text: string): void => {
       process.stdout.write(opts.json ? `${JSON.stringify(data)}\n` : `${text}\n`);

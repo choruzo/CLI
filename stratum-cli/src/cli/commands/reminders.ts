@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { StratumClient, type StratumClientOptions } from '../../client/client.js';
 import { fileDiscovery } from '../../client/discovery.js';
@@ -125,7 +126,6 @@ const cancel = new Command('cancel')
     }),
   );
 
-export const remindersCommand = new Command('reminders')
-  .description('Manage the reminders the assistant leaves for you (delivered by stratumd)')
+export const remindersCommand = commandDefinitions.reminders()
   .addCommand(list)
   .addCommand(cancel);

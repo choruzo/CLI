@@ -1,6 +1,6 @@
 import { daemonSession } from '../daemon-session.js';
 import { askPluginTrust } from '../plugin-trust.js';
-import { Command } from 'commander';
+import { commandDefinitions } from '../command-definitions.js';
 import { createInterface } from 'readline';
 import { askLine, dismissOn } from '../readline-prompt.js';
 import chalk from 'chalk';
@@ -43,49 +43,7 @@ function summarizeInput(input: Record<string, unknown>): string {
   return val.length > 60 ? val.slice(0, 57) + '...' : val;
 }
 
-export const runCommand = new Command('run')
-  .description('Run a one-shot task with the agent')
-  .argument('<task>', 'task to execute')
-  .option('--provider <name>', 'use a specific provider from config')
-  .option('--model <id>', 'use a specific model of the provider for this run')
-  .option('--allow-destructive', 'approve all destructive operations without prompting')
-  .option('--deny-destructive', 'block all destructive operations automatically')
-  .option('-b, --background', 'start in stratumd and return the session and run ids')
-  .option('--plan', 'plan-and-execute mode: produce a plan, approve, then execute step by step')
-  .option('--yes, --approve-plan', 'auto-approve the plan in --plan mode (no prompt)')
-  .option(
-    '--agent <profile>',
-    'use an agent profile (mode primary/all) as the main agent, or "companion" (the assistant of Stratum Dot)',
-  )
-  .option(
-    '--delegate <profile>',
-    'hand the task straight to a subagent profile (mode subagent/all), without the main agent',
-  )
-  .option(
-    '--then <task>',
-    'follow-up turn in the same session, after the task (repeatable)',
-    (value: string, previous: string[]) => [...previous, value],
-    [] as string[],
-  )
-  .option('--read-only', 'observation only: no file writes and only read-only commands')
-  .option(
-    '--output-format <format>',
-    'stdout format: text (default) | json | stream-json (JSON Lines)',
-    'text',
-  )
-  .option('--profile <name>', 'session profile: auto | code | infra | full | <custom>')
-  .option('--infra', 'shortcut for --profile infra')
-  .option('--code', 'shortcut for --profile code')
-  .option('--trust-project-plugins', 'trust this project’s plugins for this invocation only')
-  .option('--no-plugins', 'load no plugins, not even the global ones')
-  .option(
-    '--plugin <path>',
-    'load this plugin file or folder for this run (repeatable)',
-    (value: string, previous: string[]) => [...previous, value],
-    [] as string[],
-  )
-  .option('--log-level <level>', 'log level: trace|debug|info|warn|error|silent')
-  .option('--debug', 'enable verbose debug logging (level debug + file sink)')
+export const runCommand = commandDefinitions.run()
   .action(
     async (
       task: string,

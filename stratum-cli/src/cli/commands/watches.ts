@@ -1,4 +1,5 @@
 import { createInterface } from 'readline';
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { StratumClient } from '../../client/client.js';
 import { fileDiscovery } from '../../client/discovery.js';
@@ -535,8 +536,7 @@ const remove = new Command('remove')
   .option('--yes', 'do not ask for confirmation')
   .action((id: string, opts: { yes?: boolean }) => withDeps((deps) => runRemove(deps, id, opts)));
 
-export const watchesCommand = new Command('watches')
-  .description('Manage the watches of the assistant (it checks on its own and notifies you)')
+export const watchesCommand = commandDefinitions.watches()
   .addCommand(list)
   .addCommand(checks)
   .addCommand(add)

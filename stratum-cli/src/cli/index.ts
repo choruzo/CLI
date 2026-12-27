@@ -1,38 +1,41 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
-import { chatCommand } from './commands/chat.js';
-import { runCommand } from './commands/run.js';
-import { memoryCommand } from './commands/memory.js';
-import { skillsCommand } from './commands/skills.js';
-import { sessionsCommand } from './commands/sessions.js';
-import { configCommand } from './commands/config.js';
-import { initCommand } from './commands/init.js';
-import { providerCommand } from './commands/provider.js';
-import { mcpCommand } from './commands/mcp.js';
-import { logsCommand } from './commands/logs.js';
-import { sshCommand } from './commands/ssh.js';
-import { agentsCommand } from './commands/agents.js';
-import { auditorCommand } from './commands/auditor.js';
-import { evalCommand } from './commands/eval.js';
-import { statsCommand } from './commands/stats.js';
-import { daemonCommand } from './commands/daemon.js';
-import { psCommand } from './commands/ps.js';
-import { attachCommand } from './commands/attach.js';
-import { detachCommand } from './commands/detach.js';
-import { desktopCommand } from './commands/desktop.js';
-import { approvalsCommand } from './commands/approvals.js';
-import { pluginCommand } from './commands/plugin.js';
-import { boxCommand } from './commands/box.js';
-import { voiceCommand } from './commands/voice.js';
-import { routinesCommand } from './commands/routines.js';
-import { remindersCommand } from './commands/reminders.js';
-import { channelsCommand } from './commands/channels.js';
-import { connectorsCommand } from './commands/connectors.js';
-import { watchesCommand } from './commands/watches.js';
-import { doctorCommand } from './commands/doctor.js';
+import { commandDefinitions } from './command-definitions.js';
 import { cliVersion } from './version.js';
-import { ConfigError } from '../config/loader.js';
-import { SchemaVersionError } from '../config/schema-version.js';
+
+type CommandName = keyof typeof commandDefinitions;
+const commands = {
+  chat: () => import('./commands/chat.js').then((m) => m.chatCommand),
+  run: () => import('./commands/run.js').then((m) => m.runCommand),
+  memory: () => import('./commands/memory.js').then((m) => m.memoryCommand),
+  skills: () => import('./commands/skills.js').then((m) => m.skillsCommand),
+  sessions: () => import('./commands/sessions.js').then((m) => m.sessionsCommand),
+  config: () => import('./commands/config.js').then((m) => m.configCommand),
+  init: () => import('./commands/init.js').then((m) => m.initCommand),
+  provider: () => import('./commands/provider.js').then((m) => m.providerCommand),
+  mcp: () => import('./commands/mcp.js').then((m) => m.mcpCommand),
+  logs: () => import('./commands/logs.js').then((m) => m.logsCommand),
+  ssh: () => import('./commands/ssh.js').then((m) => m.sshCommand),
+  agents: () => import('./commands/agents.js').then((m) => m.agentsCommand),
+  auditor: () => import('./commands/auditor.js').then((m) => m.auditorCommand),
+  eval: () => import('./commands/eval.js').then((m) => m.evalCommand),
+  stats: () => import('./commands/stats.js').then((m) => m.statsCommand),
+  daemon: () => import('./commands/daemon.js').then((m) => m.daemonCommand),
+  ps: () => import('./commands/ps.js').then((m) => m.psCommand),
+  attach: () => import('./commands/attach.js').then((m) => m.attachCommand),
+  detach: () => import('./commands/detach.js').then((m) => m.detachCommand),
+  desktop: () => import('./commands/desktop.js').then((m) => m.desktopCommand),
+  approvals: () => import('./commands/approvals.js').then((m) => m.approvalsCommand),
+  plugin: () => import('./commands/plugin.js').then((m) => m.pluginCommand),
+  box: () => import('./commands/box.js').then((m) => m.boxCommand),
+  voice: () => import('./commands/voice.js').then((m) => m.voiceCommand),
+  routines: () => import('./commands/routines.js').then((m) => m.routinesCommand),
+  reminders: () => import('./commands/reminders.js').then((m) => m.remindersCommand),
+  channels: () => import('./commands/channels.js').then((m) => m.channelsCommand),
+  connectors: () => import('./commands/connectors.js').then((m) => m.connectorsCommand),
+  watches: () => import('./commands/watches.js').then((m) => m.watchesCommand),
+  doctor: () => import('./commands/doctor.js').then((m) => m.doctorCommand),
+} satisfies Record<CommandName, () => Promise<Command>>;
 
 const program = new Command();
 
@@ -41,40 +44,26 @@ program
   .description('Extensible CLI agent powered by a ReAct loop')
   .version(cliVersion(), '-v, --version');
 
-program.addCommand(chatCommand);
-program.addCommand(runCommand);
-program.addCommand(memoryCommand);
-program.addCommand(skillsCommand);
-program.addCommand(sessionsCommand);
-program.addCommand(configCommand);
-program.addCommand(initCommand);
-program.addCommand(providerCommand);
-program.addCommand(mcpCommand);
-program.addCommand(logsCommand);
-program.addCommand(sshCommand);
-program.addCommand(agentsCommand);
-program.addCommand(auditorCommand);
-program.addCommand(evalCommand);
-program.addCommand(statsCommand);
-program.addCommand(daemonCommand);
-program.addCommand(psCommand);
-program.addCommand(attachCommand);
-program.addCommand(detachCommand);
-program.addCommand(desktopCommand);
-program.addCommand(approvalsCommand);
-program.addCommand(pluginCommand);
-program.addCommand(boxCommand);
-program.addCommand(voiceCommand);
-program.addCommand(routinesCommand);
-program.addCommand(remindersCommand);
-program.addCommand(channelsCommand);
-program.addCommand(connectorsCommand);
-program.addCommand(watchesCommand);
-program.addCommand(doctorCommand);
+const [first, second] = process.argv.slice(2);
+// Las fábricas solo declaran la interfaz. Commander sigue analizando los
+// argumentos y generando la ayuda, incluidos alias y sugerencias.
+const target = first === 'help' || first === '--' ? second : first;
+const names = Object.keys(commandDefinitions) as CommandName[];
+for (const name of names) {
+  const definition = commandDefinitions[name]();
+  const selected = definition.name() === target || definition.aliases().includes(target);
+  const leafHelp =
+    (name === 'chat' || name === 'run') &&
+    process.argv.length === 4 &&
+    (first === 'help' || second === '--help' || second === '-h');
+  program.addCommand(selected && !leafHelp ? await commands[name]() : definition);
+}
 
 // Una config rota se explica con su mensaje (fichero, línea o clave), no con
 // la traza: los comandos que no capturan `loadConfig()` llegan aquí.
-program.parseAsync().catch((err: unknown) => {
+await program.parseAsync().catch(async (err: unknown) => {
+  const { ConfigError } = await import('../config/loader.js');
+  const { SchemaVersionError } = await import('../config/schema-version.js');
   if (err instanceof ConfigError || err instanceof SchemaVersionError) {
     process.stderr.write(`Config error: ${err.message}\n`);
     process.exit(1);

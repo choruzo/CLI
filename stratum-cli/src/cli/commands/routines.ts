@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { StratumClient } from '../../client/client.js';
 import { fileDiscovery } from '../../client/discovery.js';
@@ -268,8 +269,7 @@ function toggle(enabled: boolean): Command {
     );
 }
 
-export const routinesCommand = new Command('routines')
-  .description('Manage the routines of the assistant (run by stratumd on a schedule)')
+export const routinesCommand = commandDefinitions.routines()
   .addCommand(list)
   .addCommand(add)
   .addCommand(rm)

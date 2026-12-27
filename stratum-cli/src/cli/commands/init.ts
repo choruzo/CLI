@@ -1,4 +1,4 @@
-import { Command } from 'commander';
+import { commandDefinitions } from '../command-definitions.js';
 import chalk from 'chalk';
 import { loadConfig } from '../../config/loader.js';
 import { projectConfigTarget, writeProjectPreset } from '../../config/project-preset.js';
@@ -19,15 +19,7 @@ import { closeExecRuntime } from '../../tools/exec/runtime.js';
 // Comando init
 // ---------------------------------------------------------------------------
 
-export const initCommand = new Command('init')
-  .description('Explore the project and create or update STRATUM.md')
-  .argument(
-    '[focus]',
-    'Optional focus or constraints for the agent (e.g. "focus on the test setup")',
-  )
-  .option('--provider <name>', 'use a specific provider from config')
-  .option('--model <id>', 'use a specific model of the provider for this run')
-  .option('--allow-destructive', 'approve all destructive operations without prompting')
+export const initCommand = commandDefinitions.init()
   .action(
     async (
       focus: string | undefined,

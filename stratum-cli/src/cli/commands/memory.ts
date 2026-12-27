@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { loadConfig } from '../../config/loader.js';
 import { renderMemoryShow } from '../../memory/show.js';
@@ -406,8 +407,7 @@ const memoryShow = new Command('show')
     process.stdout.write(output + '\n');
   });
 
-export const memoryCommand = new Command('memory')
-  .description('Manage agent memory and stored decisions')
+export const memoryCommand = commandDefinitions.memory()
   .addCommand(memoryList)
   .addCommand(memorySearch)
   .addCommand(memoryForget)

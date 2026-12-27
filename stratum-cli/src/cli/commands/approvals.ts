@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { createInterface } from 'readline';
 import { StratumClient } from '../../client/client.js';
@@ -587,8 +588,7 @@ const revoke = new Command('revoke')
     }
   });
 
-export const approvalsCommand = new Command('approvals')
-  .description('See and resolve what the live sessions are waiting on')
+export const approvalsCommand = commandDefinitions.approvals()
   .addCommand(list, { isDefault: true })
   .addCommand(approve)
   .addCommand(deny)

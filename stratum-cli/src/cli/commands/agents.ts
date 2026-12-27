@@ -1,4 +1,5 @@
 import { pluginResourceRoots } from '../../plugins/index.js';
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { ProfileLoader } from '../../agent/profiles.js';
 import { formatProfilesReport, profilesToJson } from '../../agent/profiles-report.js';
@@ -35,6 +36,5 @@ const listSub = new Command('list')
     );
   });
 
-export const agentsCommand = new Command('agents')
-  .description('Inspect agent profiles from ~/.stratum/agents and <project>/.stratum/agents')
+export const agentsCommand = commandDefinitions.agents()
   .addCommand(listSub);

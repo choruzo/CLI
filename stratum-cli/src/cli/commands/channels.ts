@@ -1,5 +1,6 @@
 import { existsSync } from 'fs';
 import { createInterface } from 'readline';
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { StratumClient } from '../../client/client.js';
 import { defaultEndpointDir, fileDiscovery } from '../../client/discovery.js';
@@ -394,6 +395,5 @@ const telegram = new Command('telegram')
   .addCommand(unpair)
   .addCommand(disable);
 
-export const channelsCommand = new Command('channels')
-  .description('External channels to the Dot assistant (Telegram)')
+export const channelsCommand = commandDefinitions.channels()
   .addCommand(telegram);

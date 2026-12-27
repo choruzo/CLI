@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import { loadConfig } from '../../config/loader.js';
 import { McpManager } from '../../tools/mcp/manager.js';
@@ -135,7 +136,6 @@ const mcpInstall = new Command('install')
     }
   });
 
-export const mcpCommand = new Command('mcp')
-  .description('Manage MCP (Model Context Protocol) server connections')
+export const mcpCommand = commandDefinitions.mcp()
   .addCommand(mcpList)
   .addCommand(mcpInstall);

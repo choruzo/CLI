@@ -1,7 +1,9 @@
 import React from 'react';
 import { Box, Text } from 'ink';
-import { highlight } from 'cli-highlight';
+import { createRequire } from 'node:module';
 import { theme } from '../theme.js';
+
+const loadModule = createRequire(import.meta.url);
 
 interface Props {
   lang?: string;
@@ -21,6 +23,7 @@ export function CodeBlock({ lang, text }: Props) {
   let rendered = text;
   if (lang) {
     try {
+      const { highlight } = loadModule('cli-highlight') as typeof import('cli-highlight');
       rendered = highlight(text, { language: lang, ignoreIllegals: true });
     } catch {
       rendered = text;

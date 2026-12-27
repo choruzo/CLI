@@ -1,4 +1,4 @@
-import { Command } from 'commander';
+import { commandDefinitions } from '../command-definitions.js';
 import { readdirSync, statSync } from 'fs';
 import { basename, join, resolve } from 'path';
 import { loadConfig } from '../../config/loader.js';
@@ -40,15 +40,7 @@ function tracesUnder(dir: string, out: TraceFileInfo[] = []): TraceFileInfo[] {
   return out;
 }
 
-export const statsCommand = new Command('stats')
-  .description(
-    'Local aggregate statistics from the recorded session traces (nothing leaves this machine)',
-  )
-  .option('--days <n>', 'only sessions touched in the last N days')
-  .option('--session <id>', 'only this session')
-  .option('--dir <path>', 'read the traces under this folder instead of trace.dir')
-  .option('--top <n>', 'rows in the tools and models tables', '10')
-  .option('--json', 'machine-readable output')
+export const statsCommand = commandDefinitions.stats()
   .action(
     (opts: { days?: string; session?: string; dir?: string; top: string; json?: boolean }) => {
       let traces = opts.dir ? tracesUnder(resolve(opts.dir)) : listTraces(loadConfig());

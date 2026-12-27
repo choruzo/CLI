@@ -1,3 +1,4 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
 import React from 'react';
 import { render, Box, Text } from 'ink';
@@ -339,9 +340,7 @@ const providerRemove = new Command('remove')
     }
   });
 
-export const providerCommand = new Command('provider')
-  .alias('providers')
-  .description('Gestión de providers LLM (add/list/use/remove) sin editar .stratumrc.json a mano')
+export const providerCommand = commandDefinitions.provider()
   .addCommand(providerAdd)
   .addCommand(providerList)
   .addCommand(providerModels)

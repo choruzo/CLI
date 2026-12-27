@@ -1,6 +1,5 @@
+import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
-import React from 'react';
-import { render } from 'ink';
 import { existsSync, readFileSync } from 'fs';
 import {
   GLOBAL_CONFIG_PATH,
@@ -15,7 +14,6 @@ import {
   unsetGlobalConfigValue,
 } from '../../config/writer.js';
 import { getByDotPath, formatConfigValue } from '../../config/dot-path.js';
-import { ConfigMenu } from '../ui/ConfigMenu.js';
 
 /** Config efectiva SOLO de la capa global (con defaults), sin mirar ningún proyecto. */
 function loadGlobalOnly(): Record<string, unknown> {
@@ -112,8 +110,7 @@ const configList = new Command('list')
     }
   });
 
-export const configCommand = new Command('config')
-  .description('Edit .stratumrc.json in an interactive menu, or get/set a value by key')
+export const configCommand = commandDefinitions.config()
   .addCommand(configGet)
   .addCommand(configSet)
   .addCommand(configUnset)
@@ -125,6 +122,11 @@ export const configCommand = new Command('config')
       );
       process.exit(1);
     }
+    const [{ default: React }, { render }, { ConfigMenu }] = await Promise.all([
+      import('react'),
+      import('ink'),
+      import('../ui/ConfigMenu.js'),
+    ]);
     const { unmount, waitUntilExit } = render(
       React.createElement(ConfigMenu, {
         cwd: process.cwd(),

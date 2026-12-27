@@ -12,9 +12,9 @@
  * generación vieja (su `onclose` llega tarde) se ignoran.
  */
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { McpServer } from '../../config/schema.js';
 import { createMcpHttpFetch } from './http-fetch.js';
 import { resolveServerCommand, type McpRuntimeOptions } from './installer.js';
@@ -128,13 +128,14 @@ export class McpServerClient {
     this._status = this._status === 'reconnecting' ? 'reconnecting' : 'connecting';
     await this.disposeTransport();
 
-    const client = this.newClient();
     let transport: McpTransport | null = null;
     try {
       if (this.beforeConnect) {
         await this.beforeConnect();
         this.assertCurrent(gen);
       }
+      const client = await this.newClient();
+      this.assertCurrent(gen);
       transport = await this.newTransport();
       this.assertCurrent(gen);
       this.transport = transport;
@@ -154,7 +155,7 @@ export class McpServerClient {
       const tools = await withTimeout(
         (async () => {
           await client.connect(started);
-          if (started instanceof StdioClientTransport) this._drainStderr(started);
+          if ('stderr' in started) this._drainStderr(started);
           return discoverTools(client);
         })(),
         this.serverConfig.startupTimeout,
@@ -260,6 +261,9 @@ export class McpServerClient {
           value: cfg.auth.scheme === '' ? secret : `${cfg.auth.scheme} ${secret}`,
         };
       }
+      const { StreamableHTTPClientTransport } = await import(
+        '@modelcontextprotocol/sdk/client/streamableHttp.js'
+      );
       const transport = new StreamableHTTPClientTransport(url, {
         fetch: createMcpHttpFetch({
           url,
@@ -283,6 +287,7 @@ export class McpServerClient {
     // Resuelve el ejecutable: con `package`, instala en la carpeta gestionada
     // (si procede) y devuelve `node <entry>`, evitando npx (§12.8, opción 2).
     const resolved = await resolveServerCommand(cfg, this.runtime, this.onLog);
+    const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
     return new StdioClientTransport({
       command: resolved.command,
       args: resolved.args,
@@ -296,7 +301,8 @@ export class McpServerClient {
     });
   }
 
-  private newClient(): Client {
+  private async newClient(): Promise<Client> {
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
     return new Client(
       { name: 'stratum', version: '1' },
       {
@@ -395,7 +401,7 @@ async function discoverTools(client: Client): Promise<McpToolInfo[]> {
 async function closeQuietly(transport: McpTransport): Promise<void> {
   try {
     // HTTP: cerrar la sesión en el server (DELETE), sin esperar más de 2 s.
-    if (transport instanceof StreamableHTTPClientTransport && transport.sessionId) {
+    if ('terminateSession' in transport && transport.sessionId) {
       await withTimeout(transport.terminateSession(), 2000, 'terminateSession timed out').catch(
         () => {},
       );
