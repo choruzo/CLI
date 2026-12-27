@@ -60,3 +60,29 @@ Ink y es-toolkit se empaquetan juntos. El SDK de MCP, SSH y el resaltado de
 código se cargan al usarlos. El ensayo no mide el coste de ese primer uso,
 la conexión a servidores configurados ni la primera respuesta de un modelo real.
 Seis comandos breves subieron entre 1 y 24 ms de mediana, con rangos solapados.
+
+## Primera respuesta visible con un modelo real
+
+Windows 11 y ConPTY, con el alias qwen4 de LiteLLM en la red local y razonamiento
+medio configurado. [Muestras en milisegundos](benchmark-response-windows.json).
+Se ejecutaron dos series de seis procesos independientes. Se guardó la muestra 0 de
+cada serie como calentamiento y se excluyó de las medianas. No se reinició el
+servidor ni se controló su caché. Los primeros intentos duraron 5385 y 3365 ms.
+
+| Intervalo | Serie 1 | Serie 2 | Mediana conjunta | Rango conjunto |
+| --- | ---: | ---: | ---: | ---: |
+| Arranque hasta el prompt | 1115 | 1068 | 1068,5 | 1008–1176 |
+| Pegado hasta Enter | 62 | 62 | 62 | 62–63 |
+| Enter hasta «azul» | 2368 | 2376 | 2372 | 2304–2428 |
+| Arranque hasta «azul» | 3498 | 3504 | 3501 | 3463–3606 |
+
+Cada proceso usa un proyecto y HOME temporales, sin plugins, en modo de solo lectura
+y con extracción de decisiones desactivada. El script pega la misma pregunta sobre
+el color del cielo, pulsa Enter y busca «azul» en la pantalla cada 50 ms. El tiempo
+incluye red, razonamiento y renderizado. No se mide el primer token del servidor.
+Las medianas de los intervalos se calculan por separado.
+
+Desde stratum-cli, después de compilar, ejecutar
+`node scripts/tui/benchmark-response.mjs litellm` una vez por serie.
+El argumento elige el proveedor del perfil global y utiliza su modelo configurado.
+Cada ejecución envía seis consultas reales.

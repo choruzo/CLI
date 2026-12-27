@@ -1,0 +1,106 @@
+{
+  "unit": "ms",
+  "warmupSample": 0,
+  "runs": [
+    [
+      {
+        "model": "qwen4",
+        "sample": 0,
+        "startup": 1127,
+        "input": 62,
+        "response": 4196,
+        "total": 5385
+      },
+      {
+        "model": "qwen4",
+        "sample": 1,
+        "startup": 1115,
+        "input": 62,
+        "response": 2304,
+        "total": 3480
+      },
+      {
+        "model": "qwen4",
+        "sample": 2,
+        "startup": 1160,
+        "input": 62,
+        "response": 2348,
+        "total": 3570
+      },
+      {
+        "model": "qwen4",
+        "sample": 3,
+        "startup": 1054,
+        "input": 62,
+        "response": 2380,
+        "total": 3495
+      },
+      {
+        "model": "qwen4",
+        "sample": 4,
+        "startup": 1176,
+        "input": 62,
+        "response": 2368,
+        "total": 3606
+      },
+      {
+        "model": "qwen4",
+        "sample": 5,
+        "startup": 1008,
+        "input": 62,
+        "response": 2428,
+        "total": 3498
+      }
+    ],
+    [
+      {
+        "model": "qwen4",
+        "sample": 0,
+        "startup": 1079,
+        "input": 62,
+        "response": 2223,
+        "total": 3365
+      },
+      {
+        "model": "qwen4",
+        "sample": 1,
+        "startup": 1084,
+        "input": 62,
+        "response": 2316,
+        "total": 3463
+      },
+      {
+        "model": "qwen4",
+        "sample": 2,
+        "startup": 1069,
+        "input": 62,
+        "response": 2395,
+        "total": 3526
+      },
+      {
+        "model": "qwen4",
+        "sample": 3,
+        "startup": 1053,
+        "input": 62,
+        "response": 2412,
+        "total": 3526
+      },
+      {
+        "model": "qwen4",
+        "sample": 4,
+        "startup": 1065,
+        "input": 63,
+        "response": 2376,
+        "total": 3504
+      },
+      {
+        "model": "qwen4",
+        "sample": 5,
+        "startup": 1068,
+        "input": 62,
+        "response": 2365,
+        "total": 3494
+      }
+    ]
+  ]
+}
