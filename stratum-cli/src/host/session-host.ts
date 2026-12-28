@@ -146,6 +146,8 @@ export interface SessionHostOptions {
 }
 
 export interface TurnOptions {
+  /** Investigación explícita y de solo lectura. */
+  diagnose?: string;
   /** Cancelación del turno. Sin ella, el host crea una que `cancel()` aborta. */
   signal?: AbortSignal;
   mode?: AgentMode;
@@ -426,6 +428,7 @@ export class SessionHost {
       onSubagentPersist: (rec) => this.subagentStore.persist(rec),
       ...(turn.onPlanPersist ? { onPlanPersist: turn.onPlanPersist } : {}),
       ...(turn.mode ? { mode: turn.mode } : {}),
+      ...(turn.diagnose !== undefined ? { diagnose: turn.diagnose } : {}),
       ...(turn.compressionMode ? { compressionMode: turn.compressionMode } : {}),
       ...(turn.maxIterations ? { maxIterations: turn.maxIterations } : {}),
       ...(turn.images?.length ? { images: turn.images } : {}),

@@ -3066,6 +3066,16 @@ export function App({
           return;
         }
         const next = arg === '' ? !agent.isReadOnly() : arg === 'on';
+        if (
+          !next &&
+          (agent.getIncident()?.status === 'open' || agent.getActiveProfile()?.readOnly)
+        ) {
+          dispatch({
+            type: 'SYSTEM_MESSAGE',
+            text: 'El incidente abierto o el perfil activo exige solo lectura. Finaliza la investigación o cambia de perfil antes de desactivarla.',
+          });
+          return;
+        }
         agent.setReadOnly(next);
         refreshSessionBadges();
         publishSessionChange();
@@ -3263,6 +3273,30 @@ export function App({
         }
         const focus = cmd.startsWith('/init ') ? cmd.slice('/init '.length).trim() : undefined;
         runInit(focus);
+        return;
+      }
+
+      if (cmd === '/diagnose' || cmd.startsWith('/diagnose ')) {
+        dispatch({ type: 'INPUT_CHANGE', value: '' });
+        const symptom = cmd.slice('/diagnose'.length).trim();
+        if (!symptom || planModeRef.current !== 'normal') {
+          dispatch({
+            type: 'SYSTEM_MESSAGE',
+            text: 'Usa /diagnose <síntoma y destino> fuera de un plan en curso.',
+          });
+          return;
+        }
+        if (!agent.offeredToolNames().includes('diagnosis')) {
+          dispatch({
+            type: 'SYSTEM_MESSAGE',
+            text: 'El perfil activo no permite diagnosis. Usa /profile infra y comprueba los permisos de /agent.',
+          });
+          return;
+        }
+        void send(symptom, {
+          displayText: cmd,
+          runOptions: { diagnose: symptom, readOnly: true },
+        }).finally(refreshSessionBadges);
         return;
       }
 

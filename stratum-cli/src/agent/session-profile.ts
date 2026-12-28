@@ -14,21 +14,17 @@
 import { existsSync } from 'fs';
 import { delimiter, join } from 'path';
 import type { StratumConfig } from '../config/schema.js';
+import { DIAGNOSIS_TOOL, OBSERVATION_TOOLS } from '../tools/infra/names.js';
 import { isToolVisibleForProfile, type ToolsetFilter } from '../tools/registry.js';
 
 /**
- * Tools de infraestructura: las que existen hoy y las que el roadmap añade
- * (Hitos 18–19). Nombrarlas antes de que existan no cuesta nada y evita que una
- * sesión `code` las vea aparecer el día que se registren.
+ * Tools de infraestructura que se ocultan en una sesión `code`.
  */
 export const INFRA_TOOLS: readonly string[] = [
   'ssh_upload',
   'ssh_download',
-  'net_probe',
-  'sys_inspect',
-  'log_query',
-  'service_status',
-  'diagnosis',
+  ...OBSERVATION_TOOLS,
+  DIAGNOSIS_TOOL,
 ];
 
 export interface SessionProfile {

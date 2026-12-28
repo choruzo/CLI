@@ -801,14 +801,24 @@ Segundo bloque de `CLI-DOC/Orientacion-Infraestructura.md` (§3, §5 y §10.5). 
 
 **Entregable:** el mismo comando se trata distinto según dónde cae, y soltar el agente en un sistema real tiene un modo de solo observación que ninguna aprobación puede saltarse.
 
-### Después del Hito 17
+### Hito 18 — Observación de infraestructura ✅
+
+Lecturas locales y SSH con `sys_inspect`, `net_probe`, `service_status` y `log_query`. La
+sección 12.27 describe los contratos y los límites de las lecturas.
+
+### Hito 19 — Diagnóstico de incidentes ✅
+
+Registro de hipótesis y evidencias en el loop, perfiles de triaje, reanudación e informe
+Markdown local. Ver la [guía de uso](stratum-cli/docs/diagnosis.md) y la sección 12.27.
+
+### Hitos de clientes y asistente
 
 El roadmap siguió en el plano de control y en Dot, con hitos M0–M20 (anfitrión de sesión, protocolo, daemon `stratumd`, aprobaciones, pausa, traspaso, conversación duradera, Desktop como cliente, la caja, el `companion`, computer use, rutinas, conectores, canales, memoria estructurada y el catálogo de conectores propios del `companion`). Su definición y estado están en `docs/PRD_STRATUM_DOT.md` (M0–M12 en sus secciones propias, M13–M20 en §23.11); las specs vinculantes que tocan el runtime, en §12.19–§12.25 de este documento.
 ---
 
 ## 10. Continuación del proyecto
 
-Los hitos 0–17 de la CLI están completos. Para cambios compartidos entre clientes,
+Los hitos 0–19 de la CLI están completos. Para cambios compartidos entre clientes,
 consultar la [arquitectura](docs/STRATUM_CLIENT_ARCHITECTURE.md) y el
 [contrato del daemon](docs/protocol.md). Las fases del asistente están en el
 [PRD de Dot, §23](docs/PRD_STRATUM_DOT.md).
@@ -2737,7 +2747,7 @@ Un comando es read-only según `readOnlyCommandVerdict` (`tools/readonly-command
 
 | Perfil | Toolset |
 |---|---|
-| `code` | todas salvo `INFRA_TOOLS` (`ssh_upload`, `ssh_download` y las de los Hitos 18–19 ya nombradas) |
+| `code` | todas salvo `INFRA_TOOLS` (transferencias SSH, las cuatro lecturas de infraestructura y `diagnosis`) |
 | `infra` | lectura, `exec`, web, memoria, `delegate_task`, `INFRA_TOOLS`, `mcp__*`; sin `write_file`/`edit_file` y con `test_evidence` oculta |
 | `full` | todas |
 | `auto` | `full` con infraestructura a la vista (inventario `ssh`, o `kubectl`/`docker`/`podman` en el PATH), `code` si no |
@@ -3029,9 +3039,77 @@ Stratum Desktop deja de ser un runtime aislado y pasa a ser un **cliente** de `s
 - **Cerrar un cliente no cierra nada.** Ni el daemon, ni sesiones, ni runs.
 - **Lo antiguo, una vez.** `stratum desktop import` traspasa las conversaciones de Desktop D1–D7 por el camino de §12.25; lo importado se redacta antes de publicarse.
 
+### 12.27 — Observación y diagnóstico de incidentes (Hitos 18 y 19)
+
+#### Contrato de observación
+
+Las herramientas de infraestructura se ofrecen al agente de código según §12.18. El perfil
+`code` las oculta. La detección de infraestructura activa el perfil `full` en `auto`.
+Elegir explícitamente `infra` o `full` también sirve en un equipo sin inventario ni Docker.
+Los agentes embebidos y los espacios confinados quedan fuera. Las lecturas pueden ir en
+paralelo, incluso en modo plan y en solo lectura. El destino común `target` admite `local`
+(por defecto) o `ssh:<alias>` del inventario. Nunca se sustituye un destino remoto por el local.
+
+| Herramienta | Entradas además de `target` | Resultado |
+|---|---|---|
+| `sys_inspect` | `sections?` (recursos, discos, procesos, escuchas), `limit?` | SO, tiempo encendido, CPU, carga, memoria, discos e inodos, procesos por CPU y RSS y sockets en escucha |
+| `net_probe` | `operation` (dns, tcp, tls, http, trace), `host?`, `port?`, `record?`, `server?`, `url?`, `timeoutMs?` | Una comprobación de un servicio. Registros DNS, conexión TCP, cadena y validación TLS, tiempos de HEAD sin redirecciones o saltos de la ruta |
+| `service_status` | `service` | Estado común, estado del gestor, PID y datos disponibles de systemd, Windows Services o launchd |
+| `log_query` | `source?` (system o file), `service?`, `path?`, `minutes?`, `severity?`, `limit?`, `rotations?` | Journal, Event Log, registro unificado o ficheros de log y sus rotaciones. Ventana relativa al destino y agrupación con contador antes de recortar |
+
+El resultado es JSON acotado con destino y fecha. Un dato ausente se señala con `null` o
+un aviso. Una conexión rechazada, un certificado vencido o un servicio caído son observaciones.
+Una lectura imposible, cancelada o vetada no acredita nada. Los parámetros no admiten comandos,
+cabeceras, credenciales ni listas de destinos. Las consultas nativas y las órdenes fijas se
+auditan sin las respuestas. Se respetan las guardas de rutas, los límites del backend, la
+redacción previa al truncado, `confirmAll` y la comprobación de clave SSH de §12.14 y §12.17.
+
+#### Contrato de `diagnosis`
+
+- Registro de sesión en serie. Cada acción se valida antes de cambiar el estado. Un rechazo
+  se devuelve como `tool_error` recuperable y deja intactos el registro y el informe.
+- `symptom` abre el incidente. `hypothesis` plantea una explicación comprobable, declara el lector
+  previsto en `check` y recibe un identificador H. `observe` relaciona la hipótesis con una
+  referencia E que emitió el runtime para una lectura real
+  del mismo incidente. La procedencia, el destino y el extracto los aporta el runtime antes
+  de cualquier anotación de plugins. No se admiten salidas inventadas, comandos mutantes,
+  trabajos en segundo plano, lecturas denegadas ni datos de otra sesión.
+- `confirm` y `refute` requieren una observación del tipo previsto, un motivo y que las
+  referencias citadas ya estén vinculadas a la misma hipótesis. Se admite corroboración
+  adicional de una causa confirmada antes de cerrar. Los descartes permanecen visibles.
+  `defer` registra una explicación sin verificar y el motivo. `remediation` exige una causa
+  confirmada y registra solo una propuesta. `close` requiere una causa respaldada y ninguna
+  hipótesis abierta. `inconclusive` permite terminar cuando faltan datos. `status` devuelve
+  el registro completo. Guardar la conclusión con `store_decision` requiere un turno
+  posterior que permita escribir en memoria.
+- El loop recuerda cada iteración qué está pendiente y qué se descartó, sin elevar texto de
+  logs al rol de sistema. El historial conserva el estado para reanudarlo. Mientras investiga
+  se fuerza la política de lectura, también para los hijos y todo el lote que abre el caso.
+  Los perfiles de triaje `sysdiag`, `netdiag`, `k8s` y `cloud-audit` solo observan, con un
+  presupuesto acotado. El padre recoge sus lecturas originales y conserva los veredictos.
+- `stratum run --diagnose` y `/diagnose` abren el caso antes de pedir la primera respuesta.
+  La protección abarca todo el turno, aunque se cierre el caso antes de la última llamada.
+  Si el usuario indica `ssh:<alias>`, las lecturas del host y las pruebas se limitan a esos
+  destinos. Sin alias, el prefijo `local` fija el equipo de la CLI como único destino.
+  Un fallo de transporte o de identidad SSH no es evidencia sobre el servicio.
+  En solicitudes naturales que piden explícitamente investigar sin cambios se puede activar
+  la protección antes del primer `symptom`. La vía explícita es independiente del idioma.
+- Se conservan las instantáneas en el historial y un par de llamada y resultado tras la
+  compresión si se perdió el registro abierto. El proveedor recibe recibos breves, salvo
+  en `status`. Solo las lecturas asociadas se recuperan como pruebas al reanudar.
+  La calibración del contexto considera el coste de los esquemas ofrecidos por separado.
+- Cada transición aceptada actualiza atómicamente `.stratum/incidents/<id>.md` en el proyecto
+  local, incluso en modo de solo lectura. Es un artefacto del runtime, como los planes. El
+  modelo no elige ni el nombre ni la carpeta. Se rechazan enlaces, se redactan datos sensibles
+  antes de guardar y se comunica cualquier fallo de persistencia. Nunca se escribe en el
+  servidor investigado. El informe separa síntoma, hechos, interpretación, descartes, causa
+  probable, propuestas y limitaciones.
+- El resultado final JSON incluye `incident.report` e `incident.status` (`open`, `closed` o
+  `inconclusive`) cuando existe un caso. La cancelación mantiene el estado alcanzado.
+
 ### 12.28 — Plugins en proceso (PL1–PL4)
 
-> Numeración: la §12.27 queda reservada para el Hito 18 (`sys_inspect`). Diseño y fases en `CLI-DOC/Plugins-Implementacion.md`; código en `src/plugins/`.
+> Diseño y fases en `CLI-DOC/Plugins-Implementacion.md`. Código en `src/plugins/`.
 
 Un plugin es código JavaScript que corre **en el proceso** de la sesión y se engancha al loop por hooks (`tool.before`, `tool.after`, `event`, `session.start`, `session.end`). No es un sandbox y no compite con MCP por las tools: es para lo que tiene que estar *dentro* del loop.
 

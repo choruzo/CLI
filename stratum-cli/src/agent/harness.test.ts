@@ -274,6 +274,25 @@ describe('ContextManager — usage tras tool results', () => {
     expect(cm.lastCalibration).toEqual({ promptTokens: 5000, proxyTokens: 10_000 });
   });
 
+  it('al crecer el historial no multiplica también los tokens del catálogo de herramientas', () => {
+    const cm = new ContextManager(100_000, 2);
+    const messages: import('./types.js').Message[] = [
+      { role: 'system', content: 's'.repeat(3500) },
+    ];
+    const tools = [
+      {
+        type: 'function' as const,
+        function: { name: 'example', description: 'd'.repeat(17500), parameters: {} },
+      },
+    ];
+    const fixed = Math.ceil(JSON.stringify(tools).length / 3.5);
+    cm.recordSent(messages, tools);
+    cm.recordUsage(1000 + fixed, messages);
+    messages.push({ role: 'user', content: 'u'.repeat(7000) });
+    expect(cm.usage(messages).used).toBe(3000 + fixed);
+    expect(cm.lastCalibration).toEqual({ promptTokens: 1000 + fixed, proxyTokens: 1000 });
+  });
+
   it('M11: la memoria de sesión que ya hay se mide en las mismas unidades que lo que se compacta', async () => {
     const cm = new ContextManager(100_000, 1, undefined, undefined, 0.8);
     const memory = 'm'.repeat(3_500); // ≈ 1 000 tokens de memoria de sesión

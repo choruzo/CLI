@@ -55,6 +55,10 @@ export const commandDefinitions = {
       )
       .option('--read-only', 'observation only: no file writes and only read-only commands')
       .option(
+        '--diagnose',
+        'investigate an incident read-only and save the local report in .stratum/incidents/',
+      )
+      .option(
         '--output-format <format>',
         'stdout format: text (default) | json | stream-json (JSON Lines)',
         'text',

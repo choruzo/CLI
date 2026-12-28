@@ -23,6 +23,7 @@ import { DELEGATE_TASK_TOOL } from './agent/delegate.js';
 import { QUESTION_TOOL } from './question.js';
 import { TODO_TOOL } from './todo.js';
 import { TEST_EVIDENCE_TOOL } from './tdd.js';
+import { DIAGNOSIS_TOOL, isObservation } from './infra/names.js';
 import { READ_SKILL_TOOL } from './skills/read-skill.js';
 import { describeRoutineProposal, PROPOSE_ROUTINE_TOOL } from './routines/propose.js';
 import { describeWatchProposal, PROPOSE_WATCH_TOOL } from './watches/propose.js';
@@ -185,6 +186,7 @@ export function isToolVisibleForProfile(name: string, filter?: ToolsetFilter): b
   if (
     filter.isSubagent &&
     (name === DELEGATE_TASK_TOOL ||
+      name === DIAGNOSIS_TOOL ||
       name === QUESTION_TOOL ||
       name === TODO_TOOL ||
       isBrowserTool(name))
@@ -1122,6 +1124,10 @@ export class ToolDispatcher {
 
 /** Descripción legible de una tool call para el prompt de confirmación. */
 export function describeCall(call: ToolCallReady): string {
+  if (isObservation(call.name)) {
+    const { target, ...query } = call.input;
+    return `${call.name} [${typeof target === 'string' ? target.trim() : 'local'}]: ${JSON.stringify(redact(query))}`;
+  }
   // `exec` y tools SSH (§12.14): el dónde va primero — antes de saber *qué* se
   // ejecuta, el usuario necesita saber *dónde*.
   if (call.name === 'exec' && typeof call.input.command === 'string') {

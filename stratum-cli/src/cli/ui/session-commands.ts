@@ -29,6 +29,11 @@ export const SESSION_COMMANDS: SessionCommand[] = [
     hasArgs: true,
   },
   {
+    name: '/diagnose',
+    description: 'Investiga un incidente en solo lectura y guarda el informe local',
+    hasArgs: true,
+  },
+  {
     name: '/memory show',
     description: 'Muestra el contenido del STRATUM.md activo',
     hasArgs: false,
@@ -414,7 +419,7 @@ export const COMMAND_GROUPS: ReadonlyArray<{ title: string; commands: readonly s
   },
   {
     title: 'Planificar y delegar',
-    commands: ['/plan', '/init', '/agents', '/agent', '/subagents'],
+    commands: ['/plan', '/diagnose', '/init', '/agents', '/agent', '/subagents'],
   },
   {
     title: 'Modelo y provider',

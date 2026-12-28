@@ -1184,6 +1184,20 @@ nada, se encola y el agente lo incorpora en su siguiente punto seguro.
 La UI se suscribe a `agent.inbox` (como a los jobs), no a un evento del turno. `stratum run` escribe
 `[agent received N user updates]` por stderr. En Stratum Desktop todavía no hay steering.
 
+### 5.13 Diagnóstico de incidentes (Hitos 18 y 19)
+
+`/diagnose <síntoma y destino>` inicia un turno de solo lectura y crea el informe local.
+En un plan activo se indica que el comando se usa fuera del plan. Si el perfil oculta
+`diagnosis`, se explica cómo cambiar a `/profile infra` y comprobar el agente activo.
+
+- Las lecturas usan las tarjetas normales y conservan el destino SSH. El resumen muestra
+  el identificador de evidencia y el estado, el número de eventos y grupos o el tiempo
+  de la comprobación. El texto de los logs se consulta en el detalle.
+- `diagnosis` muestra la acción, la hipótesis y la referencia de lectura cuando corresponda.
+  Al abrir o terminar el caso indica el estado y la ruta relativa al proyecto local.
+- `stratum run --diagnose` escribe el progreso en stderr. Con `--output-format json` o
+  `stream-json`, el resultado final incluye `incident.report` e `incident.status`.
+
 ## 6. Paleta de Colores
 
 La paleta es **fija** (no adapta light/dark mode — es una terminal UI, siempre oscura).

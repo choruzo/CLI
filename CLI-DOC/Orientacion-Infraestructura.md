@@ -1,6 +1,6 @@
 # Orientación a infraestructura — análisis y roadmap propuesto
 
-**Fecha:** 2026-09-12 · **Estado:** bloque 1 implementado como Hito 16 (2026-09-15, spec en §12.17 de `STRATUM_PROJECT_DEFINITION.md`) y bloque 2 como Hito 17 (2026-09-23, spec en §12.18); bloques 3–5 pendientes
+**Actualización del 27 de diciembre de 2026.** La CLI implementa los hitos 16–19. Las secciones 12.17, 12.18 y 12.27 de la [definición](../STRATUM_PROJECT_DEFINITION.md) recogen los contratos. La [guía de diagnóstico](../stratum-cli/docs/diagnosis.md) detalla las lecturas locales y SSH y el informe de incidentes. Queda el Hito 20.
 **Punto de partida:** Hito 14 cerrado (709 tests verdes). La investigación `gentle-pi` está agotada: no queda nada pendiente de ella.
 
 Este documento responde a una pregunta: *dado que la base del CLI es sólida, ¿qué le falta a Stratum para ser una herramienta orientada a infraestructura* — nube y local, revisión de bugs, depuración de redes, fallos de sistema operativo y virtualización?
@@ -390,7 +390,7 @@ Las cuatro preguntas de diseño que condicionaban el Hito 16, resueltas el 2026-
 
 ### 11.4 `diagnosis` se registra bajo condición de infraestructura
 
-**Decisión:** la tool se registra solo si la sesión tiene infraestructura a la vista — hay inventario `ssh`, o `kubectl` / `docker` en el `PATH`.
+**Decisión vigente.** El perfil `auto` ofrece `diagnosis` si existe inventario SSH o se detectan `kubectl`, `docker` o `podman` en el `PATH`. La elección explícita de `infra` o `full` también permite diagnosticar el equipo local sin inventario. El perfil `code` oculta las cinco herramientas.
 
 **Motivo:** es el mismo criterio que ya se aplica a las tools SSH (sin hosts, no se registran). El razonamiento de `test_evidence` con `tools.testCommand` —*exigir evidencia sin un comando que ejecutar invita a inventarla*— aquí aplica solo a medias: el diagnóstico no necesita un comando configurado, porque las observaciones salen de tools read-only que ya existen. Pero registrarla en una sesión de escribir código es ruido puro: una tool más en el schema que el modelo puede invocar sin sentido. Sin infraestructura a la vista, no hay incidente que diagnosticar.
 

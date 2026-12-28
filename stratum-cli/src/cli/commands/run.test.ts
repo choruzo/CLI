@@ -7,6 +7,7 @@ const mockState = vi.hoisted(() => {
     loadConfig: vi.fn(() => ({ mcp: { servers: [], heartbeatInterval: 30000 } })),
     registerBuiltinTools: vi.fn(),
     agentRun: vi.fn(),
+    getIncident: vi.fn(),
     getContextUsage: vi.fn(() => ({ used: 1, max: 10, pct: 10 })),
     sessionUsage: vi.fn(() => ({
       llmCalls: 1,
@@ -32,6 +33,7 @@ const mockState = vi.hoisted(() => {
       }));
       this.registerBuiltinTools.mockReset();
       this.agentRun.mockReset();
+      this.getIncident.mockReset();
       this.getContextUsage.mockReset();
       this.getContextUsage.mockImplementation(() => ({ used: 1, max: 10, pct: 10 }));
       this.sessionUsage.mockReset();
@@ -104,6 +106,10 @@ vi.mock('../../agent/core.js', () => ({
 
     getSessionUsage() {
       return mockState.sessionUsage();
+    }
+
+    getIncident() {
+      return mockState.getIncident();
     }
 
     getActiveProfile() {
@@ -379,6 +385,7 @@ describe('runCommand — --output-format (UX-3)', () => {
     expect(payload['usage']).toMatchObject({ turns: 1 });
     // Sin `--then` no hay array de turnos.
     expect(payload).not.toHaveProperty('turns');
+    expect(payload).not.toHaveProperty('incident');
     expect(exit).not.toHaveBeenCalled();
   });
 
@@ -418,6 +425,53 @@ describe('runCommand — --output-format (UX-3)', () => {
     const results = parsed.filter((p) => p['type'] === 'result');
     expect(results.map((r) => r['text'])).toEqual(['uno', 'dos']);
   });
+
+  it.each(['json', 'stream-json'])(
+    '--diagnose publica el estado y la ruta local en %s',
+    async (format) => {
+      const incident = {
+        report: '.stratum/incidents/inc_20261227_7dda15ed0bab1234.md',
+        status: 'closed',
+      };
+      mockState.getIncident.mockReturnValue(incident);
+      mockState.agentRun.mockImplementationOnce(async function* () {
+        yield { type: 'text_delta' as const, delta: 'Reviso el servicio.' };
+        yield { type: 'tool_call_start' as const, id: 'd', name: 'diagnosis', input_so_far: '{}' };
+        yield {
+          type: 'tool_result' as const,
+          id: 'd',
+          name: 'diagnosis',
+          result: JSON.stringify(incident),
+        };
+        yield { type: 'text_delta' as const, delta: 'Resul' };
+        yield { type: 'text_delta' as const, delta: 'tado' };
+        yield { type: 'done' as const, stopReason: 'stop' as const };
+      } as never);
+      const { stdout } = setupProcess();
+      const { runCommand } = await import('./run.js');
+      await runCommand.parseAsync(['portal lento', '--diagnose', '--output-format', format], {
+        from: 'user',
+      });
+      expect(mockState.agentRun.mock.calls[0]?.[1]).toMatchObject({ diagnose: 'portal lento' });
+      expect(JSON.parse(stdoutLines(stdout).at(-1)!)).toMatchObject({
+        type: 'result',
+        incident,
+        text: 'Reviso el servicio.\n\nResultado',
+      });
+    },
+  );
+
+  it.each(['--code', '--plan', '--background'])(
+    '--diagnose rechaza %s antes de arrancar la sesión',
+    async (flag) => {
+      setupProcess();
+      const { runCommand } = await import('./run.js');
+      await expect(
+        runCommand.parseAsync(['incidente', '--diagnose', flag], { from: 'user' }),
+      ).rejects.toMatchObject({ code: 1 });
+      expect(mockState.loadConfig).not.toHaveBeenCalled();
+    },
+  );
 
   it('rechaza un formato desconocido antes de cargar la config', async () => {
     const { stderr, exit } = setupProcess();

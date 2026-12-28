@@ -6,6 +6,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 > Las versiones anteriores a la 0.2.1-beta.0 solo existen como tags de git: la primera publicación en npm fue la 0.2.1-beta.0.
 
+## [Sin publicar]
+
+### Añadido
+
+- **Observación de infraestructura (Hito 18).** `sys_inspect`, `service_status`, `log_query` y `net_probe` consultan el equipo local o un destino SSH del inventario. Devuelven datos estructurados y respetan las políticas de entorno, auditoría y solo lectura.
+- **[Diagnóstico de incidentes](docs/diagnosis.md) (Hito 19).** `stratum run --diagnose` y `/diagnose` permiten contrastar hipótesis con lecturas verificadas, conservar descartes al reanudar y actualizar automáticamente un informe en `.stratum/incidents/` del proyecto local. La salida JSON incluye el estado y la ruta. Se incorporan los perfiles de triaje `sysdiag`, `netdiag`, `k8s` y `cloud-audit`.
+
+### Corregido
+
+- La estimación de contexto contabiliza por separado las herramientas ofrecidas. Así evita comprimir de nuevo el historial al atribuir el coste fijo de los esquemas a cada mensaje nuevo.
+
 ## [0.22.0] — 2026-12-27
 
 - Los comandos cargan sus dependencias al usarlas. En Windows, la mediana de arranque hasta el primer prompt del chat pasó de 1941 a 1071 ms en cinco aperturas con proveedor simulado. [Mediciones y método](docs/benchmark-startup.md).

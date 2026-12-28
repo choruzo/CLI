@@ -58,6 +58,7 @@ stratum run --plan "Refactoriza el módulo de autenticación"
 | Provider router | Fallback automático entre providers, health check en background, `/provider` en sesión |
 | Tools built-in | `read_file`, `write_file`, `edit_file`, `glob`, `list_directory`, `grep`, `exec`, `web_search`, `web_fetch`, `question` |
 | SSH nativo | `exec` con `target: "ssh:<alias>"`, `ssh_upload`, `ssh_download` sobre `ssh2` — nunca invoca el binario `ssh` del sistema |
+| [Diagnóstico de incidentes](docs/diagnosis.md) | Lecturas en paralelo de sistema, servicios, logs y red. Hipótesis contrastadas e informe en `.stratum/incidents/` |
 | Confirmación destructiva | Interactiva en `chat`, readline en `run`, deny automático sin TTY |
 | Cliente MCP | Arranque lazy/eager, heartbeat, backoff, carpeta gestionada `~/.stratum/mcp/` |
 | Memoria en 3 capas | `STRATUM.md` · `decisions.json` · índice semántico `vectors.db` |
@@ -133,6 +134,14 @@ La primera conexión muestra el fingerprint y pregunta (TOFU); después verifica
 
 La búsqueda semántica de memoria (capa 3) usa `@xenova/transformers`, `better-sqlite3` y `sqlite-vec`, declaradas como `optionalDependencies`. Si su compilación nativa falla o las omites, Stratum **sigue funcionando**: el índice degrada a una búsqueda brute-force en JS y `decisions.json` nunca se pierde.
 
+### Investigar un incidente sin aplicar cambios
+
+```sh
+stratum run --diagnose "El servidor ssh:prod-web va lento desde esta mañana. Investiga portal.service sin modificar nada."
+```
+
+La CLI activa la política de solo lectura y guarda el informe en `.stratum/incidents/` del proyecto local. En chat, usa `/profile infra` y `/diagnose <síntoma y destino>`. Para investigar el equipo actual, indica `local`. La [guía de diagnóstico](docs/diagnosis.md) explica cómo verificar la evidencia y reanudar una investigación.
+
 ## Comandos
 
 ```
@@ -140,6 +149,7 @@ stratum chat                            Sesión interactiva
 stratum chat --resume <id>              Reanuda una sesión guardada
 stratum run "<tarea>"                   Tarea one-shot
 stratum run --plan "<tarea>"            Modo plan-and-execute
+stratum run --diagnose "<síntoma>"      Diagnóstico de solo lectura con informe local
 stratum run "<tarea>" --then "<otra>"   Turnos siguientes en la misma sesión (repetible)
 stratum run --allow-destructive "..."   Aprueba tools destructivas automáticamente
 stratum run --deny-destructive "..."    Deniega tools destructivas automáticamente

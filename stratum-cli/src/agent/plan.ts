@@ -8,6 +8,7 @@
  */
 import type { Plan, PlanStep, PlanStepStatus } from './types.js';
 import { JOB_TOOLS } from '../jobs/types.js';
+import { DIAGNOSIS_TOOL, OBSERVATION_TOOLS } from '../tools/infra/names.js';
 
 /**
  * Allowlist de tools en Fase 1 (planificación, read-only). Cualquier tool fuera
@@ -15,6 +16,8 @@ import { JOB_TOOLS } from '../jobs/types.js';
  * mientras el modo es 'plan'. MCP de escritura queda fuera por exclusión.
  */
 export const PLAN_ALLOWLIST: ReadonlySet<string> = new Set([
+  ...OBSERVATION_TOOLS,
+  DIAGNOSIS_TOOL,
   'read_file',
   'glob',
   'list_directory',

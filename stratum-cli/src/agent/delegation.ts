@@ -31,6 +31,7 @@ import { getLogger } from '../logging/index.js';
 import { redactText } from '../security/redact-output.js';
 import type { SessionEnv } from '../runtime/session-env.js';
 import type { PluginHost } from '../plugins/host.js';
+import type { EvidenceSink } from './incident.js';
 
 const log = getLogger('agent').child('subagent');
 
@@ -58,6 +59,7 @@ export interface DelegationJob {
 }
 
 export interface DelegationContext {
+  evidenceSink?: EvidenceSink;
   registry: ToolRegistry;
   config: StratumConfig;
   signal: AbortSignal;
@@ -249,6 +251,7 @@ export async function* executeDelegations(
             approvalGrants: opts?.approvalGrants,
             // Hito 17: el hijo hereda el modo read-only y el plan aprobado del padre.
             readOnly: opts?.readOnly,
+            diagnosisTargets: opts?.diagnosisTargets,
             planApproved: opts?.planApproved,
             jobs: opts?.jobs,
             inbox: opts?.inbox,
@@ -261,6 +264,7 @@ export async function* executeDelegations(
             env: ctx.env,
             diagnostics: ctx.diagnostics,
             plugins: ctx.plugins,
+            evidenceSink: ctx.evidenceSink,
             trace: opts?.trace?.child(job.subId),
           });
         } catch (err) {

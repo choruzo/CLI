@@ -7,6 +7,7 @@
 import { toolFamily, shortLabel } from './tool-groups.js';
 import type { ToolCallState } from './ToolCallBlock.js';
 import { formatInput, primaryArg } from './tool-arg-label.js';
+import { DIAGNOSIS_TOOL, isObservation } from '../../tools/infra/names.js';
 
 export type ToolIntent = 'terminal' | 'diff' | 'read' | 'search' | 'web' | 'other';
 
@@ -134,9 +135,74 @@ export function cardLabel(state: ToolCallState): string {
   return formatInput(state);
 }
 
+const incidentActions: Record<string, string> = {
+  hypothesis: 'hipótesis',
+  observe: 'observación',
+  confirm: 'confirmada',
+  refute: 'descartada',
+  defer: 'sin verificar',
+  remediation: 'propuesta',
+};
+
+/** Solo metadatos de la consulta. Nunca mostrar una línea de log como etiqueta. */
+export function observationSummary(name: string, output: string, hostTag?: string): string | null {
+  try {
+    const data = JSON.parse(output.split('\n', 1)[0]!);
+    if (name === DIAGNOSIS_TOOL) {
+      if (!data.report) return 'sin incidente';
+      const last = data.incident?.entries?.at(-1);
+      if (data.status === 'open' && data.action !== 'status' && last?.hypothesis) {
+        return [
+          incidentActions[last.action] ?? last.action,
+          last.hypothesis,
+          last.evidence?.id,
+          last.check,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      }
+      const status =
+        data.status === 'closed'
+          ? 'cerrado'
+          : data.status === 'inconclusive'
+            ? 'inconcluso'
+            : 'abierto';
+      return `${status} · ${data.report}`;
+    }
+    const summary =
+      name === 'log_query'
+        ? `${data.matched} ${data.matched === 1 ? 'evento' : 'eventos'} · ${data.distinct} ${data.distinct === 1 ? 'grupo' : 'grupos'}`
+        : name === 'net_probe'
+          ? [
+              data.operation,
+              data.status ??
+                data.reason ??
+                (data.ok === true ? 'ok' : data.ok === false ? 'fallo' : null),
+              `${data.elapsedMs} ms`,
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : name === 'sys_inspect'
+            ? data.platform
+            : data.state;
+    return (
+      [data.evidenceId, data.target === hostTag ? null : data.target, summary]
+        .filter(Boolean)
+        .join(' · ') || null
+    );
+  } catch {
+    return null;
+  }
+}
+
 /** Resumen de una línea (`+1 −1`, `3 líneas`, «en segundo plano»); null si no aporta nada. */
 export function cardSummary(state: ToolCallState): string | null {
   if (state.status !== 'completed' || !state.output) return null;
+  if (state.name === DIAGNOSIS_TOOL || isObservation(state.name)) {
+    const target = state.input?.target;
+    const hostTag = typeof target === 'string' && target.startsWith('ssh:') ? target : undefined;
+    return observationSummary(state.name, state.output, hostTag);
+  }
   const intent = toolIntent(state.name);
   if (intent === 'diff') {
     const stats = diffStats(state.output);

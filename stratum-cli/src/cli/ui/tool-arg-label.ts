@@ -73,6 +73,15 @@ function truncateLabel(value: string): string {
 /** Lo que identifica la llamada (el comando, la ruta…), ya recortado. */
 export function formatInput(state: ToolCallLike): string {
   const src = state.input ?? {};
+  if (state.name === 'diagnosis')
+    return [src.action, src.hypothesis, src.evidence].filter(Boolean).join(' · ');
+  if (state.name === 'net_probe')
+    return truncateLabel([src.operation, src.url ?? src.host, src.port].filter(Boolean).join(' '));
+  if (state.name === 'service_status') return truncateLabel(labelOf(src.service));
+  if (state.name === 'sys_inspect')
+    return truncateLabel(Array.isArray(src.sections) ? src.sections.join(', ') : 'sistema');
+  if (state.name === 'log_query')
+    return truncateLabel(`${src.path ?? src.service ?? 'sistema'} · ${src.minutes ?? 15} min`);
   const keys = Object.keys(src);
   if (keys.length === 0) return '';
 

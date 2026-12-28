@@ -13,6 +13,8 @@ import type {
   PlanDecision,
 } from '../../agent/types.js';
 import { PLAN_MODE_PROMPT } from '../../agent/plan.js';
+import { DIAGNOSIS_TOOL, isObservation } from '../../tools/infra/names.js';
+import { observationSummary } from '../ui/tool-card.js';
 import type { TurnUsage } from '../../agent/usage.js';
 import { makeCliQuestionAsker } from '../ask-questions.js';
 import { loadConfig } from '../../config/loader.js';
@@ -60,6 +62,7 @@ export const runCommand = commandDefinitions.run()
         logLevel?: string;
         debug?: boolean;
         readOnly?: boolean;
+        diagnose?: boolean;
         profile?: string;
         infra?: boolean;
         code?: boolean;
@@ -80,6 +83,23 @@ export const runCommand = commandDefinitions.run()
       }
       const jsonMode = outputFormat !== 'text';
 
+      if (opts.diagnose) {
+        if (
+          opts.plan ||
+          opts.background ||
+          opts.delegate ||
+          opts.agent === COMPANION_AGENT ||
+          opts.code ||
+          opts.profile?.trim().toLowerCase() === 'code'
+        ) {
+          process.stderr.write(
+            '[fatal] --diagnose necesita una sesión local de infraestructura sin --plan, --delegate ni --background.\n',
+          );
+          process.exit(1);
+        }
+        opts.readOnly = true;
+        if (!opts.profile && !opts.infra) opts.infra = true;
+      }
       const profileFlag = sessionProfileFlag(opts);
       if (!profileFlag.ok) {
         process.stderr.write(`[fatal] ${profileFlag.error}\n`);
@@ -395,6 +415,7 @@ export const runCommand = commandDefinitions.run()
       const followUps = opts.then ?? [];
       /** Texto y `stopReason` del turno en curso (para el `result` de un corte). */
       let turnText = '';
+      let separateAfterObservation = false;
       let turnStop: string | null = null;
       /** El `result` de `json` se escribe una sola vez, antes del teardown o en un corte. */
       let jsonResultWritten = false;
@@ -404,6 +425,7 @@ export const runCommand = commandDefinitions.run()
         text,
         usage: agent.getSessionUsage(),
         sessionId: host.sessionId,
+        incident: agent.getIncident(),
       });
       emitFinalJson = (): void => {
         if (outputFormat !== 'json' || jsonResultWritten) return;
@@ -512,6 +534,15 @@ export const runCommand = commandDefinitions.run()
           steer?.observe(event);
           switch (event.type) {
             case 'text_delta':
+              // El informe de un turno puede alternar progreso, lecturas y
+              // conclusión. No unir la última palabra de una ronda a la siguiente.
+              if (separateAfterObservation && event.delta) {
+                if (turnText && !turnText.endsWith('\n') && !event.delta.startsWith('\n')) {
+                  finalText += '\n\n';
+                  turnText += '\n\n';
+                }
+                separateAfterObservation = false;
+              }
               finalText += event.delta;
               turnText += event.delta;
               break;
@@ -524,6 +555,9 @@ export const runCommand = commandDefinitions.run()
               break;
 
             case 'tool_call_start':
+              if (event.name === DIAGNOSIS_TOOL || isObservation(event.name)) {
+                separateAfterObservation = true;
+              }
               if (!toolStartTimes.has(event.id)) {
                 toolStartTimes.set(event.id, Date.now());
                 process.stderr.write(`${toolLabel} ${event.name}: ...\n`);
@@ -536,6 +570,9 @@ export const runCommand = commandDefinitions.run()
                 1000
               ).toFixed(1);
               const label =
+                (event.name === DIAGNOSIS_TOOL || isObservation(event.name)
+                  ? observationSummary(event.name, event.result)
+                  : null) ||
                 summarizeInput(
                   (() => {
                     try {
@@ -544,7 +581,8 @@ export const runCommand = commandDefinitions.run()
                       return {};
                     }
                   })(),
-                ) || event.result.slice(0, 60);
+                ) ||
+                event.result.slice(0, 60);
               process.stderr.write(`${toolLabel} ${event.name}: ${label}  (${duration}s)\n`);
               toolStartTimes.delete(event.id);
               break;
@@ -666,13 +704,7 @@ export const runCommand = commandDefinitions.run()
          */
         const closeTurn = (stopReason: string, text: string): void => {
           if (!jsonMode) return;
-          const result = {
-            type: 'result' as const,
-            stopReason,
-            text,
-            usage: agent.getSessionUsage(),
-            sessionId: host.sessionId,
-          };
+          const result = sessionResult(stopReason, text);
           turnResults.push(result);
           if (outputFormat === 'stream-json') {
             process.stdout.write(JSON.stringify(result) + '\n');
@@ -694,12 +726,14 @@ export const runCommand = commandDefinitions.run()
               if (!jsonMode) finalText += '\n\n';
             }
             turnText = '';
+            separateAfterObservation = false;
             turnStop = null;
             bridge?.expectRun({
               mode: planMode ? 'plan' : 'normal',
               input: turnInput === input ? task : turnInput,
             });
-            for await (const event of host.run(turnInput, turn)) {
+            const options = opts.diagnose && index === 0 ? { ...turn, diagnose: task } : turn;
+            for await (const event of host.run(turnInput, options)) {
               handleEvent(event);
             }
             closeTurn(turnStop ?? 'stop', turnText);

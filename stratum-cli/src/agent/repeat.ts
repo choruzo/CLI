@@ -15,12 +15,14 @@
  */
 import { isJobTool } from '../jobs/types.js';
 import { canonicalJson } from '../tools/canonical-json.js';
+import { OBSERVATION_TOOLS } from '../tools/infra/names.js';
 
 const callKey = (name: string, input: unknown): string =>
   `${name}:${JSON.stringify(canonicalJson(input ?? null))}`;
 
 /** Tools que solo observan: repetirlas sin un cambio entre medias no aporta nada. */
 export const OBSERVING_TOOLS: ReadonlySet<string> = new Set([
+  ...OBSERVATION_TOOLS,
   'read_file',
   'glob',
   'grep',

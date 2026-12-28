@@ -14,6 +14,7 @@ import { JOB_TOOLS } from '../jobs/types.js';
 import { isScreenTool, SCREEN_READ_TOOLS } from './screen/names.js';
 import { mcpToolName } from './mcp/names.js';
 import { BROWSER_READ_TOOLS, isBrowserTool } from './browser/names.js';
+import { DIAGNOSIS_TOOL, isObservation } from './infra/names.js';
 
 export type EnvironmentTier = 'production' | 'staging' | 'development';
 export type EnvironmentPolicy = 'allow' | 'ask' | 'confirm-always';
@@ -140,6 +141,8 @@ export interface CallEffects {
 const LOCAL_READERS = new Set(['read_file', 'glob', 'list_directory', 'grep']);
 /** Tools que solo consultan fuera de cualquier target (red pública, memoria). */
 const PURE_READERS = new Set([
+  // Estado del incidente y su informe local de sesión. Nunca ejecuta una remediación.
+  DIAGNOSIS_TOOL,
   'web_search',
   'web_fetch',
   'recall_decisions',
@@ -220,6 +223,11 @@ export function callEffects(
   }
   if (LOCAL_READERS.has(name)) {
     return { known: true, mutating: false, targets: [{ target: 'local', mutating: false }] };
+  }
+  if (isObservation(name)) {
+    const parsed = parseTarget(str(input.target));
+    const target = parsed.ok ? formatTarget(parsed.target) : 'local';
+    return { known: true, mutating: false, targets: [{ target, mutating: false }] };
   }
   if (PURE_READERS.has(name)) return { known: true, mutating: false, targets: [] };
   if (LOCAL_WRITERS.has(name)) {
@@ -311,7 +319,8 @@ export function describeEnvironmentRules(env: ResolvedEnvironment): string {
  * contexto de la barra de estado.
  */
 export function targetOfCall(name: string, rawInput: string): string | null {
-  if (name !== 'exec' && name !== 'ssh_upload' && name !== 'ssh_download') return null;
+  if (name !== 'exec' && !isObservation(name) && name !== 'ssh_upload' && name !== 'ssh_download')
+    return null;
   let input: Record<string, unknown>;
   try {
     const parsed: unknown = JSON.parse(rawInput);
@@ -320,7 +329,7 @@ export function targetOfCall(name: string, rawInput: string): string | null {
   } catch {
     return null;
   }
-  if (name === 'exec') {
+  if (name === 'exec' || isObservation(name)) {
     const target = parseTarget(str(input.target));
     return target.ok ? formatTarget(target.target) : null;
   }

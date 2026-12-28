@@ -82,6 +82,7 @@ export interface RunSubagentOptions {
   skills?: SkillRegistry;
   /** Hito 17 — modo read-only del padre: el hijo nunca puede escribir por él. */
   readOnly?: boolean;
+  diagnosisTargets?: readonly string[];
   /**
    * Jobs en segundo plano de la sesión. El hijo los crea con su propio scope
    * (su id) y solo ve los suyos; quien lo lanza cierra ese scope al terminar.
@@ -104,6 +105,7 @@ export interface RunSubagentOptions {
   diagnostics?: DiagnosticsProvider;
   /** PL1 — plugins de la sesión: el hijo pasa por los mismos vetos que el padre. */
   plugins?: PluginHost;
+  evidenceSink?: import('./incident.js').EvidenceSink;
 }
 
 function pad2(n: number): string {
@@ -187,6 +189,7 @@ async function runSubagentWithin(
 
   // Signal encadenado: cancelación del padre + pared de tiempo del presupuesto.
   const budget = resolveSubagentBudget(profile, config.agents);
+  const readOnly = opts.readOnly === true || profile.readOnly === true;
   let signal = parentSignal;
   if (timeLimit) signal = AbortSignal.any([parentSignal, timeLimit]);
 
@@ -225,7 +228,7 @@ async function runSubagentWithin(
         providerName: router.providerName,
         isSubagent: true,
         skills: opts.skills?.promptBlock(),
-        readOnly: opts.readOnly,
+        readOnly,
         cwd: env.cwd,
         guides: prepareGuideIndex(
           config,
@@ -254,6 +257,7 @@ async function runSubagentWithin(
       env,
       diagnostics: opts.diagnostics,
       plugins: opts.plugins,
+      evidenceSink: opts.evidenceSink,
       pluginAgent: { kind: 'subagent', profile: profile.name, id: task.id },
     },
   );
@@ -269,7 +273,8 @@ async function runSubagentWithin(
     ),
     onConfirmDestructive: opts.onConfirmDestructive,
     approvalGrants: opts.approvalGrants,
-    readOnly: opts.readOnly,
+    readOnly,
+    diagnosisTargets: opts.diagnosisTargets,
     planApproved: opts.planApproved,
     // Jobs en segundo plano: el mismo manager de la sesión, con scope propio.
     jobs: opts.jobs,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { ModelVision, StratumConfig } from '../config/schema.js';
 import type { ScreenshotBuffer } from './screenshots.js';
 import type { BrowserManager } from '../browser/manager.js';
@@ -78,6 +79,15 @@ import { formatJobNotificationLine, formatJobNotifications } from '../tools/jobs
 import { SUPERSEDED_BY_STEERING, formatRuntimeUpdates, isRuntimeUpdatesMessage } from './inbox.js';
 import type { JobNotification } from '../jobs/types.js';
 import { TEST_EVIDENCE_TOOL } from '../tools/tdd.js';
+import { DIAGNOSIS_TOOL } from '../tools/infra/names.js';
+import {
+  applyIncidentPrompt,
+  DIAGNOSIS_GUIDE,
+  IncidentLedger,
+  presentEvidence,
+  incidentPromptMessage,
+  type EvidenceSink,
+} from './incident.js';
 import {
   TddError,
   TddLedger,
@@ -278,6 +288,8 @@ export class ContextManager {
    * (null = sin dato todavía → se usa el proxy chars/3.5 sin corregir).
    */
   private tokenRatio: number | null = null;
+  /** Coste fijo del catálogo ofrecido. No crece al incorporar resultados. */
+  private toolTokens = 0;
   private calibrationSample: { promptTokens: number; proxyTokens: number } | null = null;
 
   /** Modo de compresión activo (F6). 'conservative' sube el umbral y conserva más rondas. */
@@ -327,9 +339,8 @@ export class ContextManager {
   /**
    * Factor que corrige el proxy chars/3.5 con el último `usage` real (1 sin
    * dato): tokens reales por token del proxy, el mismo que `estimateCalibrated`.
-   * Se multiplica por `chars / 3.5`, no por chars. Como `prompt_tokens` incluye
-   * las tools y el proxy solo los mensajes, el factor las absorbe: no sirve para
-   * repartir por capas (ver `lastCalibration`).
+   * Se multiplica por el proxy de mensajes más el catálogo ofrecido.
+   * `lastCalibration` mantiene el desglose de solo mensajes para M11.
    */
   get calibration(): number {
     return this.tokenRatio ?? 1;
@@ -375,15 +386,19 @@ export class ContextManager {
    */
   forgetLastUsage(): void {
     this.lastPromptTokens = null;
+    this.toolTokens = 0;
+    this.lastSent = null;
   }
 
   /** El loop manda `messages` al modelo (antes de añadir la respuesta). */
   recordSent(messages: Message[], tools: ToolSchema[] = [], model = this.model ?? ''): void {
+    const definitions = JSON.stringify(tools);
+    this.toolTokens = tools.length ? Math.ceil(definitions.length / 3.5) : 0;
     this.lastSent = {
       count: messages.length,
       system: messages[0],
       last: messages[messages.length - 1],
-      tools: JSON.stringify(tools),
+      tools: definitions,
       model,
     };
   }
@@ -409,7 +424,9 @@ export class ContextManager {
     if (messages) {
       const chars = this.estimateFromChars(messages);
       if (chars > 0 && promptTokens > 0) {
-        this.tokenRatio = promptTokens / chars;
+        // El provider cuenta las definiciones una vez. Absorberlas en la
+        // pendiente volvería a cobrarlas por cada nueva línea del historial.
+        this.tokenRatio = promptTokens / (chars + this.toolTokens);
         this.calibrationSample = { promptTokens, proxyTokens: chars };
       }
       log.debug('context calibration', { promptTokens, proxy: chars, ratio: this.tokenRatio });
@@ -420,7 +437,7 @@ export class ContextManager {
   private estimateFromChars(messages: Message[]): number {
     let chars = 0;
     for (const msg of messages) {
-      if (msg.content) chars += msg.content.length;
+      if (msg.content) chars += incidentPromptMessage(msg).content!.length;
       if (msg.tool_calls) {
         for (const tc of msg.tool_calls) {
           chars += tc.function.name.length + tc.function.arguments.length;
@@ -440,9 +457,7 @@ export class ContextManager {
    * sola tool ha metido un cuarto de la ventana de contexto desde el último usage.
    */
   usage(messages: Message[]): { used: number; max: number; pct: number; estimated: boolean } {
-    const rawChars = this.estimateFromChars(messages);
-    // Proxy corregido con el tokenizador real del modelo cuando hay calibración.
-    const fromChars = this.tokenRatio !== null ? Math.ceil(rawChars * this.tokenRatio) : rawChars;
+    const fromChars = this.estimateCalibrated(messages);
     const real = this.lastPromptTokens;
 
     const used = real !== null ? Math.max(real, fromChars) : fromChars;
@@ -456,7 +471,7 @@ export class ContextManager {
 
   /** Proxy por chars corregido con la calibración del tokenizador real. */
   private estimateCalibrated(messages: Message[]): number {
-    const raw = this.estimateFromChars(messages);
+    const raw = this.estimateFromChars(messages) + this.toolTokens;
     return this.tokenRatio !== null ? Math.ceil(raw * this.tokenRatio) : raw;
   }
 
@@ -483,6 +498,10 @@ export class ContextManager {
     trace?: TraceScope,
     prefix?: CompressionPrefix,
   ): Promise<CompressionResult> {
+    if (prefix)
+      this.toolTokens = prefix.tools.length
+        ? Math.ceil(JSON.stringify(prefix.tools).length / 3.5)
+        : 0;
     if (this.session) return this.compactSession(this.session, messages, signal, false, trace);
     // Sin redondear: `pct` viene de Math.round y un 80.4% real se leería como 0.80.
     const { used, max } = this.usage(messages);
@@ -917,7 +936,7 @@ export class ContextManager {
       } else if (msg.role === 'tool') {
         const name = (msg.tool_call_id && names.get(msg.tool_call_id)) || 'tool';
         lines.push(
-          `[${name} result]\n${truncateToolOutput(msg.content ?? '', COMPRESSOR_TOOL_CHARS)}`,
+          `[${name} result]\n${truncateToolOutput(incidentPromptMessage(msg).content ?? '', COMPRESSOR_TOOL_CHARS)}`,
         );
       } else {
         lines.push(
@@ -1040,7 +1059,7 @@ export class ContextManager {
         : [...messages, { role: 'user', content: instruction }];
     const tools = prefix.tools.length > 0 ? prefix.tools : undefined;
     return {
-      messages: requestMessages,
+      messages: requestMessages.map(incidentPromptMessage),
       ...(tools ? { tools, toolChoice: 'none' as const } : {}),
       model: this.model,
       sessionId: prefix.sessionId,
@@ -1120,6 +1139,7 @@ export class ReactLoop {
   private readonly changes: ChangeTracker;
   /** Evidencia del ciclo TDD (Hito 13). De sesión cuando `extras.tdd` la aporta. */
   private readonly tdd: TddLedger;
+  private readonly incidents: IncidentLedger;
   /** Iteraciones del loop realmente ejecutadas en el último run (Hito 8: usage). */
   private _iterations = 0;
   /**
@@ -1205,6 +1225,9 @@ export class ReactLoop {
        * vive fuera del loop: un ciclo RED → GREEN abarca varios turnos.
        */
       tdd?: TddLedger;
+      incidents?: IncidentLedger;
+      /** Solo los hijos reciben el canal de lecturas originales del padre. */
+      evidenceSink?: EvidenceSink;
       /**
        * Skills de la sesión, descubiertas por `StratumAgent` (Hito 12). El loop
        * las pone en el `ToolContext` (`read_skill`) y las pasa a los subagentes.
@@ -1265,6 +1288,7 @@ export class ReactLoop {
     this.todos = extras?.todos ?? new TodoList();
     this.changes = extras?.changes ?? new ChangeTracker();
     this.tdd = extras?.tdd ?? new TddLedger();
+    this.incidents = extras?.incidents ?? new IncidentLedger(this.env.cwd, config, messages);
     this.contextManager =
       extras?.contextManager ??
       new ContextManager(
@@ -1328,8 +1352,14 @@ export class ReactLoop {
 
     // Hito 17 — el modo read-only se compone con el filtro del perfil (sesión,
     // agente o subagente): el modelo no ve lo que no podría ejecutar.
-    const readOnly = opts?.readOnly === true;
-    const toolsetFilter = composeToolsetFilters(
+    const explicitDiagnosis = opts?.diagnose !== undefined;
+    let reminded = false;
+    let diagnosing =
+      explicitDiagnosis || this.incidents.active || opts?.diagnosisTargets !== undefined;
+    const activeTargets = () =>
+      opts?.diagnosisTargets?.length ? opts.diagnosisTargets : this.incidents.targets;
+    let readOnly = opts?.readOnly === true || diagnosing;
+    let toolsetFilter = composeToolsetFilters(
       this.extras?.toolsetFilter,
       readOnly ? READ_ONLY_TOOLSET : undefined,
     );
@@ -1428,6 +1458,37 @@ export class ReactLoop {
       // Se calcula antes de comprimir: el resumen que reutiliza el prefijo
       // cacheado manda las mismas tools que esta petición.
       const tools: ToolSchema[] = this.registry.toToolSchemas(mode, toolsetFilter);
+      const canDiagnose =
+        !this.extras?.workspace && tools.some((t) => t.function.name === DIAGNOSIS_TOOL);
+      if (iter === 0 && explicitDiagnosis) {
+        if (!canDiagnose) {
+          yield {
+            type: 'error',
+            fatal: true,
+            message: 'The active profile does not allow diagnosis.',
+          };
+          yield { type: 'done', stopReason: 'error' };
+          return;
+        }
+        if (!this.incidents.active) {
+          const opened = yield* this.recordRuntimeDiagnosis(
+            'symptom',
+            this.incidents.symptom(opts!.diagnose!),
+            signal,
+            fmt,
+          );
+          if (!opened) {
+            if (!signal.aborted)
+              yield {
+                type: 'error',
+                fatal: true,
+                message: 'Could not create the local incident report.',
+              };
+            yield { type: 'done', stopReason: signal.aborted ? 'cancelled' : 'error' };
+            return;
+          }
+        }
+      }
 
       // Comprimir contexto antes de cada iteración (§12.4)
       const comprResult = await this.contextManager.maybeCompress(
@@ -1437,6 +1498,7 @@ export class ReactLoop {
         { tools, sessionId: opts?.sessionId, provider: this.router?.getActive() ?? this.provider },
       );
       if (comprResult.kind === 'compressed' || comprResult.kind === 'truncated') {
+        this.incidents.preserveAfterCompaction(this.messages);
         loopLog.info(`context ${comprResult.kind}`, {
           tokensBefore: comprResult.tokensBefore,
           tokensAfter: comprResult.tokensAfter,
@@ -1520,6 +1582,12 @@ export class ReactLoop {
       // declara la tarea terminada en cuanto los tests pasan una vez, así que
       // el recordatorio de lo que le falta tiene que estar delante cada turno.
       applyTddToSystemMessage(this.messages, this.tdd.injection());
+      applyIncidentPrompt(
+        this.messages,
+        canDiagnose
+          ? [DIAGNOSIS_GUIDE, this.incidents.injection()].filter(Boolean).join('\n\n')
+          : '',
+      );
 
       // Jobs en segundo plano — punto seguro de entrega. Los jobs de este
       // scope que terminaron desde la última vez se cuentan aquí, justo antes
@@ -1587,7 +1655,7 @@ export class ReactLoop {
       // tools siguen viajando para no romper el prefijo cacheado.
       const finalAnswer = stuckRounds >= MAX_STUCK_ROUNDS;
       const request: CompletionRequest = {
-        messages: this.messages,
+        messages: this.messages.map(incidentPromptMessage),
         tools: tools.length > 0 ? tools : undefined,
         ...(finalAnswer && tools.length > 0 ? { toolChoice: 'none' as const } : {}),
         stream: true,
@@ -1659,7 +1727,7 @@ export class ReactLoop {
           iteration: iter,
           provider: router?.providerName,
           model: request.model,
-          messages: this.messages,
+          messages: request.messages,
           tools: tools.length,
           toolSchemas: tools,
           ...(images.length + userImages.length > 0
@@ -1896,6 +1964,24 @@ export class ReactLoop {
 
       // Parar solo cuando no hay ningún tool call (ni válido ni con parse error)
       if (readyCalls.length === 0 && parseErrors.length === 0) {
+        // Otra oportunidad acotada si el modelo contesta antes de registrar
+        // sus comprobaciones. Una cancelación conserva el caso abierto.
+        if (
+          explicitDiagnosis &&
+          this.incidents.active &&
+          !reminded &&
+          !questionsAsked &&
+          !finalAnswer &&
+          iter + 1 < maxIterations &&
+          !inbox?.hasPendingUserMessages()
+        ) {
+          reminded = true;
+          appendRuntimeNotice(
+            this.messages,
+            'The incident is still open. Record the evidence and verdict with diagnosis before finishing. If the facts are insufficient, use inconclusive and state what is missing.',
+          );
+          continue;
+        }
         // Punto seguro antes de cerrar: si el usuario escribió mientras el
         // modelo generaba esta respuesta, el turno NO termina — la siguiente
         // iteración le entrega el mensaje. Comprobar y dejar de aceptar es una
@@ -1904,6 +1990,28 @@ export class ReactLoop {
         if (inbox && !inbox.sealIfIdle(jobScope)) {
           loopLog.info('steering pending at end of turn: continuing', { iter });
           continue;
+        }
+        if (explicitDiagnosis && this.incidents.active) {
+          const saved = yield* this.recordRuntimeDiagnosis(
+            'inconclusive',
+            'El agente terminó sin completar la verificación. Consulta la cronología y los datos pendientes antes de atribuir una causa.',
+            signal,
+            fmt,
+          );
+          if (!saved) {
+            if (!signal.aborted)
+              yield {
+                type: 'error',
+                fatal: true,
+                message: 'Could not finish the local incident report.',
+              };
+            yield { type: 'done', stopReason: signal.aborted ? 'cancelled' : 'error' };
+            return;
+          }
+          yield {
+            type: 'warning',
+            message: `Diagnóstico incompleto. Informe inconcluso en ${this.incidents.path}`,
+          };
         }
         loopLog.debug('done', { iter, stopReason: 'stop', textChars: assistantText.length });
         yield { type: 'done', stopReason: 'stop' };
@@ -2007,6 +2115,15 @@ export class ReactLoop {
       let presentPlanCall: ToolCallReady | null = null;
       let questionCall: ToolCallReady | null = null;
 
+      // Antes de clasificar el lote entero. Una escritura que precede a
+      // symptom, o que llega después de close, tampoco puede colarse.
+      if (canDiagnose && readyCalls.some((c) => c.name === DIAGNOSIS_TOOL)) {
+        diagnosing = true;
+        if (!readOnly) {
+          readOnly = true;
+          toolsetFilter = composeToolsetFilters(toolsetFilter, READ_ONLY_TOOLSET);
+        }
+      }
       for (const call of readyCalls) {
         // Hito 15 — el filtro de toolset también se impone al ejecutar. Ocultar
         // una tool del schema no impide que el modelo la invente, y sin esto un
@@ -2022,6 +2139,21 @@ export class ReactLoop {
           });
           yield o.event;
           this.messages.push(o.message);
+          continue;
+        }
+
+        if (call.name === DIAGNOSIS_TOOL) {
+          const outcome = canDiagnose
+            ? this.diagnosisOutcome(call, signal, fmt)
+            : this.vetoOutcome(
+                opts?.trace,
+                call,
+                'toolset',
+                'diagnosis is unavailable in this session.',
+                fmt,
+              );
+          this.messages.push(outcome.message);
+          yield outcome.event;
           continue;
         }
 
@@ -2259,6 +2391,7 @@ export class ReactLoop {
           confirmDestructive: opts?.onConfirmDestructive,
           approvalGrants: opts?.approvalGrants,
           readOnly,
+          diagnosisTargets: diagnosing ? activeTargets() : undefined,
           trace: opts?.trace,
           jobs: opts?.jobs,
           jobScope,
@@ -2280,10 +2413,24 @@ export class ReactLoop {
             // PL1: lo que ve el modelo puede llevar la anotación de un plugin
             // (`presented`); el write-log lee siempre el resultado de la tool.
             const shown = res.presented?.ok ? res.presented.output : res.result.output;
+            const originCall = regularCalls.find(
+              (c) => c.id === res.callId && c.name === res.toolName,
+            );
+            let evidence: string | undefined;
+            if (originCall && !res.notRun && !signal.aborted) {
+              const agent = this.extras?.pluginAgent;
+              evidence = this.extras?.evidenceSink
+                ? this.extras.evidenceSink(
+                    originCall,
+                    res.result.output,
+                    agent?.kind === 'subagent' ? agent.profile : undefined,
+                  )
+                : this.incidents.capture(originCall, res.result.output);
+            }
             const o = this.toolResultOutcome(
               res.callId,
               res.toolName,
-              shown,
+              evidence ? presentEvidence(shown, evidence) : shown,
               res.durationMs,
               res.result.document,
             );
@@ -2301,7 +2448,6 @@ export class ReactLoop {
               yield { type: 'image_shared', id: res.callId, image: res.result.shared };
             }
             // Hito 12 — write-log de sesión: alimenta la protección del revisor.
-            const originCall = regularCalls.find((c) => c.id === res.callId);
             if (originCall) {
               const change = changeFromToolCall(res.toolName, originCall.input, res.result.output);
               if (change) this.changes.record(change.path, change.added, change.deleted);
@@ -2407,8 +2553,12 @@ export class ReactLoop {
 
       if (delegateCalls.length > 0) {
         // Hito 17: un hijo delegado durante la Fase 3 trabaja bajo el plan aprobado.
-        const delegationOpts: RunOptions | undefined =
-          mode === 'execute' ? { ...opts, planApproved: true } : opts;
+        const delegationOpts: RunOptions = {
+          ...opts,
+          readOnly,
+          ...(mode === 'execute' ? { planApproved: true } : {}),
+          ...(diagnosing ? { diagnosisTargets: activeTargets() } : {}),
+        };
         // Mientras espera a sus hijos este loop no puede empezar nada propio:
         // para la pausa, los que cuentan son ellos.
         const unpark = pauseUnit?.park();
@@ -2617,6 +2767,7 @@ export class ReactLoop {
       env: this.env,
       diagnostics: this.extras?.diagnostics,
       plugins: this.extras?.plugins,
+      evidenceSink: this.incidents.active ? this.incidents.capture.bind(this.incidents) : undefined,
     });
 
     for (const job of jobs) {
@@ -2641,6 +2792,51 @@ export class ReactLoop {
   // subagent_event del padre) y al mensaje (historial, SessionStore, provider).
   // Idempotente con lo que el dispatcher ya redactó.
   // -------------------------------------------------------------------------
+
+  private diagnosisOutcome(call: ToolCallReady, signal: AbortSignal, fmt: 'xml' | 'json') {
+    try {
+      if (signal.aborted) throw new Error(CANCELLED_BY_USER);
+      const request =
+        call.input.action === 'symptom'
+          ? [...this.messages].reverse().find((m) => m.role === 'user')?.content
+          : undefined;
+      const result = this.incidents.apply(call.input, request ?? undefined);
+      return this.toolResultOutcome(call.id, call.name, result, 0);
+    } catch (error) {
+      return this.toolErrorOutcome(
+        call.id,
+        call.name,
+        error instanceof Error ? error.message : String(error),
+        true,
+        fmt,
+      );
+    }
+  }
+
+  /** Igual que la delegación directa, --diagnose deja un par completo en
+   * el historial y emite los eventos normales para la UI y la traza. */
+  private async *recordRuntimeDiagnosis(
+    action: 'symptom' | 'inconclusive',
+    text: string,
+    signal: AbortSignal,
+    fmt: 'xml' | 'json',
+  ): AsyncGenerator<AgentEvent, boolean> {
+    const id = 'call_' + randomUUID().replaceAll('-', '');
+    const name = DIAGNOSIS_TOOL;
+    const input = { action, text };
+    const args = JSON.stringify(input);
+    this.messages.push({
+      role: 'assistant',
+      content: null,
+      tool_calls: [{ id, type: 'function', function: { name, arguments: args } }],
+    });
+    yield { type: 'tool_call_start', id, name, input_so_far: args };
+    yield { type: 'tool_call_ready', id, name, input };
+    const outcome = this.diagnosisOutcome({ id, name, input }, signal, fmt);
+    this.messages.push(outcome.message);
+    yield outcome.event;
+    return outcome.event.type === 'tool_result';
+  }
 
   private toolMessage(id: string, name: string, content: string): Message {
     return { role: 'tool', tool_call_id: id, name, content: redactText(content, this.config) };

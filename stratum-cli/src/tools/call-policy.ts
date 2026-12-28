@@ -9,6 +9,7 @@
 import type { StratumConfig } from '../config/schema.js';
 import type { ToolContext, ToolResult, WorkspaceConfinement } from '../agent/types.js';
 import type { ToolsetFilter } from './registry.js';
+import { DIAGNOSIS_TOOL, isObservation, OBSERVATION_TOOLS } from './infra/names.js';
 import {
   callEffects,
   confirmPhraseFor,
@@ -23,6 +24,8 @@ import {
  * sistema; los que cambian algo se rechazan llamada a llamada.
  */
 export const READ_ONLY_SESSION_TOOLS: readonly string[] = [
+  ...OBSERVATION_TOOLS,
+  DIAGNOSIS_TOOL,
   'read_file',
   'glob',
   'list_directory',
@@ -65,9 +68,30 @@ function reject(error: string): ToolResult {
 export function readOnlyVeto(
   name: string,
   input: Record<string, unknown>,
-  ctx: Pick<ToolContext, 'readOnly' | 'config' | 'workspace'>,
+  ctx: Pick<ToolContext, 'readOnly' | 'config' | 'workspace' | 'diagnosisTargets'>,
 ): ToolResult | null {
   const effects = callEffects(name, input, ctx.config);
+  const targets = ctx.diagnosisTargets;
+  if (targets && (name === 'exec' || isObservation(name))) {
+    const target = effects.targets[0]?.target;
+    if (targets.length && (!target || !targets.includes(target))) {
+      return reject(
+        `This incident requires target ${targets.join(' or ')} on every host read. Do not switch hosts.`,
+      );
+    }
+    if (
+      !targets.length &&
+      Object.keys(ctx.config.ssh?.hosts ?? {}).length &&
+      (typeof input.target !== 'string' || !input.target.trim())
+    ) {
+      return reject(
+        'Specify the incident target explicitly (local or ssh:<alias>). Ask if ambiguous.',
+      );
+    }
+    if (name === 'exec' && (input.pty || input.background || input.stdin !== undefined)) {
+      return reject('Use foreground read-only checks without PTY or stdin during diagnosis.');
+    }
+  }
   if (ctx.readOnly && effects.mutating) {
     return reject(
       `Read-only session: ${effects.reason ?? `${name} changes state`}. ` +

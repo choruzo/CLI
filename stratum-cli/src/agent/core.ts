@@ -27,6 +27,7 @@ import { prepareGuideIndex } from './guides.js';
 import {
   ProfileLoader,
   describeProfile,
+  isBuiltinTriage,
   isPrimaryCapable,
   type InvalidProfile,
   type ProfileWarning,
@@ -54,6 +55,14 @@ import type { RevertPlan, RevertResult } from '../snapshots/store.js';
 import type { TurnRecord } from '../snapshots/registry.js';
 import { formatFilesReverted } from '../snapshots/store.js';
 import { TddLedger, rehydrateTdd } from './tdd.js';
+import {
+  applyIncidentPrompt,
+  IncidentLedger,
+  incidentPromptMessage,
+  readOnlyInvestigation,
+} from './incident.js';
+import { diagnosisTool } from '../tools/infra/diagnosis.js';
+import { DIAGNOSIS_TOOL, OBSERVATION_TOOLS } from '../tools/infra/names.js';
 import { TEST_EVIDENCE_TOOL } from '../tools/tdd.js';
 import type { TodoItem } from './todo.js';
 import { resolve as resolvePath, relative as relativePath, sep as pathSep } from 'path';
@@ -285,6 +294,7 @@ export class StratumAgent {
    * abarca varios turnos, así que el registro no puede vivir en el loop.
    */
   private readonly tdd = new TddLedger();
+  private readonly incidents: IncidentLedger;
   /** Versión de cada fichero leída por el agente: protege `write_file` de pisar cambios ajenos. */
   private readonly fileState = new FileStateTracker();
   /**
@@ -588,6 +598,12 @@ export class StratumAgent {
       this.messages = [{ role: 'system', content: this.buildSystemContent() }];
     }
 
+    this.incidents = new IncidentLedger(
+      cwd,
+      config,
+      this.preset === 'coding' && !this.workspace ? this.messages : [],
+    );
+
     // Hito 15: el system prompt guardado ya llevaba el bloque del perfil, pero
     // se recompone igualmente — el fichero del perfil pudo cambiar, y si ya no
     // se puede activar, dejar el bloque viejo sería mentirle al modelo sobre
@@ -634,7 +650,11 @@ export class StratumAgent {
   /** Tokens estimados de las definiciones de tools que se envían. */
   private toolSchemaChars(): number {
     try {
-      return JSON.stringify(this.registry.toToolSchemas('normal')).length;
+      const filter = composeToolsetFilters(
+        this.turnToolsetFilter(),
+        this.isReadOnly() ? READ_ONLY_TOOLSET : undefined,
+      );
+      return JSON.stringify(this.registry.toToolSchemas('normal', filter)).length;
     } catch {
       return 0;
     }
@@ -666,7 +686,10 @@ export class StratumAgent {
         const max = tokensToChars(this.contextBudget().sessionMemory);
         applySessionMemoryBlock(messages, conversation.renderMemory(max));
       },
-      committed: (messages) => conversation.saveState(messages),
+      committed: (messages) => {
+        this.incidents.preserveAfterCompaction(messages);
+        conversation.saveState(messages);
+      },
     };
   }
 
@@ -733,7 +756,7 @@ export class StratumAgent {
     // sale de dividir entre los dos proxies, o las tools contarían dos veces.
     const sample = this.getContextManager().lastCalibration;
     const proxy = sample ? sample.proxyTokens + charsToTokens(toolsChars) : 0;
-    const breakdown = contextBreakdown(this.messages, {
+    const breakdown = contextBreakdown(this.messages.map(incidentPromptMessage), {
       budget,
       globalMemoryChars: this.memoryLayerChars.global,
       projectMemoryChars: this.memoryLayerChars.project,
@@ -952,6 +975,7 @@ ${this.skillsBlock}`;
     };
 
     let stopReason: string | null = null;
+    let diagnosing = this.incidents.active || opts?.diagnose !== undefined;
     const tracker = this.targetTracker();
     const trace = opts?.trace;
     trace?.turnStart(input, this.messages);
@@ -960,6 +984,13 @@ ${this.skillsBlock}`;
       if (opts?.beforeTurn) await opts.beforeTurn();
       // El filtro del turno incluye exactamente las tools conectadas tras la sincronización.
       this.currentLoop = this.makeLoop();
+      if (!diagnosing && !opts?.diagnosisTargets && (opts?.mode ?? 'normal') === 'normal') {
+        const targets = readOnlyInvestigation(input);
+        if (targets && this.offeredToolNames().includes(DIAGNOSIS_TOOL)) {
+          opts = { ...opts, readOnly: true, diagnosisTargets: targets };
+          diagnosing = true;
+        }
+      }
       if (images.length > 0 && !this.router.vision) {
         const warning: AgentEvent = {
           type: 'warning',
@@ -982,6 +1013,7 @@ ${this.skillsBlock}`;
       }
       for await (const event of this.currentLoop.run(this.withSessionOptions(opts))) {
         if (event.type === 'tool_result') this._toolCallCount++;
+        if (event.type === 'tool_result' && event.name === DIAGNOSIS_TOOL) diagnosing = true;
         if (event.type === 'subagent_completed') this.addChildTokens(event.result);
         if (event.type === 'done') {
           stopReason = event.stopReason;
@@ -1029,7 +1061,7 @@ ${this.skillsBlock}`;
 
     // Extracción automática de decisiones en background (§9, detección
     // LLM-based). Fire-and-forget: nunca bloquea ni interrumpe la respuesta.
-    if (stopReason === 'stop' && this.config.memory.autoExtract) {
+    if (stopReason === 'stop' && this.config.memory.autoExtract && !diagnosing) {
       const extraction = this.maybeAutoExtract(trace).finally(() =>
         this.background.delete(extraction),
       );
@@ -1272,6 +1304,8 @@ ${this.skillsBlock}`;
     this.inbox.clearUserMessages();
     this.todos.clear();
     this.tdd.clear();
+    this.incidents.restore([]);
+    applyIncidentPrompt(this.messages, '');
     // El contexto activo queda vacío; la conversación sigue entera en el store.
     this.recordConversation();
   }
@@ -1297,6 +1331,7 @@ ${this.skillsBlock}`;
     this._planRef = null;
     this.todos.replace(rehydrateTodos(this.messages));
     this.tdd.replace(rehydrateTdd(this.messages, TEST_EVIDENCE_TOOL));
+    this.incidents.restore(this.preset === 'coding' && !this.workspace ? this.messages : []);
     // Hito 17: cargar una sesión read-only nunca saca de read-only, y cargar
     // una que no lo era tampoco saca a la actual.
     if (readOnly) this._readOnly = true;
@@ -1343,7 +1378,10 @@ ${this.skillsBlock}`;
    * `run()` y `/compact` se invoca entre turnos.
    */
   async compactNow(trace?: TraceScope): Promise<CompressionResult> {
-    return this.getContextManager().compress(this.messages, undefined, true, trace);
+    const result = await this.getContextManager().compress(this.messages, undefined, true, trace);
+    if (result.kind === 'compressed' || result.kind === 'truncated')
+      this.incidents.preserveAfterCompaction(this.messages);
+    return result;
   }
 
   /**
@@ -1686,8 +1724,15 @@ ${this.skillsBlock}`;
         active.allowedTools === null ||
         active.allowedTools.includes(BROWSER_NAVIGATE_TOOL)) &&
       (!session || profileAllows(session, BROWSER_NAVIGATE_TOOL));
+    const triage =
+      !this.workspace &&
+      this.registry.get(DIAGNOSIS_TOOL) !== undefined &&
+      (!session || profileAllows(session, DIAGNOSIS_TOOL)) &&
+      (!active?.allowedTools || active.allowedTools.includes(DIAGNOSIS_TOOL));
     const delegable = canDelegate
-      ? this.profiles.delegable().filter((p) => p.name !== active?.name)
+      ? this.profiles
+          .delegable()
+          .filter((p) => p.name !== active?.name && (triage || !isBuiltinTriage(p)))
       : [];
     const agentProfiles = delegable.map((p) => p.name);
     return {
@@ -1702,7 +1747,7 @@ ${this.skillsBlock}`;
         : undefined,
       skills: this.skillsBlock,
       pluginBlocks: this.plugins?.promptBlocks(),
-      readOnly: this._readOnly,
+      readOnly: this._readOnly || active?.readOnly === true,
       testing,
       // Guías por puntero (§3 de gentle-pi): se recalculan con el perfil, porque
       // la de work-routing solo se anuncia si hay a quién delegar. En modo
@@ -1792,6 +1837,7 @@ ${this.skillsBlock}`;
         todos: this.todos,
         changes: this.changes,
         tdd: this.tdd,
+        incidents: this.incidents,
         skills: this.skills,
         fileState: this.fileState,
         diagnostics: this.diagnosticsProvider,
@@ -1819,6 +1865,7 @@ ${this.skillsBlock}`;
   private turnToolsetFilter(): ToolsetFilter | undefined {
     const active = this._activeProfile;
     return composeToolsetFilters(
+      this.workspace ? { hiddenTools: [DIAGNOSIS_TOOL, ...OBSERVATION_TOOLS] } : undefined,
       this.preset === 'assistant'
         ? assistantToolsetFilter({
             workspace: this.workspace !== undefined,
@@ -1867,7 +1914,7 @@ ${this.skillsBlock}`;
         'normal',
         composeToolsetFilters(
           this.turnToolsetFilter(),
-          this._readOnly ? READ_ONLY_TOOLSET : undefined,
+          this.isReadOnly() ? READ_ONLY_TOOLSET : undefined,
         ),
       )
       .map((schema) => schema.function.name);
@@ -1964,9 +2011,10 @@ ${this.skillsBlock}`;
 
   /** Las opciones de la sesión (read-only) sobre las del turno. Nunca relajan. */
   private withSessionOptions(opts?: RunOptions): RunOptions {
-    const base: RunOptions = this._readOnly ? { ...opts, readOnly: true } : (opts ?? {});
+    const base: RunOptions = this.isReadOnly() ? { ...opts, readOnly: true } : (opts ?? {});
     return {
       ...base,
+      ...(this.incidents.active ? { diagnosisTargets: this.incidents.targets } : {}),
       inbox: this.inbox,
       pause: this.pause,
       ...(this.jobs ? { jobs: this.jobs } : {}),
@@ -1998,7 +2046,12 @@ ${this.skillsBlock}`;
   }
 
   isReadOnly(): boolean {
-    return this._readOnly;
+    return this._readOnly || this._activeProfile?.readOnly === true || this.incidents.active;
+  }
+
+  getIncident(): { report: string; status: 'open' | 'closed' | 'inconclusive' } | undefined {
+    const { path: report, state: status } = this.incidents;
+    return report && status ? { report, status } : undefined;
   }
 
   /** Activa o desactiva el modo read-only. Recompone el prompt; el toolset cambia desde el próximo turno. */
@@ -2028,6 +2081,15 @@ ${this.skillsBlock}`;
     const resolved = resolveSessionProfile(requested, this.config);
     if (!resolved.ok) return resolved;
     this._sessionProfile = resolved.profile;
+    // /profile infra y --infra también sirven en un equipo local sin inventario.
+    if (
+      !this.workspace &&
+      profileAllows(resolved.profile, DIAGNOSIS_TOOL) &&
+      this.registry.get('sys_inspect') &&
+      !this.registry.get(DIAGNOSIS_TOOL)
+    ) {
+      this.registry.register(diagnosisTool);
+    }
     this._sessionProfileRequest = (requested ?? this.config.session.profile).trim().toLowerCase();
     this._profileDetection = resolved.auto ?? null;
     return { ok: true, profile: resolved.profile };
@@ -2144,6 +2206,7 @@ ${this.skillsBlock}`;
       config: this.config,
       signal,
       opts: this.withSessionOptions(opts),
+      evidenceSink: this.incidents.active ? this.incidents.capture.bind(this.incidents) : undefined,
       skills: this.skills,
       env: this.env,
       plugins: this.plugins,

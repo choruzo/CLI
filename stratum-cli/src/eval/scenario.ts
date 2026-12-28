@@ -510,6 +510,7 @@ const SshCommandRule = z
 
 /** Flags de `stratum run` que un escenario puede pedir. */
 const RUN_FLAGS = new Set([
+  '--diagnose',
   '--plan',
   '--yes',
   '--approve-plan',

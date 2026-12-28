@@ -102,6 +102,8 @@ export interface AgentProfile {
    * filtrado por construcción para forzar profundidad = 1).
    */
   allowedTools: string[] | null;
+  /** El triaje de serie solo observa, incluso cuando lo delega un padre con escritura. */
+  readOnly?: boolean;
   /** Provider (alias en .stratumrc.json) para el subagente. undefined = default. */
   provider?: string;
   /** Modelo para el subagente. undefined = el del provider. */
@@ -246,6 +248,8 @@ export interface ToolContext {
    * el dispatcher antes de confirmar, y ninguna política la levanta.
    */
   readOnly?: boolean;
+  /** Durante un incidente, nunca sustituir un servidor por el host local. */
+  diagnosisTargets?: readonly string[];
   /**
    * Stratum Desktop D2 (16.2) — espacio de trabajo al que se confinan las tools
    * de fichero. Presente → toda ruta se resuelve contra `root` y la que quede
@@ -426,6 +430,10 @@ export interface ToolCallReady {
 
 export interface RunOptions {
   signal?: AbortSignal;
+  /** Síntoma explícito. Abre un incidente local antes de la primera petición. */
+  diagnose?: string;
+  /** Ámbito de un diagnóstico delegado. [] exige indicar el destino cuando hay inventario. */
+  diagnosisTargets?: readonly string[];
   /**
    * M20 — lo que quien aloja la sesión prepara al empezar el turno, ya
    * anunciado (`turn_started`) y antes de la primera petición al modelo: el

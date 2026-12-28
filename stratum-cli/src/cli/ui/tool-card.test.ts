@@ -22,6 +22,64 @@ const completed = (
   output,
 });
 
+describe('tarjetas de diagnóstico', () => {
+  it('identifica la lectura y el destino sin volcar datos del log', () => {
+    const data = {
+      evidenceId: 'E3',
+      target: 'ssh:lab',
+      matched: 6,
+      distinct: 1,
+      entries: [{ message: 'no mostrar' }],
+    };
+    expect(cardSummary(completed('log_query', {}, JSON.stringify(data)))).toBe(
+      'E3 · ssh:lab · 6 eventos · 1 grupo',
+    );
+    expect(
+      cardSummary(
+        completed(
+          'net_probe',
+          {},
+          JSON.stringify({
+            target: 'local',
+            operation: 'tcp',
+            ok: false,
+            reason: 'refused',
+            elapsedMs: 13,
+          }),
+        ),
+      ),
+    ).toBe('local · tcp refused 13 ms');
+  });
+  it('no repite el destino SSH de la cabecera y distingue el estado de una observación', () => {
+    const data = { evidenceId: 'E1', target: 'ssh:lab', matched: 1, distinct: 1 };
+    expect(cardSummary(completed('log_query', { target: 'ssh:lab' }, JSON.stringify(data)))).toBe(
+      'E1 · 1 evento · 1 grupo',
+    );
+    const r = {
+      status: 'open',
+      report: 'local.md',
+      incident: { entries: [{ action: 'observe', hypothesis: 'H1', evidence: { id: 'E1' } }] },
+    };
+    expect(cardSummary(completed('diagnosis', {}, JSON.stringify(r)))).toBe(
+      'observación · H1 · E1',
+    );
+    expect(
+      cardSummary(completed('diagnosis', {}, JSON.stringify({ ...r, action: 'status' }))),
+    ).toBe('abierto · local.md');
+  });
+  it('muestra la ruta del informe aunque haya un aviso posterior', () => {
+    const output =
+      JSON.stringify({
+        status: 'closed',
+        report: '.stratum/incidents/inc.md',
+        incident: { entries: [] },
+      }) + '\nAviso';
+    expect(cardSummary(completed('diagnosis', {}, output))).toBe(
+      'cerrado · .stratum/incidents/inc.md',
+    );
+  });
+});
+
 // Salida real de `edit_file` en una edición sencilla.
 const SIMPLE_EDIT = [
   'File edited: src/a.ts',

@@ -3,6 +3,7 @@ import { Box, Text } from 'ink';
 import { theme } from './theme.js';
 import { spinnerFrameAt } from './spinner.js';
 import { formatInput } from './tool-arg-label.js';
+import { DIAGNOSIS_TOOL, isObservation } from '../../tools/infra/names.js';
 import {
   cardLabel,
   cardSummary,
@@ -45,7 +46,7 @@ const SLOW_MS = 1000;
  */
 function sshHostOf(state: ToolCallState): string | null {
   // Hito 16: `exec` sobre un target `ssh:<alias>` lleva el mismo prefijo.
-  if (state.name === 'exec') {
+  if (state.name === 'exec' || isObservation(state.name)) {
     const target = state.input?.target;
     return typeof target === 'string' && target.startsWith('ssh:') && target.length > 4
       ? target.slice(4)
@@ -274,8 +275,8 @@ export function ToolCallBlock({
 
   if (state.status === 'completed') {
     const dur = state.durationMs !== undefined ? formatDuration(state.durationMs) : '';
-    const label = cardLabel(state);
     const summary = cardSummary(state);
+    const label = state.name === DIAGNOSIS_TOOL && summary ? '' : cardLabel(state);
     const stats =
       summary !== null && state.output && toolIntent(state.name) === 'diff'
         ? diffStats(state.output)

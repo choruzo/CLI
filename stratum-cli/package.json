@@ -46,6 +46,7 @@
   },
   "files": [
     "dist/",
+    "docs/diagnosis.md",
     "examples/plugins/docker.mjs",
     "evals/scenarios/",
     "skills/",
@@ -71,6 +72,7 @@
     "prepare": "tsup",
     "test": "vitest",
     "test:run": "vitest run",
+    "infra:lab": "node --import tsx scripts/infra/diagnosis-lab.ts",
     "lint": "eslint src/",
     "format": "prettier --write src/",
     "tui:smoke": "node scripts/tui/smoke.mjs",

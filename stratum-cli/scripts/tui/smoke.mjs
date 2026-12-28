@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, sleep } from './harness.mjs';
@@ -445,6 +445,73 @@ async function extensions() {
     await mock.close();
   }
 }
+
+async function diagnosis() {
+  const log = new Date(Date.now() - 1000).toISOString() + ' ERROR ENOSPC token=private-fixture\n';
+  const actions = [
+    toolCall('diagnosis', {
+      action: 'hypothesis',
+      check: 'log_query',
+      text: 'Error al escribir sesiones',
+    }),
+    toolCall('log_query', { target: 'local', path: 'portal.log' }),
+    toolCall('diagnosis', {
+      action: 'observe',
+      hypothesis: 'H1',
+      evidence: 'E1',
+      text: 'Dos errores ENOSPC',
+    }),
+    toolCall('diagnosis', { action: 'confirm', hypothesis: 'H1', text: 'E1 registra ENOSPC' }),
+    toolCall('diagnosis', {
+      action: 'close',
+      text: 'Falla al crear sesiones. Faltan datos de inodos.',
+    }),
+    text('Investigación finalizada en el laboratorio.'),
+  ];
+  const mock = await startMockLlm(({ n }) => actions[n - 1] ?? text('Fin de guion'));
+  const t = launch({
+    config: mockConfig(mock.baseUrl, { session: { profile: 'code' } }),
+    files: { 'portal.log': log.repeat(2) },
+    env: { STRATUM_NO_DAEMON: '1' },
+    rows: 48,
+  });
+  try {
+    await check('/diagnose: perfil, lectura, evidencia e informe local', t, async () => {
+      await t.waitForBanner();
+      await t.type('/diag');
+      await t.waitFor(/▶ \/diagnose/);
+      await t.key('ctrl+u');
+      await t.submit('/diagnose Revisa el portal local');
+      await t.waitFor(/El perfil activo no permite diagnosis/);
+      assert.equal(mock.requests.length, 0);
+      assert.ok(!existsSync(join(t.project, '.stratum', 'incidents')));
+      await t.submit('/profile infra');
+      await t.waitFor(/Perfil de sesión: infra/);
+      await t.submit('/diagnose Investiga portal.log en local sin modificar nada');
+      await t.waitFor(/Investigación finalizada en el laboratorio/);
+      await t.waitForIdle();
+      const offered = mock.requests[0].tools.map((tool) => tool.function.name);
+      assert.ok(offered.includes('diagnosis') && offered.includes('log_query'));
+      assert.ok(!offered.includes('write_file') && !offered.includes('store_decision'));
+      assert.match(JSON.stringify(mock.requests[0].messages.at(-1)), /recorded.*symptom/);
+      const dir = join(t.project, '.stratum', 'incidents');
+      const files = readdirSync(dir);
+      assert.equal(files.length, 1);
+      const report = readFileSync(join(dir, files[0]), 'utf8');
+      assert.match(report, /Causa probable · H1/);
+      assert.match(report, /"count":2/);
+      assert.doesNotMatch(report + JSON.stringify(mock.requests), /private-fixture/);
+      assert.match(t.scrollback(), /\.stratum\/incidents\//);
+      assert.match(t.scrollback(), /observación · H1 · E1/);
+      assert.doesNotMatch(t.scrollback(), /observe · H1 · E1 │/);
+      assert.equal(readFileSync(join(t.project, 'portal.log'), 'utf8'), log.repeat(2));
+    });
+  } finally {
+    await t.close();
+    await mock.close();
+  }
+}
+
 async function reasoning() {
   const mock = await startMockLlm(() => text('turno recibido'), {
     supported_parameters: ['reasoning_effort'],
@@ -489,6 +556,7 @@ async function reasoning() {
   }
 }
 await conversation();
+await diagnosis();
 await reasoning();
 await extensions();
 await modelFromBanner();
