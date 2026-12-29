@@ -386,9 +386,15 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
       lines.push(
         '## Comprobación tras la intervención',
         '',
-        'Docker registró una sonda fallida con el contenedor en ejecución. La recuperación queda pendiente de medición. Con el mismo contexto local, usa `stratum incidents verify ' +
-          incident.id +
-          ' --container <nombre> --context <contexto>`. Cada comprobación se guarda por separado.',
+        health.startsWith('<!-- stratum-health-v2 ')
+          ? 'Se puede verificar el estado desde el mismo destino. Usa `stratum incidents verify ' +
+              incident.id +
+              ' --help` para elegir el recurso y `stratum incidents report ' +
+              incident.id +
+              '` para consultar las intervenciones y recaídas. La recuperación queda pendiente de medición.'
+          : 'Docker registró una sonda fallida con el contenedor en ejecución. La recuperación queda pendiente de medición. Con el mismo contexto local, usa `stratum incidents verify ' +
+              incident.id +
+              ' --container <nombre> --context <contexto>`. Cada comprobación se guarda por separado.',
         '',
         health,
       );

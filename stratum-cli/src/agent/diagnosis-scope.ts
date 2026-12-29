@@ -169,7 +169,7 @@ export function diagnosisLimits(request: string, config?: StratumConfig): Diagno
     const contexts = new Set(
       Array.from(
         text.matchAll(
-          /(?:\bcontexto?\s*[:=]\s*|(?:^|\s)--context\s+)([A-Za-z0-9_][A-Za-z0-9_./:@-]{0,199})/gi,
+          /(?:\bcontexto?\s*[:=]\s*|(?:^|\s)--context\s+|\b(?:en (?:el )?contexto|in (?:the )?context)\s+(?!(?:actual|activo|active|current|local|de|del|of|remoto|remote|por|que|con|y|en|and|predeterminado)(?=$|\s|[.,;?!](?:$|\s))))([A-Za-z0-9_][A-Za-z0-9_./:@-]{0,199})/gi,
         ),
         (m) => m[1]!.replace(/\.+$/, ''),
       ),
@@ -315,11 +315,87 @@ export function availableInDiagnosis(name: string, scope: DiagnosisScope): boole
 export function diagnosisSchemas(offered: ToolSchema[], scope: DiagnosisScope): ToolSchema[] {
   const visible = offered.filter((t) => availableInDiagnosis(t.function.name, scope));
   const w = scope.workload;
-  if (!scope.postMortem || w?.engine !== 'docker' || w.additional || scope.lane) return visible;
+  if (!scope.postMortem || scope.lane) return visible;
+  const readers = new Set(visible.map((t) => t.function.name));
   return visible.map((tool) => {
-    if (tool.function.name !== 'container_inspect') return tool;
     const schema = tool.function.parameters;
     const props = schema.properties as Record<string, Record<string, unknown>> | undefined;
+    if (
+      tool.function.name === 'diagnosis' &&
+      props &&
+      Array.isArray(props.action?.enum) &&
+      Array.isArray(props.check?.enum)
+    ) {
+      const checks = props.check.enum.filter((name) => readers.has(name));
+      const properties = { ...props };
+      if (checks.length)
+        properties.check = {
+          ...props.check,
+          enum: checks,
+          description:
+            'For a new assess or hypothesis choose one exact reader name. Put each E id once in observations, including the state and corresponding logs.',
+        };
+      if (scope.repairPlan !== 'requested') {
+        properties.action = {
+          ...props.action,
+          enum: props.action.enum.filter((a) => a !== 'remediation'),
+        };
+        delete properties.rollback;
+      }
+      return {
+        ...tool,
+        function: {
+          ...tool.function,
+          ...(scope.repairPlan !== 'requested'
+            ? {
+                description:
+                  'Record this investigation. Start with symptom, then assess the cause and an alternative separately. Use review to find gaps. Add missing evidence via observe. Finish with close or inconclusive. Keep impact, verification and prevention to one short sentence each.',
+              }
+            : {}),
+          parameters: { ...schema, properties },
+        },
+      };
+    }
+    if (!w || w.additional) return tool;
+    if (
+      w.engine === 'kubernetes' &&
+      tool.function.name === 'k8s_inspect' &&
+      props?.name &&
+      Array.isArray(props.operation?.enum)
+    ) {
+      return {
+        ...tool,
+        function: {
+          ...tool.function,
+          description:
+            'Read the assigned pod. Batch describe and events. Use current logs for readiness failures and previous logs only after a restart. No changes.',
+          parameters: {
+            ...schema,
+            properties: {
+              ...props,
+              name: {
+                ...props.name,
+                enum: [w.name],
+                description: 'Use this exact pod except for context, where name must be omitted.',
+              },
+              operation: {
+                ...props.operation,
+                enum: props.operation.enum.filter((op) =>
+                  ['context', 'pods', 'describe', 'events', 'logs'].includes(op),
+                ),
+              },
+              ...(w.context && props.context
+                ? { context: { ...props.context, enum: [w.context] } }
+                : {}),
+              ...(w.namespace && props.namespace
+                ? { namespace: { ...props.namespace, enum: [w.namespace] } }
+                : {}),
+            },
+          },
+        },
+      };
+    }
+    if (w.engine !== 'docker' || tool.function.name !== 'container_inspect') return tool;
     if (!props?.name || !props.engine || !Array.isArray(props.operation?.enum)) return tool;
     const properties = {
       ...props,
@@ -361,7 +437,7 @@ export function scopeGuide(scope: DiagnosisScope): string {
     );
   if (scope.remoteOnly && !scope.logPaths.length)
     lines.push(
-      'Remote investigation. Use log_query with source=system only. No alternative file paths were supplied. Use only a service mentioned by the operator or identified by a reading.',
+      'Remote investigation. Use log_query with source=system only. No alternative file paths were supplied. For a named service, batch service_status and log_query with the same exact service and target. Keep the journal scoped to that unit. Use only a service mentioned by the operator or identified by a reading.',
     );
   if (scope.remote)
     lines.push(
@@ -393,18 +469,20 @@ export function scopeGuide(scope: DiagnosisScope): string {
           ? (w.namespace
               ? 'Pass namespace="' + w.namespace + '" on all resource reads. '
               : 'Omit namespace to use the current namespace. ') +
-            'Batch describe, events and logs (previous=true) for restarts. Include the same pod name even for events. Do not list pods. Only logs accepts minutes, container or previous. Report cumulative restarts separately from the last termination. From one pod alone, defer any attribution to a container limit or node pressure. Replica count and traffic remain unknown. Name a controller only if describe identifies it, including in proposals.'
+            'Batch describe and events for the same pod. Read current logs for readiness failures. Use previous=true for an actual restart. Do not list pods. Only logs accepts minutes, container or previous. Report cumulative restarts separately from the last termination. From one pod alone, defer any attribution to a container limit or node pressure. Distinguish the pod name from the container names in describe. Do not infer replica or traffic counts. Name a controller only if describe identifies it, including in proposals.'
           : 'Pass engine="' + w.engine + '". Batch inspect and logs. Do not list containers.'),
     );
   }
-  if (scope.postMortem && w?.engine === 'docker' && !w.additional && !scope.lane)
+  if (scope.postMortem && w && !w.additional && !scope.lane)
     lines.push(
-      'Keep the exact container name from the request on every read. Do not substitute IDs or paths from the response. Log counts measure log entries. Leave affected requests and users unknown unless measured separately. Submit one assess per explanation. Group all relevant E ids in that call. Skip separate hypothesis and observe calls for a new explanation.' +
-        (!scope.repairPlan ? ' Finish with the report. No remediation was requested.' : ''),
+      'Keep the exact ' +
+        (w.engine === 'kubernetes' ? 'pod' : 'container') +
+        ' name from the request on every read. Do not substitute IDs or paths from the response. Log counts measure log entries. Leave affected requests and users unknown unless measured separately.',
     );
   if (scope.postMortem)
     lines.push(
-      'Post mortem requested. Record a competing explanation with refute or defer before close. On close or inconclusive include text, impact, verification and prevention in the user’s language. Verification must be a passive measurement with a success criterion. A failed component does not prove a service-wide outage. If all checks fail state what access is missing, never invent E ids.',
+      'Post mortem requested. For a new explanation use one assess. Set check to one reader name. Omit hypothesis when creating an assessment. Write one short sentence per observation and reason. Link the matching state, events and logs to the cause, once per E id. Combine all facts from one E in a single item. Skip separate hypothesis and observe calls for a new explanation. Record a competing explanation with refute or defer before close. Distinguish the latest failure from earlier symptoms by timestamp. A first observation does not establish outage start or service-wide impact. On close or inconclusive include text, impact, verification and prevention in the user’s language. Write a single short sentence per field (max 320 characters each for impact, verification and prevention). Verification must be a passive measurement with a success criterion. If all checks fail state what access is missing, never invent E ids.' +
+        (!scope.repairPlan ? ' Finish with the report. No remediation was requested.' : ''),
     );
   if (!scope.hostReaders && !scope.lane && scope.repairPlan)
     lines.push(
@@ -419,7 +497,7 @@ export function scopeGuide(scope: DiagnosisScope): string {
             'Redacta el plan en español sencillo. Describe la medida y los registros que observará el operador, sin nombres de herramientas ni comandos. Como ejemplo, si existe un control de carga, se puede plantear un ajuste temporal y restaurar el valor anterior si empeora el servicio.',
           ]
         : []),
-      'Escribe en español todos los campos de diagnosis, incluidas las hipótesis, los motivos y el impacto. Conserva los nombres técnicos y las unidades. Para OOMKilled usa «el sistema terminó el proceso por falta de memoria». Distingue lo medido del síntoma comunicado y del posible impacto. Omite preámbulos.',
+      'Escribe en español todos los campos de diagnosis, incluidas las hipótesis, los motivos y el impacto. Conserva los nombres técnicos y las unidades. Expresa la incertidumbre en español, por ejemplo «Se desconoce el tráfico afectado». Para OOMKilled usa «el sistema terminó el proceso por falta de memoria». Distingue lo medido del síntoma comunicado y del posible impacto. Omite preámbulos.',
     );
   return lines.join('\n');
 }

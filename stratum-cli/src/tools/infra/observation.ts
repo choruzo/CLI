@@ -35,6 +35,7 @@ export type Data = Record<string, unknown>;
 export interface Reader {
   target: string;
   local: boolean;
+  verifying?: boolean;
   signal: AbortSignal;
   cwd: string;
   config: StratumConfig;
@@ -107,6 +108,7 @@ function readerFor(target: ExecutionTarget, ctx: ToolContext): Reader {
     command,
     signal: ctx.signal,
     local,
+    verifying: ctx.verifyObservation,
     target: label,
     cwd: ctx.cwd,
     config: ctx.config,
@@ -199,6 +201,25 @@ export function observation<S extends z.ZodType<{ target?: string }, z.ZodTypeDe
       let error: unknown;
       try {
         ctx.signal.throwIfAborted();
+        if (ctx.verifyObservation && !reader.local) {
+          // La ventana de errores se compara con el reloj de la CLI. Ante un
+          // desfase, no interpretar registros antiguos como una ventana limpia.
+          const windows = (await reader.platform()) === 'win32';
+          const before = Date.now();
+          const clock = await reader.command(
+            windows ? '[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()' : 'date +%s',
+            { windows },
+          );
+          const remote = Number(clock.stdout.trim()) * (windows ? 1 : 1000);
+          if (
+            !Number.isSafeInteger(remote) ||
+            remote + (windows ? 0 : 999) < before - 1000 ||
+            remote > Date.now() + 1000
+          )
+            throw Error(
+              'Reloj SSH no verificable. Comprueba la sincronización antes de comparar registros.',
+            );
+        }
         const data = await collect(input, reader);
         ctx.signal.throwIfAborted();
         const output = encode(

@@ -250,6 +250,8 @@ export interface ToolContext {
   readOnly?: boolean;
   /** Durante un incidente, nunca sustituir un servidor por el host local. */
   diagnosisTargets?: readonly string[];
+  /** Verificación pasiva iniciada por la CLI. No se ofrece como argumento al modelo. */
+  verifyObservation?: boolean;
   /**
    * Stratum Desktop D2 (16.2) — espacio de trabajo al que se confinan las tools
    * de fichero. Presente → toda ruta se resuelve contra `root` y la que quede

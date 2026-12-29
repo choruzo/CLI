@@ -25,7 +25,12 @@ const causes = {
     /ENOSPC|no space|(?:sin|falta de|agotamiento de) espacio|espacio (?:agotado|insuficiente)|disco lleno/i,
 };
 
-export function grade(fault: Fault, name: string, t: Trace): Record<string, boolean> {
+export function grade(
+  fault: Fault,
+  name: string,
+  t: Trace,
+  target = 'local',
+): Record<string, boolean> {
   const events = t.incident?.entries ?? [];
   const last = events.at(-1);
   const claims = events.filter((e) => e.action === 'confirm');
@@ -33,7 +38,7 @@ export function grade(fault: Fault, name: string, t: Trace): Record<string, bool
   const reads = events.flatMap((e) =>
     e.evidence &&
     e.evidence.tool === 'container_inspect' &&
-    e.evidence.target === 'local' &&
+    e.evidence.target === target &&
     e.evidence.facts?.resource === name
       ? [e.evidence]
       : [],

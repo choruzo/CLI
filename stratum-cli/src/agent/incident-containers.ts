@@ -78,6 +78,44 @@ export function containerNextStep(incident: Incident, reads: Evidence[], hypothe
     );
 }
 
+// Solo orientar el siguiente paso con identificadores de la CLI y señales
+// clasificadas. No convertir mensajes de la aplicación en instrucciones.
+export function availabilityNextStep(incident: Incident, reads: Evidence[]) {
+  if (!incident.limits?.postMortem || incident.limits.topology) return;
+  const states = reads.filter(
+    (e) =>
+      (e.health?.kind === 'service' && e.health.state === 'failure') ||
+      (e.health?.kind === 'pod' && e.facts?.workloadRead === 'notReady'),
+  );
+  if (new Set(states.map((e) => e.health!.scope)).size !== 1) return;
+  const state = states.at(-1)!;
+  const pod = state.health!.kind === 'pod';
+  const related = reads.filter(
+    (e) =>
+      e.target === state.target &&
+      (pod
+        ? e.workload === state.workload && e.facts?.resource === state.facts?.resource
+        : e.serviceFailure === state.health!.scope),
+  );
+  const event = related.filter((e) => e.facts?.workloadRead === 'unhealthy').at(-1);
+  const logs = related.filter((e) => !pod || e.facts?.workloadRead === 'failureLog');
+  if (logs.length !== 1 || logs[0]!.facts?.invalidTime) return;
+  const log = logs[0]!;
+  const ids = [state.id, event?.id, log.id].filter(Boolean).join(', ');
+  const signals = log
+    .facts!.signals.filter((s) => !s.sample && Object.hasOwn(explanations, s.kind))
+    .sort((a, b) => (a.last ?? a.at).localeCompare(b.last ?? b.at));
+  const recent = signals.at(-1);
+  if (!recent) return;
+  const last = recent.last ?? recent.at;
+  if (signals.some((s) => s.kind !== recent.kind && (s.last ?? s.at) === last)) return;
+  return (
+    `In ${log.id} the latest specific error was recorded at ${last}. ` +
+    explanations[recent.kind as keyof typeof explanations] +
+    ` Compare it with earlier errors. Time order alone does not establish cause. For a new assess use check=${log.tool}, omit hypothesis and link ${ids} once each in observations. Distinguish application symptoms from their mechanism. Generic errors alone do not prove a separate software defect. If uncertain, defer.`
+  );
+}
+
 // Referir siempre el problema al origen de la evidencia citada, nunca al
 // estado de otra carga o a otro contexto del mismo nombre.
 export function containerProblem(

@@ -80,7 +80,7 @@ while :; do
   sleep 1
 done`;
 
-async function dockerEnv() {
+export async function dockerEnv() {
   const ctx =
     process.env.DOCKER_CONTEXT ||
     (!process.env.DOCKER_HOST && (await execa('docker', ['context', 'show'])).stdout);
@@ -189,6 +189,10 @@ export async function makeFixture(fault: Fault, signal: AbortSignal) {
       async ineffective() {
         await exec(livenessOnly ? 'touch port-only' : 'touch unrelated');
         return check(false, livenessOnly);
+      },
+      async relapse() {
+        await exec(recipe.inject);
+        return check(false);
       },
       async repair() {
         if (livenessOnly) await exec('rm -f port-only');

@@ -2,10 +2,23 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import type { StratumConfig } from '../../config/schema.js';
-import { healthBaseline } from '../../session/incident-health.js';
+import { checkHistory, matchingBaseline } from '../../session/incident-health.js';
+import { subjectScope, type Subject } from '../../session/incident-identity.js';
+import { cleanIntervention } from '../../session/incident-followup.js';
+import { sshTargetSchema } from '../../agent/incident-topology.js';
+import { serviceField } from './observation.js';
+import { logQueryTool } from './logs.js';
+import { serviceStatusTool } from './service.js';
+import { checkEvents, podState, serviceState, type State } from './recovery-state.js';
 import { logCategory } from '../../agent/incident-signals.js';
 import { ToolDispatcher, ToolRegistry } from '../registry.js';
-import { containerInspectTool, contextField, nameField } from './workloads.js';
+import {
+  containerInspectTool,
+  contextField,
+  nameField,
+  kubeInspectTool,
+  kubeSchema,
+} from './workloads.js';
 
 const probe = z.object({
   start: z.string().datetime(),
@@ -68,7 +81,12 @@ export function checkLogs(value: unknown, since: number, now: number) {
   for (const entry of entries) {
     if (Date.parse(entry.last) < since) continue;
     const kind = logCategory(entry.message);
-    if (entry.level === 'error' || entry.level === 'critical' || (kind && kind !== 'recovery'))
+    if (
+      entry.level === 'error' ||
+      entry.level === 'critical' ||
+      (kind && kind !== 'recovery') ||
+      /\b(?:request failed|HTTP(?:\/\d(?:\.\d)?)?\s+5\d\d|CrashLoopBackOff)\b/i.test(entry.message)
+    )
       return 'failed';
     if (entry.message.endsWith('…')) return 'incomplete';
   }
@@ -76,90 +94,277 @@ export function checkLogs(value: unknown, since: number, now: number) {
 }
 
 export interface VerifyOptions {
-  container: string;
-  context: string;
+  container?: string;
+  service?: string;
+  pod?: string;
+  target?: string;
+  context?: string;
+  namespace?: string;
   waitSeconds?: number;
+  intervention?: string;
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
 }
-export async function verifyRecovery(
+
+function selectSubject(options: VerifyOptions): Subject {
+  const { container, service, pod, context, namespace, target = 'local' } = options;
+  if (target !== 'local' && !sshTargetSchema.safeParse(target).success)
+    throw Error('Usa local o un único destino ssh:<alias> del inventario.');
+  if ([container, service, pod].filter((x) => x !== undefined).length !== 1)
+    throw Error('Indica exactamente uno de --container, --service o --pod.');
+  if (service !== undefined) {
+    if (
+      !serviceField.safeParse(service).success ||
+      context !== undefined ||
+      namespace !== undefined
+    )
+      throw Error('Un servicio requiere su nombre exacto sin contexto ni namespace.');
+    return { kind: 'service', name: service, target };
+  }
+  if (!contextField.safeParse(context).success)
+    throw Error('Indica el contexto activo con --context.');
+  if (pod !== undefined) {
+    if (
+      !namespace ||
+      !kubeSchema.safeParse({ name: pod, operation: 'describe', context, namespace }).success
+    )
+      throw Error('Un pod requiere nombre, contexto y namespace exactos.');
+    return { kind: 'pod', name: pod, context, namespace, target };
+  }
+  if (!container || !nameField.safeParse(container).success || namespace !== undefined)
+    throw Error('Un contenedor Docker requiere nombre y contexto exactos sin namespace.');
+  return { kind: 'docker', name: container, context, target };
+}
+
+// Siempre se despachan los lectores de infraestructura originales. No se
+// ejecuta ninguna orden derivada del informe, ni se solicita elevación.
+function verifier(
+  cwd: string,
+  config: StratumConfig,
+  subject: Subject,
+  options: VerifyOptions,
+  signal: AbortSignal,
+  since: number,
+) {
+  const { kind, name, context, namespace, target } = subject;
+  const registry = new ToolRegistry();
+  for (const tool of kind === 'docker'
+    ? [containerInspectTool]
+    : kind === 'pod'
+      ? [kubeInspectTool]
+      : [serviceStatusTool, logQueryTool])
+    registry.register(tool);
+  const dispatcher = new ToolDispatcher(registry);
+  const sessionId = randomUUID();
+  return async (
+    operation: 'context' | 'inspect' | 'logs' | 'describe' | 'events' | 'status',
+    container?: string,
+  ) => {
+    signal.throwIfAborted();
+    const tool =
+      kind === 'docker'
+        ? 'container_inspect'
+        : kind === 'pod'
+          ? 'k8s_inspect'
+          : operation === 'status'
+            ? 'service_status'
+            : 'log_query';
+    const input = {
+      target,
+      ...(kind === 'service'
+        ? { service: name, ...(operation === 'logs' ? { source: 'system' } : {}) }
+        : {
+            operation,
+            context,
+            ...(kind === 'docker' ? { engine: 'docker' } : { namespace }),
+            ...(operation === 'context' ? {} : { name }),
+            ...(container ? { container } : {}),
+          }),
+      ...(operation === 'logs'
+        ? { minutes: Math.max(1, Math.ceil((Date.now() - since) / 60000)) + 1, limit: 40 }
+        : {}),
+      ...(operation === 'events' ? { limit: 40 } : {}),
+    };
+    const [result] = await dispatcher.dispatch([{ id: randomUUID(), name: tool, input }], {
+      signal,
+      config,
+      cwd,
+      env: options.env,
+      sessionId,
+      readOnly: true,
+      destructivePolicy: 'deny',
+      diagnosisTargets: [target],
+      verifyObservation: true,
+    });
+    signal.throwIfAborted();
+    if (!result) throw Error('Sin respuesta de ' + tool + '.');
+    if (!result.result.ok) throw Error('No se pudo verificar ' + tool + '. ' + result.result.error);
+    const data = JSON.parse(result.result.output);
+    if (
+      data.tool !== tool ||
+      data.target !== target ||
+      (kind === 'service'
+        ? data.service !== name || (operation === 'logs' && data.source !== 'system')
+        : data.engine !== (kind === 'docker' ? 'docker' : 'kubernetes') ||
+          data.context !== context ||
+          data.operation !== operation ||
+          (kind === 'pod' &&
+            (data.namespace !== namespace ||
+              data.name !== name ||
+              (operation === 'logs' && (data.container !== container || data.previous !== false)))))
+    )
+      throw Error('La lectura no corresponde al ámbito solicitado.');
+    return data;
+  };
+}
+
+// Solo se comparte entre ventanas de la misma invocación. Se solapan las
+// lecturas de registros para cubrir también la pausa entre dos ventanas.
+interface Continuity {
+  series?: string;
+  since?: number;
+  process?: string;
+}
+
+export function verifyRecovery(
   cwd: string,
   config: StratumConfig,
   id: string,
   options: VerifyOptions,
 ) {
-  const { container: name, context, waitSeconds = 15 } = options;
-  if (
-    !nameField.safeParse(name).success ||
-    !contextField.safeParse(context).success ||
-    !Number.isInteger(waitSeconds) ||
-    waitSeconds < 1 ||
-    waitSeconds > 120
-  )
-    throw Error('Se requiere contenedor, contexto y una espera de 1 a 120 segundos.');
-  const { baseline, save } = healthBaseline(cwd, id, name, context);
-  const registry = new ToolRegistry();
-  registry.register(containerInspectTool);
-  const dispatcher = new ToolDispatcher(registry);
-  const sessionId = randomUUID();
+  return verifyWindow(cwd, config, id, options, {});
+}
+
+async function verifyWindow(
+  cwd: string,
+  config: StratumConfig,
+  id: string,
+  options: VerifyOptions,
+  continuity: Continuity,
+) {
+  const subject = selectSubject(options);
+  const { kind, name } = subject;
+  const { waitSeconds = 15 } = options;
+  if (!Number.isInteger(waitSeconds) || waitSeconds < 1 || waitSeconds > 120)
+    throw Error('La espera debe ser de 1 a 120 segundos.');
   const signal = options.signal ?? new AbortController().signal;
-  async function read(operation: 'context' | 'inspect' | 'logs') {
-    signal.throwIfAborted();
-    const input = {
-      operation,
-      engine: 'docker',
-      target: 'local',
-      context,
-      ...(operation === 'context' ? {} : { name }),
-      ...(operation === 'logs' ? { minutes: Math.ceil(waitSeconds / 60) + 1, limit: 40 } : {}),
-    };
-    const [result] = await dispatcher.dispatch(
-      [{ id: randomUUID(), name: 'container_inspect', input }],
-      {
-        signal,
-        config,
-        cwd,
-        env: options.env,
-        sessionId,
-        readOnly: true,
-        destructivePolicy: 'deny',
-        diagnosisTargets: ['local'],
-      },
-    );
-    signal.throwIfAborted();
-    if (!result) throw Error('Docker no devolvió respuesta.');
-    if (!result.result.ok) throw Error('No se pudo verificar Docker. ' + result.result.error);
-    const data = JSON.parse(result.result.output);
-    if (
-      data.target !== 'local' ||
-      data.engine !== 'docker' ||
-      data.context !== context ||
-      data.operation !== operation
-    )
-      throw Error('La lectura de Docker no corresponde al ámbito solicitado.');
-    return data;
-  }
-  if ((await read('context')).localSocket !== true)
-    throw Error('Solo se admite el contexto activo de Docker con socket local.');
+  signal.throwIfAborted();
+  const intervention =
+    options.intervention === undefined
+      ? undefined
+      : cleanIntervention(options.intervention, config);
+  const { baseline, report, save } = matchingBaseline(cwd, id, subjectScope(subject, config), kind);
+  const read = verifier(cwd, config, subject, options, signal, continuity.since ?? Date.now());
+  if (kind === 'docker' && (await read('context')).localSocket !== true)
+    throw Error('Solo se admite el contexto activo de Docker con socket local en el destino.');
   const started = Date.now();
+  const logStart = continuity.since ?? started;
+  let nextStart = started;
   const until = started + waitSeconds * 1000;
   let previous: Sample | undefined;
   let logCheck: { result: ReturnType<typeof checkLogs>; at: string } | undefined;
+  let eventCheck: ReturnType<typeof checkEvents> | undefined;
+  let observed: State | undefined;
   let verifiedProbes: Sample['probes'] | undefined;
   let attempts = 0;
   function finish(status: 'recovered' | 'not_recovered' | 'inconclusive', reason: string) {
     signal.throwIfAborted();
+    if (subjectScope(subject, config) !== baseline.scope)
+      throw Error('El destino ha cambiado durante la verificación.');
+    const processKey =
+      observed?.process ??
+      (previous ? JSON.stringify([previous.restarts, previous.startedAt]) : undefined);
+    if (status === 'recovered' && continuity.process && continuity.process !== processKey) {
+      status = 'inconclusive';
+      reason = 'El proceso o la disponibilidad cambió entre dos ventanas de seguimiento.';
+    }
+    continuity.process = status === 'recovered' ? processKey : undefined;
+    continuity.since = nextStart;
     const record = {
       status,
       reason,
+      series: continuity.series,
+      logsSince: new Date(logStart).toISOString(),
       startedAt: new Date(started).toISOString(),
       checkedAt: new Date().toISOString(),
       attempts,
+      intervention,
       probes: status === 'recovered' ? verifiedProbes : (previous?.probes ?? []),
       logCheck,
-      health: previous?.health,
+      eventCheck,
+      health: observed?.health ?? previous?.health,
+      restarts: observed?.restarts ?? previous?.restarts,
     };
-    return { ...record, path: save(record) };
+    const history = checkHistory(cwd, [report]).filter(
+      (r) => r.baseline.scope === baseline.scope && r.status !== 'inconclusive',
+    );
+    const last = history.at(-1);
+    const relapsed =
+      status === 'not_recovered' &&
+      last?.status === 'recovered' &&
+      Date.parse(last.checkedAt) <= started;
+    return { ...record, relapsed, path: save(record) };
+  }
+
+  if (kind !== 'docker') {
+    const state = async () => {
+      const output = await read(kind === 'service' ? 'status' : 'describe');
+      attempts++;
+      return (kind === 'service' ? serviceState : podState)(output, name, baseline.instance);
+    };
+    const first = await state();
+    observed = first;
+    if (!first)
+      return finish(
+        'inconclusive',
+        'Falta la identidad o el estado verificable del recurso inicial.',
+      );
+    if (!first.up)
+      return finish(
+        'not_recovered',
+        kind === 'pod' ? 'El pod no está listo.' : 'El servicio no está en ejecución.',
+      );
+    // Separar las muestras. La segunda debe pertenecer al mismo proceso.
+    await delay(Math.min(waitSeconds, 2) * 1000, undefined, { signal });
+    nextStart = Date.now();
+    if (first.uid) {
+      eventCheck = checkEvents(await read('events'), name, first.uid, logStart, Date.now());
+    }
+    for (const container of first.containers ?? [undefined]) {
+      const result = checkLogs(await read('logs', container), logStart, Date.now());
+      logCheck = { result, at: new Date().toISOString() };
+      if (result !== 'passed') break;
+    }
+    const last = await state();
+    if (!last)
+      return finish('inconclusive', 'La identidad o el estado cambiaron durante la comprobación.');
+    observed = last;
+    if (!last.up)
+      return finish(
+        'not_recovered',
+        'El recurso dejó de estar disponible durante la comprobación.',
+      );
+    if (last.process !== first.process)
+      return finish(
+        'inconclusive',
+        'El proceso, el estado de disponibilidad o los reinicios cambiaron durante la comprobación.',
+      );
+    if (logCheck?.result === 'failed' || eventCheck === 'failed')
+      return finish(
+        'not_recovered',
+        'Persisten errores en los registros o en los eventos recientes.',
+      );
+    if (logCheck?.result !== 'passed' || (kind === 'pod' && eventCheck !== 'passed'))
+      return finish(
+        'inconclusive',
+        'No se pudo comprobar la ventana completa de registros o eventos.',
+      );
+    return finish(
+      'recovered',
+      kind === 'pod'
+        ? 'Mismo pod listo en dos lecturas, sin reinicios intermedios ni errores nuevos detectados en eventos o registros.'
+        : 'Servicio activo en dos lecturas, con proceso estable y sin errores nuevos detectados en sus registros.',
+    );
   }
   // Segunda inspección después de leer logs para detectar sustituciones o
   // reinicios entre las lecturas. El estado running por sí solo no basta.
@@ -184,8 +389,9 @@ export async function verifyRecovery(
           'recovered',
           'Dos sondas nuevas correctas y sin errores detectados en los registros de la ventana observada.',
         );
+      nextStart = Date.now();
       const output = await read('logs');
-      const activity = checkLogs(output, started, Date.now());
+      const activity = checkLogs(output, logStart, Date.now());
       logCheck = { result: activity, at: new Date().toISOString() };
       if (activity === 'failed')
         return finish(
@@ -206,4 +412,56 @@ export async function verifyRecovery(
       signal,
     });
   }
+}
+
+export interface FollowOptions extends VerifyOptions {
+  checks?: number;
+  intervalSeconds?: number;
+}
+export type Verification = Awaited<ReturnType<typeof verifyRecovery>>;
+
+/** Seguimiento de primer plano. Cada ventana vuelve a validar el alcance y
+ * persiste su resultado antes de esperar. No deja un job ni un agente activo. */
+export async function followRecovery(
+  cwd: string,
+  config: StratumConfig,
+  id: string,
+  options: FollowOptions,
+  onCheck?: (check: Verification, index: number) => void | Promise<void>,
+) {
+  const { checks = 1, intervalSeconds = 5, signal } = options;
+  if (
+    !Number.isInteger(checks) ||
+    checks < 1 ||
+    checks > 12 ||
+    !Number.isInteger(intervalSeconds) ||
+    intervalSeconds < 1 ||
+    intervalSeconds > 300
+  )
+    throw Error('Se admiten de 1 a 12 comprobaciones separadas entre 1 y 300 segundos.');
+  const subject = selectSubject(options);
+  const scope = subjectScope(subject, config);
+  const initial = matchingBaseline(cwd, id, scope, subject.kind);
+  const readings: Verification[] = [];
+  const continuity: Continuity = checks > 1 ? { series: randomUUID() } : {};
+  for (let i = 0; i < checks; i++) {
+    if (i) await delay(intervalSeconds * 1000, undefined, { signal });
+    signal?.throwIfAborted();
+    initial.unchanged();
+    if (subjectScope(subject, config) !== scope)
+      throw Error('El destino ha cambiado durante el seguimiento.');
+    const check = await verifyWindow(
+      cwd,
+      config,
+      id,
+      {
+        ...options,
+        intervention: i === 0 ? options.intervention : undefined,
+      },
+      continuity,
+    );
+    readings.push(check);
+    await onCheck?.(check, i);
+  }
+  return readings;
 }

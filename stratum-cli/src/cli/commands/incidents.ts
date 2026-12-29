@@ -4,7 +4,8 @@ import { loadConfig } from '../../config/loader.js';
 import { recentReports } from '../../session/incident-archive.js';
 import { latestChecks } from '../../session/incident-health.js';
 import { readIndex, recordResolution, resolutionFor } from '../../session/incident-knowledge.js';
-import { verifyRecovery } from '../../tools/infra/verify-recovery.js';
+import { checkLabel, followupReport, resourceLabel } from '../../session/incident-followup.js';
+import { followRecovery } from '../../tools/infra/verify-recovery.js';
 import { closeExecRuntime } from '../../tools/exec/runtime.js';
 
 const list = new Command('list')
@@ -28,13 +29,8 @@ const list = new Command('list')
         report.id + '  ' + state + '  .stratum/incidents/' + report.id + '.md\n',
       );
       for (const check of checks.get(report.id)?.values() ?? []) {
-        const label = {
-          recovered: 'salud recuperada',
-          not_recovered: 'sin recuperar',
-          inconclusive: 'sin verificar',
-        }[check.status];
         process.stdout.write(
-          `  Docker · ${check.baseline.evidence} · ${label} · ${check.checkedAt}\n`,
+          '  ' + resourceLabel(check) + ' · ' + checkLabel(check) + ' · ' + check.checkedAt + '\n',
         );
       }
       for (const cause of index?.causes ?? []) {
@@ -72,43 +68,123 @@ const resolve = new Command('resolve')
     }
   });
 
+const reportCommand = new Command('report')
+  .description('Read the post mortem, operator interventions and recovery history. Local only.')
+  .argument('<id>', 'Incident id')
+  .option('--save', 'Save a separate Markdown snapshot next to the original')
+  .option('--json', 'Print a machine-readable result')
+  .action((id: string, input: { save?: boolean; json?: boolean }) => {
+    try {
+      const result = followupReport(process.cwd(), loadConfig(), id, input.save);
+      process.stdout.write(input.json ? JSON.stringify(result) + '\n' : result.markdown);
+      if (result.path && !input.json) process.stderr.write('Copia local · ' + result.path + '\n');
+    } catch (error) {
+      reportCommand.error(error instanceof Error ? error.message : String(error));
+    }
+  });
+
 const verify = new Command('verify')
   .description(
-    'Check recovery on the same local Docker container using new health checks and recent logs. Read-only.',
+    'Check one original service, Docker container or Kubernetes pod. Local or SSH, read-only.',
   )
   .argument('<id>', 'Incident id')
-  .requiredOption('--container <name>', 'Exact name or ID used in the original diagnosis')
-  .requiredOption('--context <name>', 'Expected active local Docker context')
-  .option('--wait-seconds <n>', 'Wait up to 1–120 seconds for new probes', '15')
+  .option('--target <target>', 'Original local or ssh:<alias> target', 'local')
+  .option('--container <name>', 'Original Docker name or ID, requires --context')
+  .option('--service <unit>', 'Original service name on the target')
+  .option('--pod <name>', 'Original Kubernetes pod, requires --context and --namespace')
+  .option('--context <name>', 'Expected active Docker or Kubernetes context')
+  .option('--namespace <name>', 'Exact Kubernetes namespace')
+  .option(
+    '--intervention <text>',
+    'Describe a change already applied by the operator, without credentials',
+  )
+  .option('--checks <n>', 'Number of observation windows in the foreground (1–12)', '1')
+  .option('--interval-seconds <n>', 'Wait between consecutive windows (1–300 seconds)', '5')
+  .option(
+    '--wait-seconds <n>',
+    'Wait for fresh Docker probes or separate two state readings (1–120 seconds)',
+    '15',
+  )
   .option('--json', 'Print a machine-readable result')
   .action(
     async (
       id: string,
-      input: { container: string; context: string; waitSeconds: string; json?: boolean },
+      input: {
+        target: string;
+        container?: string;
+        service?: string;
+        pod?: string;
+        context?: string;
+        namespace?: string;
+        intervention?: string;
+        checks: string;
+        intervalSeconds: string;
+        waitSeconds: string;
+        json?: boolean;
+      },
     ) => {
       const stop = new AbortController();
       const cancel = () => stop.abort();
       process.once('SIGINT', cancel);
+      process.once('SIGTERM', cancel);
       try {
         const cwd = process.cwd();
-        const result = await verifyRecovery(cwd, loadConfig(cwd), id, {
-          container: input.container,
-          context: input.context,
-          waitSeconds: Number(input.waitSeconds),
-          signal: stop.signal,
-        });
-        process.stdout.write(
-          input.json
-            ? JSON.stringify(result) + '\n'
-            : result.status +
-                ' · ' +
-                result.reason +
-                '\nComprobación local · ' +
-                result.path +
-                '\n',
+        const checks = Number(input.checks);
+        const readings = await followRecovery(
+          cwd,
+          loadConfig(cwd),
+          id,
+          {
+            target: input.target,
+            container: input.container,
+            service: input.service,
+            pod: input.pod,
+            namespace: input.namespace,
+            context: input.context,
+            intervention: input.intervention,
+            checks,
+            intervalSeconds: Number(input.intervalSeconds),
+            waitSeconds: Number(input.waitSeconds),
+            signal: stop.signal,
+          },
+          (r, i) => {
+            if (!input.json)
+              process.stdout.write(
+                (checks > 1 ? '[' + (i + 1) + '/' + checks + '] ' : '') +
+                  r.status +
+                  (r.relapsed ? ' · recaída observada' : '') +
+                  ' · ' +
+                  r.reason +
+                  '\nComprobación local · ' +
+                  r.path +
+                  '\n',
+              );
+          },
         );
-        if (result.status !== 'recovered')
-          process.exitCode = result.status === 'not_recovered' ? 2 : 3;
+        const status = readings.some((r) => r.status === 'not_recovered')
+          ? 'not_recovered'
+          : readings.some((r) => r.status === 'inconclusive')
+            ? 'inconclusive'
+            : 'recovered';
+        const lastStatus = readings.at(-1)!.status;
+        const relapses = readings.filter((r) => r.relapsed).length;
+        if (input.json)
+          process.stdout.write(
+            JSON.stringify(
+              checks === 1 ? readings[0] : { status, lastStatus, relapses, readings },
+            ) + '\n',
+          );
+        else if (checks > 1)
+          process.stdout.write(
+            'Serie · ' +
+              status +
+              ' · última ventana ' +
+              lastStatus +
+              ' · recaídas ' +
+              relapses +
+              '\n',
+          );
+        if (status !== 'recovered') process.exitCode = status === 'not_recovered' ? 2 : 3;
       } catch (error) {
         process.stderr.write(
           (stop.signal.aborted
@@ -120,6 +196,7 @@ const verify = new Command('verify')
         process.exitCode = stop.signal.aborted ? 130 : 1;
       } finally {
         process.off('SIGINT', cancel);
+        process.off('SIGTERM', cancel);
         await closeExecRuntime();
       }
     },
@@ -128,5 +205,6 @@ const verify = new Command('verify')
 export const incidentsCommand = commandDefinitions
   .incidents()
   .addCommand(list)
+  .addCommand(reportCommand)
   .addCommand(verify)
   .addCommand(resolve);

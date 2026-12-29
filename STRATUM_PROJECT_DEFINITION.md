@@ -835,6 +835,12 @@ verificación pasiva tras una intervención del operador. El laboratorio
 contrasta el post mortem con averías reales en contenedores desechables.
 Ver §12.32 y la [guía de recuperación](stratum-cli/docs/diagnosis.md#verificar-la-recuperación-en-docker).
 
+### Hito 19.5 — Diagnóstico autónomo y verificación remota ✅
+
+Verificación de servicios, contenedores Docker y pods en local y por SSH.
+Seguimiento de recaídas, intervenciones del operador y exportación del post mortem.
+Ver §12.33 y la [guía de seguimiento](stratum-cli/docs/diagnosis.md#seguimiento-de-servicios-contenedores-y-pods).
+
 ### Hito 20.1 — Docker, Podman y Kubernetes ✅
 
 Lecturas tipadas en el contexto activo y presentación del motor, contexto y espacio
@@ -3367,3 +3373,40 @@ Amplía §§12.27 y 12.29–12.31. El operador conserva el control de toda inter
   laboratorio, las lecturas del agente y la evaluación independiente. El
   modelo no recibe la avería ni la corrección. La validación incluye una
   avería con evidencia insuficiente y una intervención ineficaz en cada caso.
+
+### 12.33 — Verificación remota y seguimiento del incidente (19.5)
+
+Amplía §§12.29–12.32. La investigación y la verificación mantienen el destino
+en solo lectura. El operador decide qué cambios aplica por sus propios medios.
+
+- En un post mortem se distinguen los fallos actuales de una terminación anterior.
+  Si el estado de una unidad y los errores de su registro ya están disponibles,
+  hay que vincular ambos a la causa correspondiente. Los mensajes de error
+  genéricos por sí solos no prueban una segunda causa independiente.
+- El índice `stratum-health-v2` conserva el tipo, las huellas de ámbito e
+  instancia, el identificador de evidencia y la fecha. Se mantienen los
+  informes Docker locales v1. El informe nunca elige el destino, el recurso,
+  las credenciales ni las órdenes. Para SSH se exige una identidad verificada
+  y la misma ruta del inventario. No hay elevación ni aceptación de claves.
+- `incidents verify` usa los lectores registrados a través del despachador en
+  solo lectura. Los servicios requieren dos estados activos y un proceso estable.
+  Los pods necesitan el mismo UID, disponibilidad, estabilidad de procesos y
+  reinicios, eventos y registros de los contenedores activos. Para Docker
+  siguen vigentes las dos sondas recientes de §12.32 y el socket local al
+  destino. Para los tres tipos se comprueban los errores nuevos en registros.
+  La falta de datos o un cambio de identidad impiden certificar la recuperación.
+- Cada serie abarca de una a doce ventanas en primer plano, separadas por
+  entre uno y trescientos segundos. Se solapan las lecturas de registros.
+  Cada comprobante se guarda antes de esperar al siguiente. Un fallo observado
+  prevalece sobre una lectura favorable posterior al calcular el resultado
+  global. La recaída requiere un fallo posterior a una recuperación del mismo
+  recurso y del mismo informe en ventanas sin solapamiento temporal.
+- La nota de intervención solo acompaña a la primera lectura. `incidents report`
+  relaciona las ventanas de cada serie con la nota y muestra aparte las
+  soluciones declaradas. El resultado temporal no implica causalidad. La
+  exportación genera una copia exclusiva, sin sustituir el Markdown original
+  ni registrar una solución. No se llama al proveedor durante el seguimiento.
+- `infra:followup` separa al modelo de las acciones del controlador en un
+  clúster kind y un contenedor desechables. Se evalúan el diagnóstico de
+  fallos encadenados, una recuperación aparente, las recaídas y la integridad
+  del historial con un proveedor explícito sin fallback.

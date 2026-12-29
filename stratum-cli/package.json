@@ -76,6 +76,7 @@
     "infra:autonomy": "node --import tsx scripts/infra/autonomy-lab.ts",
     "infra:blind": "node --import tsx scripts/infra/blind-lab.ts",
     "infra:recovery": "node --import tsx scripts/infra/recovery-lab.ts",
+    "infra:followup": "node --import tsx scripts/infra/followup-lab.ts",
     "lint": "eslint src/",
     "format": "prettier --write src/",
     "tui:smoke": "node scripts/tui/smoke.mjs",

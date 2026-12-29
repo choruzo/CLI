@@ -121,7 +121,7 @@ function parseFileLine(line: string, now: number): LogEvent | null {
   return { time, level: levelOf(typeof severity === 'string' ? severity : msg), message: msg };
 }
 
-export function parseFiles(chunks: string[], now: number, minutes: number): Batch {
+export function parseFiles(chunks: string[], now: number, minutes: number, verify = false): Batch {
   const events: LogEvent[] = [];
   let unparsed = 0;
   for (const chunk of chunks) {
@@ -132,6 +132,7 @@ export function parseFiles(chunks: string[], now: number, minutes: number): Batc
         unparsed++;
         continue;
       }
+      if (verify && event.time > now) unparsed++;
       if (event.time >= now - minutes * 60000 && event.time <= now) events.push(event);
     }
   }
@@ -468,6 +469,7 @@ export const logQueryTool = observation(
       batch.warnings.push(`Limited to ${maxEvents} system events.`);
     return {
       source: input.path ? 'file' : 'system',
+      ...(input.service ? { service: input.service } : {}),
       minutes: input.minutes,
       ...summarizeLogs(batch, input.severity, input.limit, (s) => cleanText(s, reader.config)),
     };

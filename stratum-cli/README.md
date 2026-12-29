@@ -144,7 +144,7 @@ stratum run --diagnose "portal.service en ssh:web depende de stock.service en ss
 stratum incidents list
 ```
 
-La CLI activa la política de solo lectura y guarda el informe en `.stratum/incidents/` del proyecto local. En chat, usa `/profile infra` y `/diagnose <síntoma y destino>`. Para investigar el equipo actual, indica `local`. La [guía de diagnóstico](docs/diagnosis.md) explica cómo verificar la evidencia y reanudar una investigación.
+La CLI activa la política de solo lectura y guarda el informe en `.stratum/incidents/` del proyecto local. En chat, usa `/profile infra` y `/diagnose <síntoma y destino>`. Para investigar el equipo actual, indica `local`. La [guía de diagnóstico](docs/diagnosis.md) explica cómo verificar la evidencia, reanudar una investigación y [comprobar la recuperación local o por SSH](docs/diagnosis.md#seguimiento-de-servicios-contenedores-y-pods).
 
 ## Comandos
 
@@ -155,7 +155,8 @@ stratum run "<tarea>"                   Tarea one-shot
 stratum run --plan "<tarea>"            Modo plan-and-execute
 stratum run --diagnose "<síntoma>"      Diagnóstico de solo lectura con informe local
 stratum incidents list                   Informes recientes y soluciones anteriores
-stratum incidents verify --help          Verificar la recuperación de un contenedor Docker local
+stratum incidents verify --help          Seguir la recuperación de un servicio, contenedor Docker o pod
+stratum incidents report <id> --save     Exportar el post mortem con intervenciones y recaídas
 stratum incidents resolve --help         Registrar una solución ya verificada por el operador
 stratum run "<tarea>" --then "<otra>"   Turnos siguientes en la misma sesión (repetible)
 stratum run --allow-destructive "..."   Aprueba tools destructivas automáticamente

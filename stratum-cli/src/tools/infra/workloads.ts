@@ -11,7 +11,7 @@ export const nameField = z
   .string()
   .max(128)
   .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/);
-const dnsLabel = z
+export const dnsLabel = z
   .string()
   .max(63)
   .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/);
@@ -47,7 +47,7 @@ const containerSchema = z
       ctx.addIssue({ code: 'custom', message: 'minutes is for logs only.' });
   });
 
-const kubeSchema = z
+export const kubeSchema = z
   .object({
     ...common,
     operation: z.enum(['context', 'pods', 'deployments', 'services', 'events', 'describe', 'logs']),
@@ -102,7 +102,7 @@ function checkContext(raw: string, expected?: string) {
 }
 
 function logs(stdout: string, stderr: string, minutes: number, limit: number, reader: Reader) {
-  const batch = parseFiles([stdout, stderr], Date.now(), minutes);
+  const batch = parseFiles([stdout, stderr], Date.now(), minutes, reader.verifying);
   if (!batch.events.length && batch.unparsed) throw new Error('No usable timestamped logs.');
   if (batch.events.length >= 500) batch.warnings.push('Only the last 500 lines were read.');
   return { minutes, ...summarizeLogs(batch, undefined, limit, (s) => cleanText(s, reader.config)) };
@@ -163,6 +163,13 @@ function probes(rows: string[]) {
   });
 }
 
+// El puente SSH del laboratorio solo admite esta proyección exacta.
+const stateFields =
+  '{{.Id}}|{{.Name}}|{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.RestartCount}}|{{.State.StartedAt}}|{{.State.FinishedAt}}';
+export const dockerStateFields =
+  stateFields +
+  '|{{with index .State "Health"}}{{.Status}}{{range .Log}}|{{.Start}}={{.End}}={{.ExitCode}}{{end}}{{end}}';
+
 export const containerInspectTool = observation(
   'container_inspect',
   'Read Docker or Podman on the target. List containers, inspect state/exit/OOM/restarts, get a stats snapshot or grouped timestamped logs. Use the same name and engine for corroboration. No changes.',
@@ -176,7 +183,7 @@ export const containerInspectTool = observation(
     const context = checkContext(current.stdout, expected);
     const meta = { engine, context, operation, ...(name ? { name } : {}) };
     if (operation === 'context') {
-      if (!docker || !reader.local) return meta;
+      if (!docker || (!reader.local && !reader.verifying)) return meta;
       const { stdout } = await run(
         reader,
         `docker context inspect '${context}' --format '{{.Endpoints.docker.Host}}'`,
@@ -195,11 +202,7 @@ export const containerInspectTool = observation(
     }
     if (operation === 'inspect') {
       // La salida no incluye Env, Cmd, Mounts, etiquetas ni el texto de Health.Log.
-      const fields =
-        '{{.Id}}|{{.Name}}|{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.RestartCount}}|{{.State.StartedAt}}|{{.State.FinishedAt}}' +
-        (docker
-          ? '|{{with index .State "Health"}}{{.Status}}{{range .Log}}|{{.Start}}={{.End}}={{.ExitCode}}{{end}}{{end}}'
-          : '');
+      const fields = docker ? dockerStateFields : stateFields;
       const result = await run(reader, `${cli} container inspect --format '${fields}' ${name}`);
       const [id, container, state, exit, oom, count, started, finished, health, ...checks] =
         result.stdout.trim().split('|');
@@ -261,6 +264,7 @@ function podContainer(value: Data, spec: Data) {
   const state = obj(value.state);
   const last = obj(obj(value.lastState).terminated);
   const current = obj(state.waiting ?? state.terminated ?? state.running);
+  const init = rows(spec.initContainers).find((c) => c.name === value.name);
   const resources = obj(
     [...rows(spec.initContainers), ...rows(spec.containers)].find((c) => c.name === value.name)
       ?.resources,
@@ -272,6 +276,10 @@ function podContainer(value: Data, spec: Data) {
     typeof v === 'string' && /^[\d.]+[A-Za-z]{0,2}$/.test(v) ? short(v, 30) : null;
   return {
     name: short(value.name),
+    ...(init && init.restartPolicy !== 'Always' ? { initOnly: true } : {}),
+    ...(state.running && typeof current.startedAt === 'string'
+      ? { startedAt: short(current.startedAt, 40) }
+      : {}),
     ready: typeof value.ready === 'boolean' ? value.ready : null,
     memoryLimit: quantity(limits.memory),
     memoryRequest: quantity(requests.memory),
@@ -313,6 +321,8 @@ export function projectKube(operation: string, raw: string, limit: number): Data
       if (operation === 'events')
         return {
           object: short(obj(row.involvedObject ?? row.regarding).name),
+          uid: short(obj(row.involvedObject ?? row.regarding).uid, 128),
+          objectKind: short(obj(row.involvedObject ?? row.regarding).kind, 80),
           type: short(row.type),
           reason: short(row.reason),
           count: numeric(row.count ?? obj(row.series).count) ?? 1,
@@ -336,12 +346,19 @@ export function projectKube(operation: string, raw: string, limit: number): Data
             .map((p) => ({ port: numeric(p.port), protocol: short(p.protocol) })),
         };
       const containers = [...rows(status.initContainerStatuses), ...rows(status.containerStatuses)];
+      // Los sidecars nativos figuran entre los initContainers, pero permanecen
+      // activos y deben tener su propia comprobación de disponibilidad y logs.
+      const active = [
+        ...rows(spec.containers),
+        ...rows(spec.initContainers).filter((c) => c.restartPolicy === 'Always'),
+      ];
       // Solo la referencia marcada como controladora. Un nombre de pod no
       // identifica un StatefulSet ni el propietario de un ReplicaSet.
       const owner = rows(meta.ownerReferences).find((o) => o.controller === true);
       return {
         name,
-        uid: short(meta.uid, 36),
+        uid: short(meta.uid, 128),
+        deleting: !!meta.deletionTimestamp,
         phase: short(status.phase),
         reason: short(status.reason),
         node: short(spec.nodeName),
@@ -353,6 +370,8 @@ export function projectKube(operation: string, raw: string, limit: number): Data
         omittedContainers: Math.max(0, containers.length - 10),
         ...(operation === 'describe'
           ? {
+              names: active.slice(0, 10).map((c) => short(c.name, 63)),
+              declared: active.length,
               conditions: rows(status.conditions)
                 .slice(0, 12)
                 .map((c) => ({
@@ -406,6 +425,7 @@ export const kubeInspectTool = observation(
     if (operation === 'logs') {
       const args = `${name}${container ? ' -c ' + container : ''}${previous ? ' --previous' : ''} --timestamps --tail=500 --since=${minutes}m`;
       const result = await run(reader, `${cmd} logs ${args}`);
+      if (reader.verifying && result.stderr.trim()) throw Error('Incomplete Kubernetes log read.');
       return {
         ...meta,
         container,

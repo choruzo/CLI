@@ -10,7 +10,8 @@ import {
 import { configWithHost } from '../tools/ssh/ssh-test-utils.js';
 import { StratumConfigSchema } from '../config/schema.js';
 import { ToolRegistry } from '../tools/registry.js';
-import { containerInspectTool } from '../tools/infra/workloads.js';
+import { diagnosisTool } from '../tools/infra/diagnosis.js';
+import { containerInspectTool, kubeInspectTool } from '../tools/infra/workloads.js';
 
 describe('destinos de diagnóstico', () => {
   it('ofrece solo el contenedor Docker pedido, sin alterar el contrato para otras sesiones', () => {
@@ -52,6 +53,35 @@ describe('destinos de diagnóstico', () => {
       containerInspectTool.schema.safeParse({ name: 'api.1', operation: 'inspect', minutes: 1 })
         .success,
     ).toBe(false);
+  });
+  it('acota el pod y los lectores del post mortem conservando las propuestas pedidas y el registro general', () => {
+    const registry = new ToolRegistry();
+    registry.register(kubeInspectTool);
+    registry.register(containerInspectTool);
+    registry.register(diagnosisTool);
+    const tools = registry.toToolSchemas();
+    const original = structuredClone(tools);
+    const request =
+      'En este equipo local investiga el pod api-0 de Kubernetes en el contexto dev y namespace ops. Redacta el post mortem.';
+    const scope = diagnosisScope(request);
+    const narrowed = (task: string) =>
+      diagnosisSchemas(tools, diagnosisScope(task)).map(
+        (t) => t.function.parameters.properties as Record<string, { enum: string[] }>,
+      );
+    const [pod, ledger] = narrowed(request);
+    expect(scope.workload?.name).toBe('api-0');
+    expect(pod).toMatchObject({
+      name: { enum: ['api-0'] },
+      context: { enum: ['dev'] },
+      namespace: { enum: ['ops'] },
+      operation: { enum: ['context', 'pods', 'events', 'describe', 'logs'] },
+    });
+    expect(ledger!.action!.enum).not.toContain('remediation');
+    expect(ledger!.check!.enum).toEqual(['k8s_inspect']);
+    expect(narrowed(request + ' Incluye un plan de reversión.')[1]!.action!.enum).toContain(
+      'remediation',
+    );
+    expect(tools).toEqual(original);
   });
   const veto = (request: string, input: Record<string, unknown>, name = 'net_probe') =>
     diagnosisVeto({ id: 'c', name, input }, diagnosisScope(request));

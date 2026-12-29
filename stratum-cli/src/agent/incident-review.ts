@@ -74,6 +74,30 @@ export function mechanismProblem(
   available: Evidence[],
 ) {
   if (!previous?.analysisVersion) return;
+  if (
+    previous.limits?.postMortem &&
+    reads.length &&
+    reads.every((e) => e.tool === 'k8s_inspect') &&
+    /\b(?:bug|defecto (?:del?|en el) (?:programa|c[oó]digo|software)|(?:problema|fallo|error)\b[^.\n]{0,60}\bl[oó]gica|application logic|software defect)\b/i.test(
+      claim,
+    )
+  ) {
+    const generic = reads.some(
+      (e) =>
+        e.facts?.workloadRead === 'failureLog' && e.facts.signals.some((s) => s.kind === 'failure'),
+    );
+    if (generic) {
+      for (const prior of previous.entries.filter((e) => e.action === 'confirm')) {
+        const used = new Set(
+          previous.entries.flatMap((e) =>
+            e.hypothesis === prior.hypothesis && e.evidence ? [e.evidence.id] : [],
+          ),
+        );
+        if (reads.every((e) => used.has(e.id)))
+          return `Los mismos datos que respaldan ${prior.hypothesis} y un mensaje genérico de error no prueban otro defecto de software. Usa defer si falta una observación que distinga las causas.`;
+      }
+    }
+  }
   const matches = correlations(reads).filter((p) => p.vocabulary.test(claim));
   if (previous.limits?.topology && previous.limits.postMortem) {
     const local = available.filter(
@@ -283,6 +307,34 @@ export function reviewIncident(incident: Incident, available: readonly Evidence[
     event: p.event.id,
   }));
   const multi = workloadNames(incident.limits?.workload);
+  // El estado de la unidad y su journal son fuentes distintas. Cuando ambas
+  // están disponibles, vincularlas a la causa, aunque una se haya usado ya
+  // para descartar una alternativa. Nunca exigir una lectura fuera del alcance.
+  if (incident.limits?.postMortem) {
+    for (const h of confirmed) {
+      const scopes = new Set(
+        h.evidence.flatMap(
+          (e) => e.serviceFailure ?? (e.health?.kind === 'service' ? e.health.scope : []),
+        ),
+      );
+      for (const scope of scopes) {
+        for (const isState of [true, false]) {
+          const matches = (e: Evidence) =>
+            isState
+              ? e.health?.kind === 'service' &&
+                e.health.scope === scope &&
+                e.health.state !== 'ambiguous'
+              : e.serviceFailure === scope;
+          if (h.evidence.some(matches)) continue;
+          const read = reads.filter(matches).sort((a, b) => b.at.localeCompare(a.at))[0];
+          if (read)
+            gaps.push(
+              `Falta vincular ${isState ? 'el estado de la unidad' : 'el error de su registro'} a la causa. Usa observe con hypothesis=${h.id}, evidence=${read.id} y text. No repitas el veredicto.`,
+            );
+        }
+      }
+    }
+  }
   if (multi.length > 1) {
     for (const resource of multi) {
       const ids = reads.filter((r) => r.facts?.resource === resource).map((r) => r.id);
@@ -314,6 +366,12 @@ export function reviewIncident(incident: Incident, available: readonly Evidence[
           e.facts?.origin !== base.facts.origin
         )
           continue;
+        // Un fallo de la instancia actual no explica una salida anterior.
+        // Solicitar corroboración dentro de la misma ventana del pod.
+        if (e.tool === 'k8s_inspect') {
+          const current = (k: string) => ['notReady', 'unhealthy', 'failureLog'].includes(k);
+          if (![...seen].some((k) => k && current(k) === current(kind))) continue;
+        }
         seen.add(kind);
         gaps.push(
           `Contrasta también ${e.id} de ${base.facts.resource}. Usa observe con hypothesis=${h.id}, evidence=${e.id} y text para explicar qué demuestra y qué no. No repitas el veredicto.`,

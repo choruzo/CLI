@@ -143,7 +143,7 @@ Son criterios de revisión. Dos muestras indican una diferencia, pero no permite
 
 ### Verificar la recuperación en Docker
 
-Si un contenedor local sigue en ejecución pero falla su comprobación de salud, pide un post mortem. Después de intervenir por tus propios medios, vuelve a la carpeta donde se guardó el informe. Sustituye el identificador, el nombre del contenedor y el contexto del ejemplo por los de tu caso.
+Si un contenedor Docker sigue en ejecución pero falla su comprobación de salud, pide un post mortem. Después de intervenir por tus propios medios, vuelve a la carpeta donde se guardó el informe. Sustituye el identificador, el nombre del contenedor y el contexto del ejemplo por los de tu caso.
 
 ```sh
 stratum run --diagnose "En este equipo local el contenedor Docker portal no responde correctamente. Investiga y redacta el post mortem sin modificar nada."
@@ -155,7 +155,7 @@ El diagnóstico relaciona el estado del proceso, el resultado de las sondas y lo
 
 Para el post mortem de un solo contenedor Docker, el modelo recibe el nombre exacto de la carga. Si dos lecturas recientes son equivalentes, la CLI le indica qué evidencia puede reutilizar en lugar de lanzar una tercera consulta idéntica. Tras dos rondas sin evidencia ni decisiones nuevas avisa al modelo. Si tampoco avanza en la tercera, guarda un cierre automático inconcluso. Una indicación del usuario permite volver a medir.
 
-**Cuándo se puede verificar.** El informe final, cerrado o inconcluso, debe incluir una lectura vinculada del contenedor en `running` y `unhealthy` con una sonda fallida fechada. La CLI conserva la huella de la instancia y el ámbito de la lectura. Usa el nombre o ID exacto con el que se investigó. La opción `--context` debe coincidir con el contexto activo y el del informe. Se requiere Docker local por socket Unix o canal local de Windows. Los informes antiguos sin esa referencia siguen siendo consultables.
+**Cuándo se puede verificar.** El informe final, cerrado o inconcluso, debe incluir una lectura vinculada del contenedor en `running` y `unhealthy` con una sonda fallida fechada. La CLI conserva la huella de la instancia y el ámbito de la lectura. Usa el nombre o ID exacto con el que se investigó. La opción `--context` debe coincidir con el contexto activo y el del informe. El motor Docker debe ser local al destino y usar un socket Unix o un canal local de Windows. Los informes antiguos sin esa referencia siguen siendo consultables.
 
 **Qué se mide.** `verify` utiliza el lector de Docker sin llamar al modelo. Espera dos sondas correctas distintas iniciadas después de lanzar la comprobación, revisa los registros recientes y vuelve a comprobar la identidad y el estado. Admite `--wait-seconds` de 1 a 120, con 15 por defecto, además del tiempo de las consultas. Para una sonda cada 30 segundos, 75 segundos dejan margen para observar dos ciclos. Con `--json` puedes procesar el resultado desde un script.
 
@@ -167,6 +167,44 @@ Para el post mortem de un solo contenedor Docker, el modelo recibe el nombre exa
 | `inconclusive` | 3 | Faltaron sondas, la instancia cambió, se reinició durante la comprobación o la ventana de registros estaba incompleta. |
 
 Cada resultado queda en `.stratum/incidents/<id>.<uuid>.verification.json` con la huella del informe original. `incidents list` muestra la última comprobación disponible para cada carga y la referencia de su lectura original. La verificación solo cubre la salud definida en Docker y los registros que recibe el lector. El tráfico externo, la duración de la recuperación y el efecto causal de una intervención requieren sus propias mediciones. Si se recreó el contenedor, abre una investigación nueva. El Markdown original permanece intacto y registrar una solución sigue siendo una decisión del operador.
+
+### Seguimiento de servicios, contenedores y pods
+
+Pide el post mortem durante la investigación. Una vez que el operador haya intervenido, lanza la verificación desde el mismo proyecto. Cada comando mide un recurso concreto. Sustituye el identificador de ejemplo por el que devuelve `incidents list` para ese recurso.
+
+```sh
+stratum run --diagnose "El servicio portal.service en ssh:prod-web no responde. Investiga y redacta el post mortem sin modificar nada."
+stratum incidents list
+stratum incidents verify inc_20261229_0123456789abcdef --target ssh:prod-web --service portal.service --intervention "El operador ha restablecido el acceso a los datos" --checks 4 --interval-seconds 30
+stratum incidents report inc_20261229_0123456789abcdef --save
+```
+
+También se puede comprobar un contenedor o un pod, tanto en el equipo local como a través de un alias SSH.
+
+```sh
+stratum incidents verify inc_20261229_1234567890abcdef --target ssh:prod-web --container portal --context default --wait-seconds 75
+stratum run --diagnose "En este equipo local el pod api-0 en el contexto dev y namespace ops no está listo. Investiga y redacta el post mortem sin modificar nada."
+stratum incidents verify inc_20261229_2345678901abcdef --pod api-0 --context dev --namespace ops --checks 3 --interval-seconds 10 --json
+```
+
+**Alcance de las lecturas**
+
+- El destino predeterminado es `local`. Para SSH indica `--target ssh:<alias>`. La CLI contrasta el alias, destino, usuario, ruta de salto y clave de servidor con la investigación inicial mediante una huella. Requiere `strict` o una clave ya verificada con `tofu`. Un permiso que exija confirmación impide la lectura autónoma. Comprueba los relojes si la CLI indica un desfase.
+- Un servicio detenido o fallido deja una referencia. Un servicio en marcha necesita además un error vinculado de su propio registro. La verificación comprueba el mismo gestor y nombre, un PID estable en dos lecturas y los registros recientes de la unidad. En systemd verifica también la invocación, el subestado y los reinicios. Las lecturas se separan dos segundos, o uno con `--wait-seconds 1`. La disponibilidad que percibe un cliente requiere una medición aparte.
+- Docker exige un socket local en la máquina elegida y la misma instancia de la investigación. Se aplican las comprobaciones de sondas y registros de la sección anterior. Podman sigue disponible para el diagnóstico.
+- Para Kubernetes se necesita una lectura del pod afectado con UID y fallo de disponibilidad o terminación anómala. Se comprueban el contexto activo, el espacio de nombres, el UID y la condición `Ready`. Entre dos lecturas se revisan los reinicios, los eventos del mismo UID y los registros actuales de cada contenedor en ejecución, incluidos los auxiliares persistentes. Se admiten hasta diez estados de contenedor y cuarenta eventos. Las lecturas incompletas impiden acreditar la recuperación. Si se ha recreado la carga, inicia otro incidente para su nueva identidad.
+
+**Cómo interpretar una serie**
+
+`--checks` admite de 1 a 12 ventanas y vale 1 por defecto. `--interval-seconds` fija la pausa entre ellas, de 1 a 300 segundos, con 5 por defecto. La CLI trabaja en primer plano, sin llamar al modelo. Al comprobar los registros solapa las ventanas para incluir la pausa. El muestreo puede perder fallos breves que no hayan dejado registro. Ctrl+C cancela con código 130 y conserva las comprobaciones completadas.
+
+Con una ventana, `--json` devuelve su comprobante. Con varias devuelve `readings`, `lastStatus`, `relapses` y `status`. Si alguna ventana acredita un fallo, la serie termina con código 2 aunque la última sea favorable. Si quedan dudas y no se observó un fallo, termina con 3. Solo una serie completamente favorable devuelve 0. Un error de acceso o de parámetros devuelve 1. Se indica `relapsed` cuando una comprobación favorable del mismo recurso e informe va seguida de un fallo en otra ventana posterior sin solapamiento. Las lecturas inconclusas no demuestran una recaída.
+
+**Post mortem actualizado**
+
+`--intervention` describe un cambio ya aplicado. Evita las credenciales y usa hasta 400 caracteres. La nota acompaña al primer comprobante de la serie. `incidents report <id>` lee el original, hasta 160 comprobantes recientes vinculados a su contenido y las soluciones declaradas. Resume el resultado de cada intervención agrupando solo las comprobaciones de esa ejecución. Una recuperación temporal queda visible aunque el último estado sea favorable.
+
+Usa `--json` para procesar el historial o `--save` para guardar una copia local en `.stratum/incidents/<id>.<uuid>.followup.md`. Puedes combinar las dos opciones. El informe original se conserva. Ni el seguimiento ni la exportación ejecutan reparaciones o registran soluciones automáticamente.
 
 ### Registrar una solución comprobada
 
@@ -257,6 +295,40 @@ npm run infra:lab -- <alias-global> <modelo> --natural --brief --keep
 `--natural` deja que el modelo abra el incidente. `--brief` omite el alias y el servicio en el mensaje y plantea «El servidor de producción va lento desde esta mañana. Investiga qué está pasando sin modificar nada». El inventario del laboratorio solo contiene un servidor. `--keep` conserva el proyecto temporal e imprime su ruta.
 
 La prueba comprueba el cierre, el dato de inodos vinculado a la causa, la corroboración con logs, una alternativa descartada, la respuesta, la ruta del informe y la redacción del secreto de prueba. Devuelve un código distinto de cero si falla cualquiera de esos criterios.
+
+### Laboratorio de seguimiento con fallos encadenados
+
+Desde `stratum-cli/` se necesitan Docker local para Linux, `kubectl`, `kind` y las dos imágenes locales indicadas abajo. El laboratorio se probó con kind 0.33.0 y un nodo Kubernetes 1.36.4. Si kind está fuera del PATH, añade `--kind <ruta>`.
+
+```sh
+docker pull alpine:latest
+docker pull kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+npm run infra:followup -- --fixtures-only
+npm run infra:followup -- nan qwen4-35b-a3b --keep
+```
+
+El controlador crea un clúster con un kubeconfig temporal y un contenedor HTTP aislado. Usa systemd y el journal del nodo desechable y un pod sin credenciales de la API. Para systemd y Docker, un servidor SSH de prueba en loopback traduce un conjunto cerrado de lecturas a consultas reales. El acceso al pod se hace con `kubectl` local. La prueba no acredita la conexión a un servidor de producción. Solo el controlador cambia el laboratorio. El modelo recibe los síntomas y los lectores autorizados. No recibe las averías previstas ni una herramienta para repararlas.
+
+El ensayo completo ejecuta cinco diagnósticos. Tanto en systemd como en el pod una entrada ausente oculta un segundo problema de permisos. Tras el primer ajuste, otra investigación debe reconocer el error actual pese a conservarse los registros antiguos. En Docker una comprobación de puerto pasa mientras el servicio sigue devolviendo HTTP 503. Para cada recurso se contrastan una intervención insuficiente, una recuperación, una recaída y dos observaciones favorables. El estado real se contrasta con systemd, las sondas del pod y la respuesta HTTP respectivamente.
+
+`--fixtures-only` prueba las averías e intervenciones sin proveedor. `--keep` conserva los informes y métricas en la carpeta temporal indicada por el script. Al finalizar se retiran el clúster, el contenedor y el kubeconfig incluso si falla la evaluación. El resultado incluye los fallos por criterio, los errores de herramientas y el uso de tokens informado por el proveedor. Un escenario incompleto o un criterio incumplido hace que el comando termine con error.
+
+### Resultados del Hito 19.5 con Qwen4 de NaN
+
+Se completaron cuatro rondas con `nan / qwen4-35b-a3b` durante el desarrollo. Cada una incluye cinco diagnósticos, doce lecturas del agente y quince ventanas de verificación con tres recaídas. La valoración comprueba los datos vinculados a cada causa, las alternativas, el alcance, el post mortem, el historial y el resultado medido. Las llamadas rechazadas cuentan aunque el agente se recupere sin ayuda.
+
+| Ronda | Diagnósticos que superaron todos sus criterios | Criterios superados | Llamadas a `diagnosis` rechazadas | Tokens declarados |
+|---|---:|---:|---:|---:|
+| 1 | 4/5 | 91/94 | 6 | 278 642 |
+| 2 | 3/5 | 92/94 | 2 | 241 341 |
+| 3 | 5/5 | 94/94 | 4 | 203 173 |
+| 4 | 5/5 | 94/94 | 3 | 215 106 |
+
+La primera ronda detectó una propuesta no solicitada y una causa a la que le faltaba vincular el estado de la unidad. En la segunda, el evaluador rechazó la expresión «archivo no encontrado» aunque describía la avería del servicio. En el pod, el modelo atribuyó también un defecto de software sin pruebas independientes. Se conservaron los dos fallos en la puntuación. En la tercera, la revisión humana detectó que un informe confundía el nombre de un pod con el de su contenedor y mezclaba idiomas. Los criterios automáticos no garantizan la exactitud de cada frase.
+
+En la última ronda, los cinco diagnósticos terminaron sin intervención humana en las decisiones del modelo. El propio agente corrigió tres llamadas. Se mantuvo la separación entre el estado de la unidad, los errores de aplicación y los mensajes de la sonda. Ninguna ronda utilizó otro proveedor ni accedió a producción. Un arranque adicional de kind agotó el plazo de kubeadm antes de invocar al modelo. El laboratorio puede reintentar una vez ese fallo de preparación tras retirar el nodo. Los casos con el agente no se repiten automáticamente.
+
+También se ejecutó `stratum run --diagnose` desde la CLI compilada contra el contenedor HTTP a través del servidor SSH local de pruebas. Los comandos `incidents verify` y `incidents report --save --json` detectaron la falsa recuperación, dos ventanas favorables, la recaída y una recuperación posterior. El original se conservó intacto. Como control, el caso `opaque` del laboratorio 19.4 con semilla `followup-195-18` superó 15/15 criterios al dejar la causa sin confirmar.
 
 ### Laboratorio de recuperación con Docker
 

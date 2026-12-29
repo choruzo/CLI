@@ -82,8 +82,17 @@ export const factsSchema = z
     genericError: z.literal(true).optional(),
     emptyLog: z.literal(true).optional(),
     containerRead: z.enum(['inspect', 'stats', 'logs']).optional(),
+    podNameDistinct: z.literal(true).optional(),
     workloadRead: z
-      .enum(['exit', 'unhealthy', 'failureLog', 'podExit', 'backoff', 'previousFailure'])
+      .enum([
+        'exit',
+        'unhealthy',
+        'failureLog',
+        'podExit',
+        'notReady',
+        'backoff',
+        'previousFailure',
+      ])
       .optional(),
     omitted: z.number().int().positive().optional(),
     invalidTime: z.literal(true).optional(),
@@ -258,8 +267,8 @@ export function readSignals(
         )
           generic++;
         if (data.tool === 'container_inspect') result.workloadRead = 'failureLog';
-        if (data.tool === 'k8s_inspect' && data.previous === true)
-          result.workloadRead = 'previousFailure';
+        if (data.tool === 'k8s_inspect')
+          result.workloadRead = data.previous === true ? 'previousFailure' : 'failureLog';
       }
     }
     if (result.containerRead === 'logs' && generic > 0 && failures === generic)
@@ -303,9 +312,29 @@ export function readSignals(
   }
   if (data.tool === 'k8s_inspect') {
     for (const row of rows(data.items)) {
+      if (
+        data.operation === 'describe' &&
+        resource &&
+        row.name === resource &&
+        Array.isArray(row.names) &&
+        row.names.length > 0 &&
+        row.names.length === row.declared &&
+        row.names.every((n) => typeof n === 'string' && n !== resource) &&
+        row.omittedContainers === 0 &&
+        rows(row.containers).every((c) => c.name !== resource)
+      )
+        result.podNameDistinct = true;
+      if (
+        resource &&
+        row.name === resource &&
+        rows(row.conditions).some((c) => c.type === 'Ready' && c.status === 'False')
+      )
+        result.workloadRead = 'notReady';
       if (data.operation === 'events') {
-        if (resource && row.object === resource && row.reason === 'BackOff')
-          result.workloadRead = 'backoff';
+        if (resource && row.object === resource) {
+          if (row.reason === 'BackOff') result.workloadRead = 'backoff';
+          else if (row.reason === 'Unhealthy') result.workloadRead ??= 'unhealthy';
+        }
         add(logCategory(String(row.reason ?? '')) ?? 'podEvent', row.last);
       }
       for (const c of rows(row.containers)) {

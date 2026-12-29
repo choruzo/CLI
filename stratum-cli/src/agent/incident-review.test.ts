@@ -581,6 +581,148 @@ describe('revisión de un post mortem', () => {
     ledger.apply(conclusion);
     expect(ledger.state).toBe('closed');
   });
+  it('guía el contraste por hora, sin incluir mensajes del registro ni adivinar cuando las horas coinciden', () => {
+    const unit = { service: 'api.service' };
+    const run = (age: number) => {
+      start('En el servidor local investiga api.service y redacta el post mortem.');
+      read('service_status', { ...unit, state: 'failed', manager: 'systemd' }, unit);
+      const time = Date.now();
+      read(
+        'log_query',
+        {
+          ...unit,
+          source: 'system',
+          entries: [
+            {
+              message: 'Permission denied at private-name',
+              first: new Date(time - 2000).toISOString(),
+            },
+            { message: 'No such file or directory', first: new Date(time - age).toISOString() },
+          ],
+        },
+        unit,
+      );
+      return ledger.nextStep();
+    };
+    const recent = run(5000);
+    expect(recent).toContain('Access denied');
+    expect(recent).toContain('E1, E2');
+    expect(recent).not.toContain('private-name');
+    expect(run(2000)).not.toContain('latest specific error');
+  });
+  it.each(['api-0', 'api'])(
+    'distingue el nombre del pod de su contenedor %s sin presuponer nombres diferentes',
+    (container) => {
+      start('Investiga el pod api-0 en este equipo local y redacta el post mortem.');
+      const name = 'api-0';
+      const state = read(
+        'k8s_inspect',
+        {
+          engine: 'kubernetes',
+          name,
+          operation: 'describe',
+          context: 'lab',
+          namespace: 'ops',
+          items: [
+            {
+              name,
+              uid: 'uid',
+              phase: 'Running',
+              declared: 1,
+              names: [container],
+              omittedContainers: 0,
+              containers: [{ name: container, state: 'running', restarts: 0, ready: false }],
+              conditions: [{ type: 'Ready', status: 'False' }],
+            },
+          ],
+        },
+        { name, operation: 'describe', namespace: 'ops' },
+      );
+      const wrong = () =>
+        assess('El contenedor api-0 no está listo', [state], 'defer', 'k8s_inspect');
+      if (container === name) expect(wrong).not.toThrow();
+      else {
+        expect(wrong).toThrow(/pertenece al pod/);
+        expect(() =>
+          assess('El pod api-0 no está listo', [state], 'defer', 'k8s_inspect'),
+        ).not.toThrow();
+      }
+      expect(() => assess('Presión de memoria del pod', [state], 'refute', 'k8s_inspect')).toThrow(
+        /no mide el consumo/,
+      );
+    },
+  );
+  it('un error genérico del mismo registro no acredita otro defecto de software', () => {
+    start('Investiga el pod api-0 en este equipo local y redacta el post mortem.');
+    const data = {
+      engine: 'kubernetes',
+      name: 'api-0',
+      operation: 'logs',
+      context: 'dev',
+      namespace: 'ops',
+      entries: [
+        event(2, 'cat: data: Permission denied'),
+        { ...event(2, 'ERROR application unavailable'), level: 'error' },
+      ],
+    };
+    const input = { operation: 'logs', name: 'api-0', namespace: 'ops' };
+    const log = read('k8s_inspect', data, input);
+    assess('Faltan permisos de lectura', [log], 'confirm', 'k8s_inspect');
+    expect(() =>
+      assess('Hay un fallo en la lógica de la aplicación', [log], 'confirm', 'k8s_inspect'),
+    ).toThrow(/defecto de software/);
+    assess('Fallo en la lógica de la aplicación', [log], 'defer', 'k8s_inspect');
+    expect(review().alternatives).toEqual(['H2']);
+  });
+  it('vincula el estado fallido y el error del journal a la misma causa de la unidad', () => {
+    start('En el servidor local investiga api.service y redacta el post mortem.');
+    const unit = { service: 'api.service' };
+    const state = read('service_status', { ...unit, state: 'failed', manager: 'systemd' }, unit);
+    read(
+      'service_status',
+      { service: 'otra.service', state: 'failed', manager: 'systemd' },
+      { service: 'otra.service' },
+    );
+    const journal = read(
+      'log_query',
+      { ...unit, source: 'system', entries: [event(2, 'cat: data: Permission denied')] },
+      unit,
+    );
+    assess('Faltan permisos de lectura', [journal]);
+    assess('Falta medir la CPU', [state], 'defer', 'service_status');
+    expect(review().gaps).toEqual([expect.stringContaining('hypothesis=H1, evidence=' + state)]);
+    ledger.apply({
+      action: 'observe',
+      hypothesis: 'H1',
+      evidence: state,
+      text: 'La unidad ha fallado.',
+    });
+    expect(review().gaps).toEqual([]);
+  });
+  it('contrasta la disponibilidad con los eventos y los registros actuales, sin atribuirles un fallo anterior', () => {
+    start('Investiga el pod api-0 en este equipo local y redacta el post mortem.');
+    const name = 'api-0';
+    const pod = (operation: string, extra: Record<string, unknown>) =>
+      read(
+        'k8s_inspect',
+        { engine: 'kubernetes', context: 'dev', namespace: 'ops', name, operation, ...extra },
+        { name, operation, namespace: 'ops' },
+      );
+    const state = pod('describe', {
+      items: [{ name, conditions: [{ type: 'Ready', status: 'False' }] }],
+    });
+    const events = pod('events', { items: [{ object: name, reason: 'Unhealthy', last: at }] });
+    const logs = pod('logs', {
+      previous: false,
+      entries: [event(3, 'cat: data: Permission denied')],
+    });
+    pod('logs', { previous: true, entries: [event(6, 'cat: other: No such file or directory')] });
+    assess('Permiso denegado en la lectura actual', [logs], 'confirm', 'k8s_inspect');
+    expect(review().gaps).toEqual([
+      expect.stringContaining('evidence=' + state),
+      expect.stringContaining('evidence=' + events),
+    ]);
+  });
   it('solo pide eventos y logs previos con fallos observados en el mismo pod', () => {
     start(
       'Investiga el pod Kubernetes datos-0 en el namespace ops del contexto actual local. Redacta el post mortem.',

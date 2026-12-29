@@ -53,6 +53,7 @@ export function parseSystemd(text: string): Data {
     result: values.get('Result') || null,
     since: values.get('StateChangeTimestamp') || null,
     restarts: values.has('NRestarts') ? Number(values.get('NRestarts')) : null,
+    ...(values.get('InvocationID') ? { invocation: values.get('InvocationID') } : {}),
   };
 }
 
@@ -99,7 +100,7 @@ async function serviceState({ service }: z.output<typeof schema>, reader: Reader
     return { service, ...parseLaunchd(out.stdout) };
   }
   const out = await reader.command(
-    `LC_ALL=C systemctl show --no-pager --property=LoadState,ActiveState,SubState,MainPID,Result,NRestarts,StateChangeTimestamp -- ${shellQuote(service)}`,
+    `LC_ALL=C systemctl show --no-pager --property=LoadState,ActiveState,SubState,MainPID,Result,NRestarts,StateChangeTimestamp${reader.verifying ? ',InvocationID' : ''} -- ${shellQuote(service)}`,
     { allowFailure: true },
   );
   if (out.exitCode !== 0 && !/^LoadState=not-found\s*$/m.test(out.stdout)) {

@@ -111,6 +111,25 @@ function rulesOutHostCapacity(text: string): boolean {
     );
 }
 
+/** Comparar solo nombres literales con un describe completo. Un contenedor
+ * puede compartir legítimamente el nombre del pod. */
+export function podNameConflict(reads: Evidence[], text: string) {
+  for (const match of text.matchAll(
+    /\b(?:contenedor|container)\s+(?:(?:llamado|named|con nombre)\s+)?[«“"'\x60]?([a-z0-9][a-z0-9.-]*)/gi,
+  )) {
+    const name = match[1]!.replace(/\.+$/, '');
+    const exact = reads.filter(
+      (r) => r.tool === 'k8s_inspect' && r.facts?.resource === name && r.health?.kind === 'pod',
+    );
+    if (exact.length && exact.every((e) => e.facts?.podNameDistinct))
+      return (
+        'El identificador citado pertenece al pod. Usa «pod» o indica el nombre del contenedor que aparece en ' +
+        exact[0]!.id +
+        '.'
+      );
+  }
+}
+
 /** Desconocer una medida deja abierta la posibilidad. No la contradice. */
 export function unsupportedRefutation(
   reads: Evidence[],
@@ -126,6 +145,15 @@ export function unsupportedRefutation(
     )
   )
     return 'Evita una doble negación. Formula la causa en afirmativo y usa refute con el dato que la contradice. Si no basta, usa defer. No inviertas el veredicto automáticamente.';
+  if (
+    reads.length &&
+    reads.every((e) => e.tool === 'k8s_inspect') &&
+    /\b(?:l[ií]mites? de (?:los )?(?:recursos|memoria|CPU)|presi[oó]n (?:de |sobre (?:la )?)?(?:memoria|recursos)|(?:memory|resource|CPU) (?:pressure|limits?))\b/i.test(
+      hypothesis ?? '',
+    ) &&
+    !/\b(?:OOM\w*|reinici\w+|terminaci[oó]n|terminado|restart\w*|kill\w*)\b/i.test(hypothesis ?? '')
+  )
+    return 'Un pod sin terminaciones puede sufrir presión de recursos. La configuración de límites no mide el consumo. Usa defer si falta una medición independiente.';
   if (containerOnly(reads) && (hostCapacity.test(hypothesis ?? '') || rulesOutHostCapacity(reason)))
     return missingHostData;
   if (
