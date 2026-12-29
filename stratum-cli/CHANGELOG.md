@@ -10,6 +10,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 ### Añadido
 
+- **Diagnóstico autónomo (19.1).** Inventario global con `ssh add`, `ssh remove`, `ssh list --offline` y `ssh list --os`. `sys_inspect` admite GPU. `diagnosis` agrupa comprobaciones, compara mediciones del mismo recurso y genera un post mortem con impacto, límites, verificación y prevención.
+- **Contenedores y Kubernetes (20.1).** `container_inspect` para Docker y Podman y `k8s_inspect` para el contexto activo de Kubernetes. Lecturas acotadas, controles de destino y contexto visible en `/env` y la barra de estado.
 - **Observación de infraestructura (Hito 18).** `sys_inspect`, `service_status`, `log_query` y `net_probe` consultan el equipo local o un destino SSH del inventario. Devuelven datos estructurados y respetan las políticas de entorno, auditoría y solo lectura.
 - **[Diagnóstico de incidentes](docs/diagnosis.md) (Hito 19).** `stratum run --diagnose` y `/diagnose` permiten contrastar hipótesis con lecturas verificadas, conservar descartes al reanudar y actualizar automáticamente un informe en `.stratum/incidents/` del proyecto local. La salida JSON incluye el estado y la ruta. Se incorporan los perfiles de triaje `sysdiag`, `netdiag`, `k8s` y `cloud-audit`.
 

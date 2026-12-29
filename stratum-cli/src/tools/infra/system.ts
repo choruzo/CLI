@@ -1,11 +1,19 @@
 import { z } from 'zod';
+import { inspectGpu } from './gpu.js';
 import { observation, targetField, type Data, type Platform, type Reader } from './observation.js';
 
 const sections = ['resources', 'disks', 'processes', 'listeners'] as const;
 const inspectSchema = z
   .object({
     target: targetField,
-    sections: z.array(z.enum(sections)).min(1).max(4).optional(),
+    sections: z
+      .array(z.enum([...sections, 'gpu', 'platform']))
+      .min(1)
+      .max(6)
+      .optional()
+      .describe(
+        'Default: resources, disks, processes, listeners. Request gpu for VRAM, load, temperature and power. Use platform alone to identify only the operating system.',
+      ),
     limit: z
       .number()
       .int()
@@ -276,16 +284,31 @@ export function parseUnixSystem(text: string, platform: Platform, limit: number)
 
 async function inspect(input: Inspect, reader: Reader): Promise<Data> {
   const platform = await reader.platform();
-  const want = new Set(input.sections ?? sections);
+  const want = new Set<string>(input.sections ?? sections);
+  want.delete('platform');
+  if (!want.size) return { platform };
+  const gpu = want.delete('gpu');
   const windows = platform === 'win32';
   const script = windows
     ? windowsScript(want, input.limit)
     : unixScript(want, platform === 'darwin');
-  const { stdout } = await reader.command(script, { windows });
-  const result = windows
-    ? (JSON.parse(stdout) as Data)
-    : parseUnixSystem(stdout, platform, input.limit);
-  if (![...want].some((k) => result[k] !== undefined)) {
+  const { stdout } = want.size ? await reader.command(script, { windows }) : { stdout: '' };
+  const result: Data = !want.size
+    ? { warnings: [] }
+    : windows
+      ? (JSON.parse(stdout) as Data)
+      : parseUnixSystem(stdout, platform, input.limit);
+  if (gpu) {
+    const devices = await inspectGpu(reader, platform);
+    if (devices.length) result.gpu = devices;
+    else
+      (result.warnings as string[]).push(
+        'GPU unavailable. Check nvidia-smi or Linux amdgpu telemetry.',
+      );
+  }
+  if (!want.size && !result.gpu)
+    throw new Error('GPU unavailable. Check nvidia-smi or Linux amdgpu telemetry.');
+  if (!result.gpu && ![...want].some((k) => result[k] !== undefined)) {
     throw new Error('No requested section available. Check system tools and permissions.');
   }
   // El espacio y los inodos se agotan de forma independiente. Un dato
@@ -301,7 +324,7 @@ async function inspect(input: Inspect, reader: Reader): Promise<Data> {
 
 export const sysInspectTool = observation(
   'sys_inspect',
-  'Read host CPU, load, uptime, memory, disk space and inodes, top CPU/RSS processes and listening TCP ports. Select sections to narrow output. Missing metrics are unknown.',
+  'Read host CPU, load, uptime, memory, disk space and inodes, top CPU/RSS processes and listening TCP ports. Request gpu explicitly for GPU/VRAM. Missing metrics are unknown.',
   inspectSchema,
   inspect,
 );

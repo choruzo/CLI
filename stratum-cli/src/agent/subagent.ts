@@ -83,6 +83,7 @@ export interface RunSubagentOptions {
   /** Hito 17 — modo read-only del padre: el hijo nunca puede escribir por él. */
   readOnly?: boolean;
   diagnosisTargets?: readonly string[];
+  diagnosisScope?: RunOptions['diagnosisScope'];
   /**
    * Jobs en segundo plano de la sesión. El hijo los crea con su propio scope
    * (su id) y solo ve los suyos; quien lo lanza cierra ese scope al terminar.
@@ -275,6 +276,7 @@ async function runSubagentWithin(
     approvalGrants: opts.approvalGrants,
     readOnly,
     diagnosisTargets: opts.diagnosisTargets,
+    diagnosisScope: opts.diagnosisScope,
     planApproved: opts.planApproved,
     // Jobs en segundo plano: el mismo manager de la sesión, con scope propio.
     jobs: opts.jobs,

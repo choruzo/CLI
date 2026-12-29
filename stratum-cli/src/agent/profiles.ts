@@ -135,8 +135,8 @@ const TRIAGE_PROFILES = [
   triage(
     'sysdiag',
     'Triage host performance, services and logs.',
-    ['sys_inspect', 'service_status', 'log_query'],
-    'Check resource saturation, disk space and inodes, service state and the relevant log window.',
+    ['sys_inspect', 'service_status', 'log_query', 'container_inspect'],
+    'Check resource saturation, GPU when relevant, disk space and inodes, service or container state and the relevant log window.',
   ),
   triage(
     'netdiag',
@@ -147,7 +147,7 @@ const TRIAGE_PROFILES = [
   triage(
     'k8s',
     'Triage Kubernetes workload health.',
-    ['exec'],
+    ['k8s_inspect'],
     'Verify cluster and namespace before reading workload status, events or bounded logs. Do not fetch secrets.',
   ),
   triage(

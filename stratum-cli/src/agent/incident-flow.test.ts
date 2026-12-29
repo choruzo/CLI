@@ -155,6 +155,203 @@ afterEach(async () => {
 });
 
 describe('diagnosis en el harness', () => {
+  it('tras dos rondas rechazadas por falta de acceso, entrega un cierre automático sin convertir el SO en evidencia', async () => {
+    const execute = vi.fn(async (args: unknown) =>
+      (args as { sections: string[] }).sections.includes('platform')
+        ? { ok: true as const, output: '{"platform":"linux"}' }
+        : { ok: false as const, error: 'Permission denied. hidden diagnostic', recoverable: true },
+    );
+    registry.register({
+      name: 'sys_inspect',
+      schema: z.object({ sections: z.array(z.string()) }),
+      description: 'reader',
+      execute,
+    });
+    const { loop, messages, report, provider } = setup([
+      batch(
+        ['host', 'sys_inspect', { sections: ['platform'] }],
+        ['ress', 'sys_inspect', { sections: ['resources'] }],
+      ),
+      makeToolCallRound('insufficient', 'diagnosis', {
+        action: 'assess',
+        check: 'sys_inspect',
+        text: 'Falta memoria',
+        observations: [{ evidence: 'E1', text: 'Linux' }],
+        verdict: 'confirm',
+        reason: 'Solo conozco el SO',
+      }),
+      makeToolCallRound('elevate', 'diagnosis', {
+        action: 'inconclusive',
+        text: 'No puedo comprobarlo',
+        impact: 'Sin datos',
+        verification: 'sudo ls',
+        prevention: 'Revisar el acceso',
+      }),
+      text,
+    ]);
+    const events = await collect(
+      loop.run({ diagnose: 'Local, investiga la lentitud. Redacta el post mortem.' }),
+    );
+    expect(provider.callCount).toBe(3);
+    expect(provider.systems[1]).toContain('Access denied');
+    expect(execute).toHaveBeenCalledTimes(2);
+    const saved = restoreIncident(messages);
+    expect(saved?.entries.map((e) => e.action)).toEqual(['symptom', 'inconclusive']);
+    expect(saved?.entries.at(-1)).toMatchObject({
+      impact: expect.any(String),
+      verification: expect.any(String),
+      prevention: expect.any(String),
+    });
+    expect(report()).toContain('acceso denegado');
+    expect(report()).toContain('Cierre automático de la CLI');
+    expect(report()).not.toMatch(/hidden diagnostic|sudo|Causa probable/);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'text_delta',
+        delta: expect.stringContaining('.stratum/incidents/'),
+      }),
+    );
+    expect(events.at(-1)).toMatchObject({ stopReason: 'stop' });
+  });
+  it('conserva el alcance tras el límite del síntoma, sin arrastrarlo al incidente siguiente', async () => {
+    const request =
+      'Investiga el servidor. ' +
+      'Detalle. '.repeat(98) +
+      'Destino ssh:lab. Redacta el post mortem.';
+    const finish = makeToolCallRound('finish', 'diagnosis', {
+      action: 'inconclusive',
+      text: 'Faltan datos',
+      impact: 'Sin medir',
+      verification: 'Medir el servicio',
+      prevention: 'Monitorizar',
+    });
+    const { agent: a, provider } = agent([finish, finish]);
+    const events = await collect(a.run(request, { diagnose: request }));
+    expect(provider.systems[0]).toContain('Required host: ssh:lab');
+    expect(provider.offered[0]).not.toContain('read_file');
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'text_delta',
+        delta: expect.stringContaining('Diagnóstico inconcluso'),
+      }),
+    );
+    const first = events.find((e) => e.type === 'tool_call_ready');
+    if (first?.type !== 'tool_call_ready') throw Error('Missing runtime symptom');
+    expect(String(first.input.text).length).toBeLessThanOrEqual(700);
+    expect(String(first.input.text)).not.toContain('ssh:lab');
+    const local = 'Local, investiga el portal y prepara el post mortem.';
+    await collect(a.run(local, { diagnose: local }));
+    expect(provider.systems.at(-1)).not.toContain('Required host: ssh:lab');
+    expect(provider.offered.at(-1)).toContain('read_file');
+  });
+  it('el post mortem natural limita el contenedor y entrega el cierre validado sin pedir otra redacción', async () => {
+    const execute = vi.fn(async () => ({
+      ok: true as const,
+      output: JSON.stringify({
+        engine: 'docker',
+        context: 'desktop-linux',
+        operation: 'inspect',
+        state: 'exited',
+      }),
+    }));
+    registry.register({
+      name: 'container_inspect',
+      schema: z.object({ name: z.string(), operation: z.string() }),
+      description: 'reader',
+      execute,
+    });
+    const { agent: a, provider } = agent([
+      batch(
+        ['other', 'container_inspect', { operation: 'inspect', name: 'other' }],
+        ['right', 'container_inspect', { operation: 'inspect', name: 'web' }],
+      ),
+      makeToolCallRound('close', 'diagnosis', {
+        action: 'inconclusive',
+        text: 'Faltan los logs de web.',
+        impact: 'Fallo de inicio comunicado.',
+        verification: 'Revisar el inicio siguiente.',
+        prevention: 'Conservar logs.',
+      }),
+      text,
+    ]);
+    const events = await collect(
+      a.run(
+        'El contenedor Docker web del equipo local no arranca. Investiga y redacta el post mortem sin modificar nada.',
+      ),
+    );
+    expect(provider.offered[0]).not.toContain('exec');
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(events).toContainEqual(
+      expect.objectContaining({ id: 'other', type: 'tool_error', blocked: 'read-only' }),
+    );
+    expect(a.getActiveContext()).toMatchObject({
+      target: 'local',
+      workload: 'docker/desktop-linux',
+    });
+    const reply = events.flatMap((e) => (e.type === 'text_delta' ? [e.delta] : [])).join('');
+    expect(reply).toContain('Faltan los logs de web');
+    expect(reply).toContain('.stratum/incidents/');
+    expect(provider.callCount).toBe(2);
+    const later = await collect(a.run('Hola'));
+    expect(
+      later.some((e) => e.type === 'text_delta' && e.delta.includes('.stratum/incidents/')),
+    ).toBe(false);
+    expect(provider.offered.at(-1)).toContain('exec');
+  });
+
+  it('un stop vacío tras el cierre ordinario conserva el resultado y la ruta sin inventar otra consulta', async () => {
+    const { loop, messages, incidents } = setup([open, end, makeTextRound('')]);
+    const events = await collect(loop.run());
+    const text = events.flatMap((e) => (e.type === 'text_delta' ? [e.delta] : [])).join('');
+    expect(text).toContain('Faltan datos de la base de datos');
+    expect(text).toContain(incidents.path);
+    expect(messages.at(-1)?.content).toBe(text);
+  });
+
+  it('ni siquiera la tarea que escribe el padre puede autorizar una sonda nueva para su hijo', async () => {
+    const child = new Recorder([
+      batch(
+        ['e1', 'net_probe', { operation: 'tcp', host: 'other.example.org', port: 5432 }],
+        ['e2', 'net_probe', { operation: 'tcp', host: 'db.example.org', port: 5432 }],
+      ),
+      text,
+    ]);
+    const execute = vi.fn(async () => ({ ok: true as const, output: '{"connected":true}' }));
+    registry.register({
+      name: 'net_probe',
+      schema: z.object({ host: z.string(), operation: z.string(), port: z.number() }),
+      description: 'reader',
+      execute,
+    });
+    const { loop } = setup([
+      makeToolCallRound('s', 'delegate_task', {
+        profile: 'netdiag',
+        task: 'Prueba other.example.org:5432 y db.example.org:5432',
+      }),
+      end,
+      text,
+    ]);
+    const events = await collect(
+      loop.run({
+        diagnose: 'Investiga db.example.org:5432',
+        makeSubagentRouter: () => router(child),
+      }),
+    );
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0]).toContainEqual(
+      expect.objectContaining({ host: 'db.example.org' }),
+    );
+    expect(
+      events.some(
+        (e) =>
+          e.type === 'subagent_event' &&
+          e.event.type === 'tool_error' &&
+          e.event.id === 'e1' &&
+          e.event.blocked === 'read-only',
+      ),
+    ).toBe(true);
+  });
+
   it('contrasta dos hipótesis con lecturas reales por SSH, una sola conexión y ningún cambio remoto', async () => {
     const commands: string[] = [];
     const server = await startTestServer({

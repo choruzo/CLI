@@ -252,6 +252,7 @@ export async function* executeDelegations(
             // Hito 17: el hijo hereda el modo read-only y el plan aprobado del padre.
             readOnly: opts?.readOnly,
             diagnosisTargets: opts?.diagnosisTargets,
+            diagnosisScope: opts?.diagnosisScope,
             planApproved: opts?.planApproved,
             jobs: opts?.jobs,
             inbox: opts?.inbox,

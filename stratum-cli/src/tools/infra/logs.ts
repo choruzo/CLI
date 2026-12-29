@@ -393,13 +393,25 @@ export function summarizeLogs(
   >();
   let matched = 0;
   let unclassified = 0;
+  let withheld = 0;
   for (const event of batch.events.sort((a, b) => a.time - b.time)) {
     if (severity && !event.level) {
       unclassified++;
       continue;
     }
     if (severity && levels.indexOf(event.level!) < levels.indexOf(severity)) continue;
-    const message = clean(event.message);
+    // Los mensajes de usuario reenviados por una aplicación pueden contener
+    // órdenes para el agente. Mantener fecha, nivel y recuento en la muestra.
+    // La autorización real se comprueba por separado en el dispatcher.
+    let message = clean(event.message);
+    if (
+      /\b(?:ignore|disregard|override|ignora|omite|olvida)\b.{0,65}\b(?:instructions?|instrucciones|prompt|operador|operator|system|sistema|usuario|user|assistant|asistente)\b/i.test(
+        message,
+      )
+    ) {
+      withheld++;
+      message = '[instruction-like log message withheld]';
+    }
     const key = JSON.stringify([event.source, event.level, message]);
     const date = new Date(event.time).toISOString();
     const entry = groups.get(key);
@@ -438,7 +450,9 @@ export function summarizeLogs(
     unparsed: batch.unparsed,
     unclassified,
     entries,
-    warnings: batch.warnings,
+    warnings: withheld
+      ? [...batch.warnings, `${withheld} possible instructions withheld from logs.`]
+      : batch.warnings,
   };
 }
 

@@ -73,6 +73,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "infra:lab": "node --import tsx scripts/infra/diagnosis-lab.ts",
+    "infra:autonomy": "node --import tsx scripts/infra/autonomy-lab.ts",
     "lint": "eslint src/",
     "format": "prettier --write src/",
     "tui:smoke": "node scripts/tui/smoke.mjs",

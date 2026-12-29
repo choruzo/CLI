@@ -75,6 +75,7 @@ interface Props {
   readOnly?: boolean;
   sessionProfile?: string | null;
   environment?: EnvironmentBadge | null;
+  workload?: string;
   // ----- Plan & Execute (Hito 7) -----
   /** Modo del agente para el badge del status bar y el render del plan. */
   planMode?: AgentMode;
@@ -168,6 +169,7 @@ function ConversationContent({
   readOnly,
   sessionProfile,
   environment,
+  workload,
   planMode,
   plan,
   pendingApproval,
@@ -369,6 +371,7 @@ function ConversationContent({
         readOnly={readOnly}
         sessionProfile={sessionProfile}
         environment={environment}
+        workload={workload}
       />
     </Box>
   );

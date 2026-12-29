@@ -24,6 +24,8 @@ export const diagnosisSchema = z
       'close',
       'inconclusive',
       'status',
+      'history',
+      'assess',
     ]),
     text: z
       .string()
@@ -32,26 +34,78 @@ export const diagnosisSchema = z
       .max(700)
       .optional()
       .describe(
-        'Symptom, testable explanation, interpretation, reason, proposal or conclusion. Required except for status.',
+        'Required except for status/history or assessing an existing H. Symptom, hypothesis, interpretation, verdict reason, proposal or conclusion.',
       ),
     check: z
       .enum(EVIDENCE_TOOLS)
       .optional()
       .describe(
-        'Required for hypothesis only. Choose the reader that provides the evidence. Reuse an existing read from that tool. For CPU, memory, disks and inodes choose sys_inspect. For connectivity choose net_probe. Reserve exec for missing capabilities.',
+        'Required for a new hypothesis or a new assess. Choose the actual reader. CPU, memory, disk, inodes and GPU use sys_inspect.',
       ),
     hypothesis: z
       .string()
       .regex(/^H[1-9]\d*$/)
       .optional()
       .describe(
-        'Omit for hypothesis. H ids are assigned automatically. Use H1, H2… for observe, confirm, refute, defer or remediation.',
+        'Omit when creating. H ids are assigned automatically. Use H1, H2… for observe, confirm, refute, defer, remediation or assess of an open hypothesis.',
       ),
     evidence: z
       .string()
       .regex(/^E[1-9]\d*$/)
       .optional()
       .describe('For observe only. Use an actual E id from a completed read.'),
+    observations: z
+      .array(
+        z
+          .object({
+            evidence: z.string().regex(/^E[1-9]\d*$/),
+            text: z.string().trim().min(1).max(400),
+          })
+          .strict(),
+      )
+      .max(5)
+      .optional()
+      .describe(
+        'For assess only. 1–5 observations to confirm or refute. Use each E id once. Combine facts and historical changes from that read in its text.',
+      ),
+    verdict: z
+      .enum(['confirm', 'refute', 'defer'])
+      .optional()
+      .describe(
+        'For assess. confirm needs supporting evidence. refute needs a contradictory fact. defer for insufficient evidence, giving the missing check in reason. Only defer can omit observations.',
+      ),
+    reason: z
+      .string()
+      .trim()
+      .min(1)
+      .max(500)
+      .optional()
+      .describe(
+        'Why the observations support an assess verdict. Also accepted instead of text for confirm/refute/defer.',
+      ),
+    impact: z
+      .string()
+      .trim()
+      .min(1)
+      .max(320)
+      .optional()
+      .describe(
+        'At close/inconclusive only. Observed impact and uncertainty, without inventing scope or duration.',
+      ),
+    verification: z
+      .string()
+      .trim()
+      .min(1)
+      .max(320)
+      .optional()
+      .describe('At close/inconclusive only. Safe follow-up check and success criteria.'),
+    prevention: z
+      .string()
+      .trim()
+      .min(1)
+      .max(320)
+      .optional()
+      .describe('At close/inconclusive only. Specific prevention or monitoring proposal.'),
   })
   .strict();
 export type DiagnosisInput = z.infer<typeof diagnosisSchema>;
@@ -60,7 +114,7 @@ export type DiagnosisInput = z.infer<typeof diagnosisSchema>;
 export const diagnosisTool: ToolDefinition = {
   name: DIAGNOSIS_TOOL,
   description:
-    'Track an incident. symptom → hypothesis (text and check) → read tools → observe (H and E ids) → confirm or refute. If untested, defer with a reason. remediation only proposes a fix. Use close for a supported cause or inconclusive if uncertain. status returns the full record. Saves a local Markdown report automatically.',
+    'Track a read-only incident. symptom opens it once. After reads, assess a new hypothesis in one call (text, check, observations, verdict, reason). Or use hypothesis → observe → confirm/refute/defer for pending tests. remediation proposes only. history compares metrics. status shows the record. Finish with close or inconclusive and post mortem fields.',
   schema: diagnosisSchema,
   serialized: true,
   async execute() {

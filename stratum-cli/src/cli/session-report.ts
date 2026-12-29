@@ -41,7 +41,7 @@ export function formatSessionProfileReport(
 
 export function formatEnvironmentsReport(
   environments: ResolvedEnvironment[],
-  context: { target: string; environment: ResolvedEnvironment | null },
+  context: { target: string; environment: ResolvedEnvironment | null; workload?: string },
 ): string {
   const lines: string[] = [];
   lines.push(
@@ -50,6 +50,7 @@ export function formatEnvironmentsReport(
         ? ` → ${context.environment.name} (${context.environment.tier})`
         : ' (sin entorno)'),
   );
+  if (context.workload) lines.push(`Última consulta: ${context.workload}`);
   lines.push('');
   if (environments.length === 0) {
     lines.push('No hay entornos definidos: añade una sección "environments" a .stratumrc.json.');

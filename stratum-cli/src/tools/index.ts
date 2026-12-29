@@ -27,6 +27,7 @@ import { sysInspectTool } from './infra/system.js';
 import { serviceStatusTool } from './infra/service.js';
 import { netProbeTool } from './infra/network.js';
 import { diagnosisTool } from './infra/diagnosis.js';
+import { containerInspectTool, kubeInspectTool } from './infra/workloads.js';
 import { detectInfrastructure } from '../agent/session-profile.js';
 
 export function registerBuiltinTools(registry: ToolRegistry, config: StratumConfig): void {
@@ -67,7 +68,14 @@ export function registerBuiltinTools(registry: ToolRegistry, config: StratumConf
   // Navegador del agente: solo con un Edge/Chrome/Chromium instalado.
   registerBrowserTools(registry, config);
   // El perfil se puede cambiar en caliente. La visibilidad la decide §12.18.
-  for (const tool of [sysInspectTool, serviceStatusTool, logQueryTool, netProbeTool])
+  for (const tool of [
+    sysInspectTool,
+    serviceStatusTool,
+    logQueryTool,
+    netProbeTool,
+    containerInspectTool,
+    kubeInspectTool,
+  ])
     registry.register(tool);
   if (detectInfrastructure(config).detected || ['infra', 'full'].includes(config.session.profile)) {
     registry.register(diagnosisTool);

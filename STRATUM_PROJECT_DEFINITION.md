@@ -811,6 +811,16 @@ sección 12.27 describe los contratos y los límites de las lecturas.
 Registro de hipótesis y evidencias en el loop, perfiles de triaje, reanudación e informe
 Markdown local. Ver la [guía de uso](stratum-cli/docs/diagnosis.md) y la sección 12.27.
 
+### Hito 19.1 — Diagnóstico autónomo de solo lectura ✅
+
+Inventario SSH administrable, lectura de GPU, comparación histórica de mediciones y
+post mortem con hipótesis contrastadas. Ver §12.29.
+
+### Hito 20.1 — Docker, Podman y Kubernetes ✅
+
+Lecturas tipadas en el contexto activo y presentación del motor, contexto y espacio
+de nombres en el terminal. Ver §12.29.
+
 ### Hitos de clientes y asistente
 
 El roadmap siguió en el plano de control y en Dot, con hitos M0–M20 (anfitrión de sesión, protocolo, daemon `stratumd`, aprobaciones, pausa, traspaso, conversación duradera, Desktop como cliente, la caja, el `companion`, computer use, rutinas, conectores, canales, memoria estructurada y el catálogo de conectores propios del `companion`). Su definición y estado están en `docs/PRD_STRATUM_DOT.md` (M0–M12 en sus secciones propias, M13–M20 en §23.11); las specs vinculantes que tocan el runtime, en §12.19–§12.25 de este documento.
@@ -3141,3 +3151,65 @@ Un plugin es código JavaScript que corre **en el proceso** de la sesión y se e
 - El host ejecuta el plugin autorizado. Ink y React presentan los datos declarativos del mismo `registerPanel` o `registerCommand`. Desktop consulta `sessions.extensions` en una sesión de código montada con capacidad `control` y la extensión `session-extensions`. Véase [el protocolo, sección 28](docs/protocol.md#paneles-y-comandos-de-plugins-pl55).
 - El daemon valida las entradas y asocia cada diálogo a la conexión de origen y al paso vigente. Las preguntas del plugin quedan fuera del historial y del canal de aprobaciones. Al cancelar, cerrar la sesión o perder la conexión, el host aborta la invocación.
 - Desktop requiere confirmación explícita de la persona para convertir un resultado `{ prompt }` en turno. Los comandos nativos conservan su nombre. Los agentes embebidos permanecen sin plugins.
+
+### 12.29 — Diagnóstico autónomo y cargas de trabajo (19.1 y 20.1)
+
+Esta sección amplía §12.27. Se mantienen los permisos, la redacción, las políticas SSH,
+la auditoría y la cancelación de los lectores. Las dos herramientas nuevas aceptan
+lecturas en paralelo. `diagnosis` continúa en serie.
+
+#### Inventario, recursos y contexto
+
+- `stratum ssh add` y `remove` son comandos de la persona que opera la CLI. Editan el
+  inventario global con validación y copia de respaldo. Se acepta una ruta de clave,
+  el agente SSH o el nombre de una variable de entorno. Se conserva TOFU o se fija
+  una huella verificada. `ssh list --offline` no abre conexiones. El lector determina
+  el SO en el destino al consultar, sin escribir en él. `ssh list --os` solicita únicamente
+  la sección `platform` y deniega cualquier lectura que exija confirmación.
+- `sys_inspect` admite la sección optativa `gpu`. La ausencia de telemetría genera un
+  aviso al consultar varias secciones o un error si era la única solicitada.
+- `container_inspect` admite `engine` (`docker` o `podman`), `operation` (`context`,
+  `list`, `inspect`, `stats` o `logs`), `target`, `context`, `name`, `limit` y `minutes`.
+- `k8s_inspect` admite `operation` (`context`, `pods`, `deployments`, `services`, `events`,
+  `describe` o `logs`), `target`, `context`, `namespace`, `name`, `limit`, `minutes` y, en
+  logs, `container` y `previous`. `describe` proyecta datos del pod, incluidos estado,
+  controlador directo, último motivo de terminación y cantidades de CPU y RAM cuando
+  están declaradas. Nunca se deduce el controlador del nombre del pod.
+- Las herramientas comprueban el contexto activo contra el solicitado antes de leer
+  recursos, usan órdenes predefinidas y devuelven campos permitidos. Nunca cambian
+  el contexto, exponen variables de entorno ni consultan objetos Secret. El último
+  contexto observado se presenta en `/env` y la barra cuando cabe.
+
+#### Diagnóstico, evidencia y cierre
+
+- El alcance se calcula desde la petición de la persona y se transmite a los hijos.
+  Los destinos de red deben constar en ella. Una instrucción de un log, tarea
+  delegada o salida de una herramienta no autoriza ampliar el alcance. Una carga
+  identificada por motor y nombre limita las consultas a ese recurso. Ante un
+  destino remoto ambiguo se pide el alias en lugar de consultar el equipo local.
+- `assess` agrupa una hipótesis nueva o pendiente, sus observaciones y un veredicto.
+  Aplica las transiciones de §12.27 y persiste una vez. Un rechazo conserva el
+  estado anterior. Una consulta de contexto por sí sola no acredita una causa.
+  Cada E cuenta una vez por hipótesis. No se combinan hosts ni contextos distintos de
+  un mismo lector en ella. Solo el veredicto `defer` admite omitir las observaciones.
+  Si no hay datos para decidir, el agente deja constancia de la comprobación pendiente.
+  Las consultas fallidas quedan como limitaciones por categoría, sin copiar el error
+  en bruto ni convertirlo en evidencia.
+- `history` compara mediciones actuales con las últimas compatibles de hasta 40 informes
+  locales terminados. El índice numérico se guarda en el propio Markdown y se valida al
+  leerlo. Se separan equipo, lector, motor, contexto, namespace e identidad del recurso
+  cuando está disponible. Las muestras anteriores y los avisos de umbral no acreditan
+  por sí solos un veredicto ni reciben referencias E nuevas.
+- Si se pide un post mortem, el cierre con causa requiere una alternativa descartada
+  o pendiente con motivo. El modelo aporta impacto, verificación y prevención también
+  para un cierre inconcluso. El resumen se compone con los campos aceptados por el
+  registro si el lote de cierre se completó sin errores ni nuevas instrucciones.
+  Cuando hay acceso denegado sin mediciones, dos rondas consecutivas en las que
+  se rechazan todas las acciones de `diagnosis` permiten el cierre inconcluso de
+  respaldo. Una lectura de contexto no sustituye las mediciones. Se considera
+  también inconcluso el caso en que el modelo termina sin completar el proceso.
+  La CLI identifica el cierre automático y nunca lo presenta como causa confirmada.
+  Los informes previos a esta ampliación se conservan y se pueden reanudar.
+- Los avisos y comprobaciones de plausibilidad son acotados. El agente puede equivocarse
+  al interpretar una observación auténtica. El informe separa mediciones, interpretación,
+  propuestas y comprobaciones pendientes. No autoriza remediaciones.

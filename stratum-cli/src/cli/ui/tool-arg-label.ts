@@ -77,6 +77,10 @@ export function formatInput(state: ToolCallLike): string {
     return [src.action, src.hypothesis, src.evidence].filter(Boolean).join(' · ');
   if (state.name === 'net_probe')
     return truncateLabel([src.operation, src.url ?? src.host, src.port].filter(Boolean).join(' '));
+  if (state.name === 'container_inspect' || state.name === 'k8s_inspect')
+    return truncateLabel(
+      [src.engine, src.operation, src.namespace, src.name, src.container].filter(Boolean).join(' '),
+    );
   if (state.name === 'service_status') return truncateLabel(labelOf(src.service));
   if (state.name === 'sys_inspect')
     return truncateLabel(Array.isArray(src.sections) ? src.sections.join(', ') : 'sistema');

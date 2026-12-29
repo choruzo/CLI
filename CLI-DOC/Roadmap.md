@@ -1,12 +1,12 @@
 ---
-date: 2026-12-27
+date: 2026-12-29
 tags: [roadmap, hitos, stratum-cli]
 status: en-progreso
 ---
 
 # Roadmap de Stratum
 
-## Estado a 27 de diciembre de 2026
+## Estado a 29 de diciembre de 2026
 
 La CLI incluye el daemon local `stratumd`. Desktop y Dot se conectan a él con el
 [mismo protocolo](../docs/protocol.md). Desktop trabaja sobre proyectos y carpetas
@@ -37,6 +37,8 @@ Otros pendientes sin fecha
 | CLI 10–15 | Interfaz, disciplina operativa, skills, riesgo, TDD, cambios, tokens, instrucciones y perfiles |
 | CLI 16–17 | Ejecución unificada, auditoría, redacción, entornos, solo lectura y perfiles de sesión |
 | CLI 18–19 | [Lecturas locales y SSH, triaje e informes de incidentes](../stratum-cli/docs/diagnosis.md). Implementado en el árbol de trabajo, pendiente de publicación |
+| CLI 19.1 | Inventario SSH, GPU, comparación de mediciones, contraste de hipótesis y [post mortem](../stratum-cli/docs/diagnosis.md). Pendiente de publicación |
+| CLI 20.1 | Lecturas de Docker, Podman y Kubernetes en el contexto activo. Pendiente de publicación |
 | Desktop D0–D7 y modo Código | Aplicación, ficheros, retención, ajustes, integración con el SO y actualizaciones. M12 retiró el sidecar |
 | M0–M12 | Protocolo, daemon, sesiones entre clientes, aprobación, pausa, continuidad y memoria de sesión |
 | M13–M18 | Caja, asistente, pantalla, rutinas, permisos temporales y Telegram |

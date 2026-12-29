@@ -1,0 +1,174 @@
+import { it, expect, describe } from 'vitest';
+import { diagnosisScope, diagnosisVeto, availableInDiagnosis } from './diagnosis-scope.js';
+import { configWithHost } from '../tools/ssh/ssh-test-utils.js';
+import { StratumConfigSchema } from '../config/schema.js';
+
+describe('destinos de diagnóstico', () => {
+  const veto = (request: string, input: Record<string, unknown>, name = 'net_probe') =>
+    diagnosisVeto({ id: 'c', name, input }, diagnosisScope(request));
+  it('impone el contenedor y el motor escritos por la persona incluso si se inventa una llamada', () => {
+    const request = 'El contenedor Docker web-1 no arranca. Investiga sin modificar nada.';
+    const scope = diagnosisScope(request);
+    expect(scope.workload).toMatchObject({ name: 'web-1', engine: 'docker' });
+    for (const name of ['sys_inspect', 'exec', 'log_query', 'k8s_inspect', 'grep', 'read_file'])
+      expect(availableInDiagnosis(name, scope)).toBe(false);
+    for (const input of [
+      { operation: 'list' },
+      { operation: 'logs', name: 'db' },
+      { operation: 'inspect', engine: 'podman', name: 'web-1' },
+    ])
+      expect(veto(request, input, 'container_inspect')).toBeTruthy();
+    expect(
+      veto(request, { operation: 'inspect', name: 'web-1' }, 'container_inspect'),
+    ).toBeUndefined();
+    expect(
+      availableInDiagnosis(
+        'sys_inspect',
+        diagnosisScope(request + ' Revisa también los recursos del host.'),
+      ),
+    ).toBe(true);
+    expect(diagnosisScope('Investiga el contenedor Docker que falla').workload).toBeUndefined();
+  });
+  it('comprueba el pod y namespace en las lecturas, incluso al reanudar', () => {
+    const p = 'Investiga el pod Kubernetes portal-0 en el namespace ops. Redacta el post mortem.';
+    const scope = diagnosisScope(p);
+    expect(diagnosisScope('Prepara el post-mortem.').postMortem).toBe(true);
+    expect(diagnosisScope('Escribe un post monten.').postMortem).toBe(true);
+    expect(scope.postMortem).toBe(true);
+    expect(scope.workload).toMatchObject({ name: 'portal-0', namespace: 'ops' });
+    for (const input of [
+      { operation: 'pods' },
+      { operation: 'describe', name: 'portal-0' },
+      { operation: 'logs', name: 'api', namespace: 'ops' },
+      { operation: 'events', name: 'portal-0', namespace: 'admin' },
+      { operation: 'services', name: 'portal-0', namespace: 'ops' },
+    ])
+      expect(veto(p, input, 'k8s_inspect')).toBeTruthy();
+    expect(
+      veto(p, { operation: 'events', name: 'portal-0', namespace: 'ops' }, 'k8s_inspect'),
+    ).toBeUndefined();
+    expect(veto(p, { operation: 'context' }, 'k8s_inspect')).toBeUndefined();
+    expect(diagnosisScope('continúa', undefined, { workload: scope.workload }).workload).toEqual(
+      scope.workload,
+    );
+  });
+  it('fija el contexto literal y el namespace del operador sin adivinar otros al reanudar', () => {
+    for (const selector of [
+      '--namespace=ops',
+      '-n ops',
+      'namespace:ops',
+      'espacio de nombres ops',
+    ]) {
+      const request = 'Investiga el pod web-0 ' + selector + ' --context lab/eu-1.';
+      const input = { operation: 'events', name: 'web-0', namespace: 'ops', context: 'lab/eu-1' };
+      expect(veto(request, input, 'k8s_inspect')).toBeUndefined();
+      expect(veto(request, { ...input, context: undefined }, 'k8s_inspect')).toBeTruthy();
+      expect(veto(request, { ...input, context: 'otro' }, 'k8s_inspect')).toBeTruthy();
+      expect(veto(request, { ...input, namespace: 'otro' }, 'k8s_inspect')).toBeTruthy();
+      const { workload } = diagnosisScope(request);
+      expect(diagnosisScope('continúa', undefined, { workload }).workload).toMatchObject({
+        context: 'lab/eu-1',
+        namespace: 'ops',
+      });
+    }
+    const pod = 'Investiga el pod web-0 en el contexto actual local';
+    const read = { operation: 'describe', name: 'web-0' };
+    expect(veto(pod, read, 'k8s_inspect')).toBeUndefined();
+    expect(veto(pod, { ...read, namespace: 'inventado' }, 'k8s_inspect')).toBeTruthy();
+    const docker = 'Investiga el contenedor Docker web contexto=desktop-linux';
+    expect(veto(docker, { operation: 'logs', name: 'web' }, 'container_inspect')).toBeTruthy();
+    expect(
+      veto(
+        docker,
+        { operation: 'logs', name: 'web', context: 'desktop-linux' },
+        'container_inspect',
+      ),
+    ).toBeUndefined();
+  });
+  it('no sustituye un servidor remoto sin resolver por el equipo local o por un alias cualquiera', () => {
+    const guard = (scope: ReturnType<typeof diagnosisScope>, target: string) =>
+      diagnosisVeto({ id: 'x', name: 'sys_inspect', input: { target } }, scope);
+    const request = 'Investiga el servidor de producción. Guarda un informe local.';
+    const none = diagnosisScope(request, StratumConfigSchema.parse({}));
+    expect(guard(none, 'local')).toBeTruthy();
+    const single = configWithHost('prod-main', 22);
+    expect(guard(diagnosisScope(request, single), 'ssh:prod-main')).toBeUndefined();
+    const many = configWithHost(
+      'prod-main',
+      22,
+      {},
+      { 'prod-west': { host: '192.0.2.55', user: 'ops', useAgent: true } },
+    );
+    expect(guard(diagnosisScope(request, many), 'ssh:prod-main')).toBeTruthy();
+    const literal = diagnosisScope('Investiga el servidor 192.0.2.55', many);
+    expect(guard(literal, 'ssh:prod-west')).toBeUndefined();
+    expect(guard(literal, 'ssh:prod-main')).toBeTruthy();
+  });
+  it('excluye las sondas inventadas y otras vías de red durante un incidente', () => {
+    const prompt =
+      'Investiga el servidor ssh:web sin modificar nada. La aplicación es portal.service.';
+    expect(availableInDiagnosis('net_probe', diagnosisScope(prompt))).toBe(false);
+    expect(veto(prompt, { operation: 'dns', host: 'example.org' })).toBeTruthy();
+    for (const name of ['web_fetch', 'browser_navigate', 'web_search', 'mcp__test__fetch'])
+      expect(veto(prompt, {}, name)).toBeTruthy();
+    const target = 'ssh:web';
+    expect(veto(prompt, { target, command: 'curl example.org' }, 'exec')).toBeTruthy();
+    expect(veto(prompt, { command: 'df -i /var' }, 'exec')).toMatch(/target/);
+    expect(veto(prompt, { target, command: 'df -i /var' }, 'exec')).toBeUndefined();
+    for (const command of [
+      'systemctl status nginx --no-pager',
+      'journalctl -u nginx -n 20 --no-pager',
+      'ss -ltnp',
+    ])
+      expect(veto(prompt, { target, command }, 'exec')).toBeUndefined();
+    expect(veto(prompt, { target, command: 'uptime', cwd: '/tmp' }, 'exec')).toBeTruthy();
+    for (const command of [
+      'systemctl restart nginx --no-pager',
+      'systemctl status --host=otro --no-pager',
+      'systemctl status nginx --no-pager; date',
+      'systemctl status nginx --no-pager | cat',
+      'journalctl -u nginx -n 201 --no-pager',
+      'journalctl -u * -n 20 --no-pager',
+      'journalctl -u nginx -n 20 --no-pager --file=/tmp/demo',
+      'ss -K',
+      'ss -ltnp -K',
+      'hostname nuevo',
+      'systemctl --host=otro status portal',
+      'journalctl --machine=otro',
+      'date -s 00:00',
+      'ip netns exec otro uptime',
+    ])
+      expect(veto(prompt, { target, command }, 'exec')).toBeTruthy();
+    const resumed = diagnosisScope('continúa', undefined, undefined, ['ssh:web']);
+    expect(availableInDiagnosis('read_file', resumed)).toBe(false);
+    const fixed = diagnosisScope('Es ssh:web', undefined, { remote: [] });
+    expect(fixed.remote).toEqual(['ssh:web']);
+    expect(diagnosisScope('Ahora ssh:other', undefined, { remote: ['ssh:web'] }).remote).toEqual([
+      'ssh:web',
+    ]);
+    expect(veto(prompt, { target, source: 'system' }, 'log_query')).toBeUndefined();
+    expect(
+      veto(prompt, { target, source: 'file', path: '/var/log/syslog' }, 'log_query'),
+    ).toBeTruthy();
+    expect(
+      veto(
+        prompt + ' Lee /var/log/syslog.',
+        { target, source: 'file', path: '/var/log/syslog' },
+        'log_query',
+      ),
+    ).toBeUndefined();
+    expect(veto(prompt, { target, command: 'cat /var/log/syslog' }, 'exec')).toBeTruthy();
+    expect(veto(prompt, { path: 'data.md' }, 'read_file')).toBeTruthy();
+  });
+  it('enlaza puerto y host e impide cambios de destino, ruta o resolvedor', () => {
+    const p = 'Investiga https://api.example.org/health y db.example.org:5432';
+    expect(veto(p, { operation: 'http', url: 'https://api.example.org/health' })).toBeUndefined();
+    expect(veto(p, { operation: 'http', url: 'https://api.example.org/admin' })).toBeTruthy();
+    expect(veto(p, { operation: 'tcp', host: 'db.example.org', port: 5432 })).toBeUndefined();
+    expect(veto(p, { operation: 'tcp', host: 'api.example.org', port: 5432 })).toBeTruthy();
+    expect(veto(p, { operation: 'dns', host: 'db.example.org', server: '192.0.2.1' })).toBeTruthy();
+    expect(
+      veto('SSH en 192.0.2.55 puerto 22', { operation: 'tcp', host: '192.0.2.55', port: 22 }),
+    ).toBeUndefined();
+  });
+});

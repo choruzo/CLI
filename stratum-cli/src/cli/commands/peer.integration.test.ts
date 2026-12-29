@@ -6,7 +6,7 @@ import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { StratumClient } from '../../client/client.js';
-import { ENDPOINT_FILE, fileDiscovery } from '../../client/discovery.js';
+import { ENDPOINT_FILE, fileDiscovery, processAlive } from '../../client/discovery.js';
 import { MOCK_MODEL, startMockLlm, type MockLlm } from '../../eval/mock-llm.js';
 import type { ScriptStep } from '../../eval/scenario.js';
 import type { ProtocolRun, ProtocolSession } from '../../protocol/index.js';
@@ -35,7 +35,8 @@ const children: ResultPromise[] = [];
 const mocks: MockLlm[] = [];
 afterAll(async () => {
   for (const child of children) child.kill('SIGKILL');
-  await stratum(home, 'daemon', 'stop', '--force').catch(() => undefined);
+  await Promise.allSettled(children);
+  await stopTestDaemon('--force');
   for (const mock of mocks) await mock.close().catch(() => undefined);
   rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
@@ -103,6 +104,22 @@ async function until<T>(
     if (Date.now() > deadline) throw new Error('condition not met in time');
     await new Promise((r) => setTimeout(r, 150));
   }
+}
+
+// Tras cerrar el IPC, el daemon aún puede estar retirando su endpoint y
+// usando el directorio de trabajo. Esperar al proceso del HOME de prueba
+// antes de compartir ese directorio con otro caso o eliminarlo en Windows.
+async function stopTestDaemon(...args: string[]) {
+  const before = await fileDiscovery({ dir }).locate();
+  const result = await stratum(home, 'daemon', 'stop', ...args);
+  if (result.exitCode === 0 && before.status === 'found') {
+    await until(
+      async () =>
+        !existsSync(endpointFile) &&
+        (process.platform !== 'win32' || !processAlive(before.endpoint.pid)),
+    );
+  }
+  return result;
 }
 
 async function connect(role: 'observer' | 'operator'): Promise<StratumClient> {
@@ -242,7 +259,7 @@ describe('stratum run como anfitrión par (procesos reales)', () => {
     await until(async () => (await operator.request('sessions.list', {})).sessions.length === 0);
     expect((await operator.request('core.status', {})).activeRuns).toBe(0);
     operator.close();
-    expect((await stratum(home, 'daemon', 'stop')).exitCode).toBe(0);
+    expect((await stopTestDaemon()).exitCode).toBe(0);
   }, 240_000);
 
   it('M5: otro cliente la pausa sin matarla, la redirige en pausa, la reanuda y la cancela', async () => {
@@ -331,7 +348,7 @@ describe('stratum run como anfitrión par (procesos reales)', () => {
     expect(states.slice(firstPaused).includes('running')).toBe(true);
     watcher.kill();
     operator.close();
-    expect((await stratum(home, 'daemon', 'stop')).exitCode).toBe(0);
+    expect((await stopTestDaemon()).exitCode).toBe(0);
   }, 240_000);
 
   it('daemon.autoStart: la CLI arranca el daemon y se publica en él', async () => {

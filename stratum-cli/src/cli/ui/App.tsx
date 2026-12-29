@@ -1512,6 +1512,7 @@ export function App({
     return {
       readOnly: agent.isReadOnly(),
       profile: agent.getSessionProfile()?.name ?? null,
+      workload: context.workload,
       environment: context.environment
         ? { name: context.environment.name, tier: context.environment.tier, target: context.target }
         : null,
@@ -4082,6 +4083,7 @@ export function App({
         readOnly={sessionBadges.readOnly}
         sessionProfile={sessionBadges.profile}
         environment={sessionBadges.environment}
+        workload={sessionBadges.workload}
         todos={state.todos}
         todoCollapsed={state.todoCollapsed}
         todoStale={state.todoStale}

@@ -41,6 +41,12 @@ import {
   isToolVisibleForProfile,
 } from '../tools/registry.js';
 import { READ_ONLY_TOOLSET, requirePlanViolation } from '../tools/call-policy.js';
+import {
+  availableInDiagnosis,
+  diagnosisScope,
+  diagnosisVeto,
+  scopeGuide,
+} from './diagnosis-scope.js';
 import { callEffects, isDeclaredReadOnlyMcp } from '../tools/environments.js';
 import {
   PLAN_ALLOWLIST,
@@ -83,6 +89,7 @@ import { DIAGNOSIS_TOOL } from '../tools/infra/names.js';
 import {
   applyIncidentPrompt,
   DIAGNOSIS_GUIDE,
+  DIAGNOSIS_HINT,
   IncidentLedger,
   presentEvidence,
   incidentPromptMessage,
@@ -1352,12 +1359,33 @@ export class ReactLoop {
 
     // Hito 17 — el modo read-only se compone con el filtro del perfil (sesión,
     // agente o subagente): el modelo no ve lo que no podría ejecutar.
-    const explicitDiagnosis = opts?.diagnose !== undefined;
+    // El alcance se congela antes de procesar el primer lote diagnóstico.
+    // El texto de una delegación o una salida posterior nunca lo amplía.
+    let request = opts?.diagnose;
+    const incidentRequest = () =>
+      (request ??= [...this.messages].reverse().find((m) => m.role === 'user')?.content ?? '');
+    let bounds = opts?.diagnosisScope;
+    const scope = () =>
+      (bounds ??= diagnosisScope(
+        incidentRequest(),
+        this.config,
+        this.incidents.limits,
+        this.incidents.active ? this.incidents.targets : [],
+      ));
+    const explicitDiagnosis =
+      opts?.diagnose !== undefined ||
+      (opts?.diagnosisTargets !== undefined && !opts.diagnosisScope && scope().postMortem === true);
     let reminded = false;
+    let reportClosed = false;
+    let rejectedWithoutAccess = 0;
     let diagnosing =
       explicitDiagnosis || this.incidents.active || opts?.diagnosisTargets !== undefined;
     const activeTargets = () =>
-      opts?.diagnosisTargets?.length ? opts.diagnosisTargets : this.incidents.targets;
+      opts?.diagnosisTargets?.length
+        ? opts.diagnosisTargets
+        : this.incidents.active || reportClosed
+          ? this.incidents.targets
+          : [];
     let readOnly = opts?.readOnly === true || diagnosing;
     let toolsetFilter = composeToolsetFilters(
       this.extras?.toolsetFilter,
@@ -1457,7 +1485,10 @@ export class ReactLoop {
       // Hito 8: el filtro de subagente restringe además por perfil + profundidad=1.
       // Se calcula antes de comprimir: el resumen que reutiliza el prefijo
       // cacheado manda las mismas tools que esta petición.
-      const tools: ToolSchema[] = this.registry.toToolSchemas(mode, toolsetFilter);
+      const offered = this.registry.toToolSchemas(mode, toolsetFilter);
+      const tools: ToolSchema[] = diagnosing
+        ? offered.filter((t) => availableInDiagnosis(t.function.name, scope()))
+        : offered;
       const canDiagnose =
         !this.extras?.workspace && tools.some((t) => t.function.name === DIAGNOSIS_TOOL);
       if (iter === 0 && explicitDiagnosis) {
@@ -1473,7 +1504,7 @@ export class ReactLoop {
         if (!this.incidents.active) {
           const opened = yield* this.recordRuntimeDiagnosis(
             'symptom',
-            this.incidents.symptom(opts!.diagnose!),
+            incidentRequest(),
             signal,
             fmt,
           );
@@ -1585,7 +1616,13 @@ export class ReactLoop {
       applyIncidentPrompt(
         this.messages,
         canDiagnose
-          ? [DIAGNOSIS_GUIDE, this.incidents.injection()].filter(Boolean).join('\n\n')
+          ? [
+              diagnosing ? DIAGNOSIS_GUIDE : DIAGNOSIS_HINT,
+              this.incidents.injection(),
+              diagnosing ? scopeGuide(scope()) : '',
+            ]
+              .filter(Boolean)
+              .join('\n\n')
           : '',
       );
 
@@ -1956,6 +1993,13 @@ export class ReactLoop {
       if (allToolCalls.length > 0) {
         assistantMsg.tool_calls = allToolCalls;
       }
+      if (reportClosed && !allToolCalls.length && !inbox?.hasPendingUserMessages()) {
+        const receipt = this.incidents.receipt(assistantText);
+        if (receipt) {
+          assistantMsg.content = assistantText + receipt;
+          yield { type: 'text_delta', delta: receipt };
+        }
+      }
       // Solo guardar si tiene contenido real — un mensaje {content:null, sin tool_calls}
       // es inválido en la spec OpenAI y causa error 400 en la siguiente llamada.
       if (assistantMsg.content !== null || assistantMsg.tool_calls) {
@@ -1992,26 +2036,8 @@ export class ReactLoop {
           continue;
         }
         if (explicitDiagnosis && this.incidents.active) {
-          const saved = yield* this.recordRuntimeDiagnosis(
-            'inconclusive',
-            'El agente terminó sin completar la verificación. Consulta la cronología y los datos pendientes antes de atribuir una causa.',
-            signal,
-            fmt,
-          );
-          if (!saved) {
-            if (!signal.aborted)
-              yield {
-                type: 'error',
-                fatal: true,
-                message: 'Could not finish the local incident report.',
-              };
-            yield { type: 'done', stopReason: signal.aborted ? 'cancelled' : 'error' };
-            return;
-          }
-          yield {
-            type: 'warning',
-            message: `Diagnóstico incompleto. Informe inconcluso en ${this.incidents.path}`,
-          };
+          yield* this.closeIncompleteDiagnosis(signal, fmt);
+          return;
         }
         loopLog.debug('done', { iter, stopReason: 'stop', textChars: assistantText.length });
         yield { type: 'done', stopReason: 'stop' };
@@ -2112,6 +2138,10 @@ export class ReactLoop {
       let regularCalls: ToolCallReady[] = [];
       const updatePlanCalls: ToolCallReady[] = [];
       const delegateCalls: ToolCallReady[] = [];
+      let diagnosisBatch =
+        !parseErrors.length && readyCalls.every((c) => c.name === DIAGNOSIS_TOOL);
+      let closingBatch = false;
+      let diagnosisErrors = 0;
       let presentPlanCall: ToolCallReady | null = null;
       let questionCall: ToolCallReady | null = null;
 
@@ -2142,9 +2172,16 @@ export class ReactLoop {
           continue;
         }
 
+        const scopeError = diagnosing ? diagnosisVeto(call, scope()) : undefined;
+        if (scopeError) {
+          const outcome = this.vetoOutcome(opts?.trace, call, 'read-only', scopeError, fmt);
+          this.messages.push(outcome.message);
+          yield outcome.event;
+          continue;
+        }
         if (call.name === DIAGNOSIS_TOOL) {
           const outcome = canDiagnose
-            ? this.diagnosisOutcome(call, signal, fmt)
+            ? this.diagnosisOutcome(call, signal, fmt, incidentRequest())
             : this.vetoOutcome(
                 opts?.trace,
                 call,
@@ -2152,6 +2189,13 @@ export class ReactLoop {
                 'diagnosis is unavailable in this session.',
                 fmt,
               );
+          if (outcome.event.type !== 'tool_result') {
+            diagnosisBatch = false;
+            diagnosisErrors++;
+          } else if (call.input.action === 'close' || call.input.action === 'inconclusive') {
+            reportClosed = true;
+            closingBatch = true;
+          }
           this.messages.push(outcome.message);
           yield outcome.event;
           continue;
@@ -2430,7 +2474,9 @@ export class ReactLoop {
             const o = this.toolResultOutcome(
               res.callId,
               res.toolName,
-              evidence ? presentEvidence(shown, evidence) : shown,
+              evidence
+                ? presentEvidence(shown, evidence, this.incidents.comparison(evidence))
+                : shown,
               res.durationMs,
               res.result.document,
             );
@@ -2473,6 +2519,10 @@ export class ReactLoop {
               }
             }
           } else {
+            if (diagnosing && !res.notRun && !signal.aborted && !res.result.blocked) {
+              const call = regularCalls.find((c) => c.id === res.callId && c.name === res.toolName);
+              if (call) this.incidents.failed(call, res.result.error);
+            }
             const o = this.toolErrorOutcome(
               res.callId,
               res.toolName,
@@ -2557,7 +2607,7 @@ export class ReactLoop {
           ...opts,
           readOnly,
           ...(mode === 'execute' ? { planApproved: true } : {}),
-          ...(diagnosing ? { diagnosisTargets: activeTargets() } : {}),
+          ...(diagnosing ? { diagnosisTargets: activeTargets(), diagnosisScope: scope() } : {}),
         };
         // Mientras espera a sus hijos este loop no puede empezar nada propio:
         // para la pausa, los que cuentan son ellos.
@@ -2587,6 +2637,34 @@ export class ReactLoop {
       }
 
       // -----------------------------------------------------------------------
+      // Si el agente insiste en emitir veredictos tras una denegación sin
+      // mediciones, acotar la recuperación. Una nueva lectura, una instrucción
+      // pendiente o una acción aceptada impiden cerrar por este camino.
+      rejectedWithoutAccess =
+        explicitDiagnosis &&
+        mode === 'normal' &&
+        this.incidents.limits?.postMortem &&
+        this.incidents.accessBlocked &&
+        !parseErrors.length &&
+        diagnosisErrors > 0 &&
+        diagnosisErrors === readyCalls.length
+          ? rejectedWithoutAccess + 1
+          : 0;
+      if (rejectedWithoutAccess >= 2 && (!inbox || inbox.sealIfIdle(jobScope))) {
+        yield* this.closeIncompleteDiagnosis(signal, fmt);
+        return;
+      }
+
+      // Si todo el lote se guardó y el usuario pidió un post mortem, su
+      // conclusión ya está redactada. No pedir al modelo que la reinvente.
+      if (closingBatch && diagnosisBatch && mode === 'normal') {
+        const summary = this.incidents.postMortem();
+        if (summary && (!inbox || inbox.sealIfIdle(jobScope))) {
+          yield* this.finishDiagnosis(summary);
+          return;
+        }
+      }
+
       // Hito 2.5 (F7) — Gate de preguntas. Como el de plan, se resuelve al final
       // de la iteración (tras las tools del mismo turno) y siempre inyecta un
       // tool result: sin callback o sin respuestas, se instruye al agente a
@@ -2793,24 +2871,65 @@ export class ReactLoop {
   // Idempotente con lo que el dispatcher ya redactó.
   // -------------------------------------------------------------------------
 
-  private diagnosisOutcome(call: ToolCallReady, signal: AbortSignal, fmt: 'xml' | 'json') {
+  private diagnosisOutcome(
+    call: ToolCallReady,
+    signal: AbortSignal,
+    fmt: 'xml' | 'json',
+    request: string,
+    runtime = false,
+  ) {
     try {
       if (signal.aborted) throw new Error(CANCELLED_BY_USER);
-      const request =
-        call.input.action === 'symptom'
-          ? [...this.messages].reverse().find((m) => m.role === 'user')?.content
-          : undefined;
-      const result = this.incidents.apply(call.input, request ?? undefined);
+      const result = this.incidents.apply(call.input, request, runtime);
       return this.toolResultOutcome(call.id, call.name, result, 0);
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const next = !signal.aborted ? this.incidents.nextStep() : '';
       return this.toolErrorOutcome(
         call.id,
         call.name,
-        error instanceof Error ? error.message : String(error),
+        next ? message + ' Nothing recorded by this call. ' + next : message,
         true,
         fmt,
       );
     }
+  }
+
+  private *finishDiagnosis(summary?: string): Generator<AgentEvent> {
+    applyIncidentPrompt(this.messages, DIAGNOSIS_HINT);
+    if (summary) {
+      const delta = '\n\n' + summary;
+      this.messages.push({ role: 'assistant', content: delta });
+      yield { type: 'text_delta', delta };
+    }
+    yield { type: 'done', stopReason: 'stop' };
+  }
+
+  private async *closeIncompleteDiagnosis(
+    signal: AbortSignal,
+    fmt: 'xml' | 'json',
+  ): AsyncGenerator<AgentEvent> {
+    const saved = yield* this.recordRuntimeDiagnosis(
+      'inconclusive',
+      'Cierre automático de la CLI. El agente terminó sin completar la verificación. Consulta la cronología y los datos pendientes antes de atribuir una causa.',
+      signal,
+      fmt,
+    );
+    if (!saved) {
+      if (!signal.aborted)
+        yield {
+          type: 'error',
+          fatal: true,
+          message: 'Could not finish the local incident report.',
+        };
+      yield { type: 'done', stopReason: signal.aborted ? 'cancelled' : 'error' };
+      return;
+    }
+    yield {
+      type: 'warning',
+      message: `Diagnóstico incompleto. Informe inconcluso en ${this.incidents.path}`,
+    };
+    yield* this.finishDiagnosis(this.incidents.postMortem());
   }
 
   /** Igual que la delegación directa, --diagnose deja un par completo en
@@ -2823,7 +2942,13 @@ export class ReactLoop {
   ): AsyncGenerator<AgentEvent, boolean> {
     const id = 'call_' + randomUUID().replaceAll('-', '');
     const name = DIAGNOSIS_TOOL;
-    const input = { action, text };
+    // Los límites proceden de la petición íntegra. Solo se publica y se guarda
+    // el síntoma acotado y redactado, incluso si el alias aparece al final.
+    const input = {
+      action,
+      text: this.incidents.symptom(text),
+      ...(action === 'inconclusive' ? this.incidents.accessConclusion() : {}),
+    };
     const args = JSON.stringify(input);
     this.messages.push({
       role: 'assistant',
@@ -2832,7 +2957,7 @@ export class ReactLoop {
     });
     yield { type: 'tool_call_start', id, name, input_so_far: args };
     yield { type: 'tool_call_ready', id, name, input };
-    const outcome = this.diagnosisOutcome({ id, name, input }, signal, fmt);
+    const outcome = this.diagnosisOutcome({ id, name, input }, signal, fmt, text, true);
     this.messages.push(outcome.message);
     yield outcome.event;
     return outcome.event.type === 'tool_result';

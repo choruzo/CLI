@@ -136,6 +136,7 @@ export function cardLabel(state: ToolCallState): string {
 }
 
 const incidentActions: Record<string, string> = {
+  assess: 'evaluada',
   hypothesis: 'hipótesis',
   observe: 'observación',
   confirm: 'confirmada',
@@ -151,6 +152,7 @@ export function observationSummary(name: string, output: string, hostTag?: strin
     if (name === DIAGNOSIS_TOOL) {
       if (!data.report) return 'sin incidente';
       const last = data.incident?.entries?.at(-1);
+      if (data.action === 'history') return `histórico · ${data.samples?.length ?? 0} lecturas`;
       if (data.status === 'open' && data.action !== 'status' && last?.hypothesis) {
         return [
           incidentActions[last.action] ?? last.action,
@@ -182,9 +184,15 @@ export function observationSummary(name: string, output: string, hostTag?: strin
             ]
               .filter(Boolean)
               .join(' ')
-          : name === 'sys_inspect'
-            ? data.platform
-            : data.state;
+          : name === 'container_inspect' || name === 'k8s_inspect'
+            ? [data.engine, data.context, data.namespace, data.state ?? data.total ?? data.matched]
+                .filter((v) => v != null)
+                .join(' · ')
+            : name === 'sys_inspect'
+              ? [data.platform, Array.isArray(data.gpu) ? `${data.gpu.length} GPU` : null]
+                  .filter(Boolean)
+                  .join(' · ')
+              : data.state;
     return (
       [data.evidenceId, data.target === hostTag ? null : data.target, summary]
         .filter(Boolean)

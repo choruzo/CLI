@@ -432,6 +432,8 @@ export interface RunOptions {
   signal?: AbortSignal;
   /** Síntoma explícito. Abre un incidente local antes de la primera petición. */
   diagnose?: string;
+  /** Límites impuestos por el turno humano, también en perfiles delegados. */
+  diagnosisScope?: import('./diagnosis-scope.js').DiagnosisScope;
   /** Ámbito de un diagnóstico delegado. [] exige indicar el destino cuando hay inventario. */
   diagnosisTargets?: readonly string[];
   /**

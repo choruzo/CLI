@@ -58,7 +58,7 @@ stratum run --plan "Refactoriza el módulo de autenticación"
 | Provider router | Fallback automático entre providers, health check en background, `/provider` en sesión |
 | Tools built-in | `read_file`, `write_file`, `edit_file`, `glob`, `list_directory`, `grep`, `exec`, `web_search`, `web_fetch`, `question` |
 | SSH nativo | `exec` con `target: "ssh:<alias>"`, `ssh_upload`, `ssh_download` sobre `ssh2` — nunca invoca el binario `ssh` del sistema |
-| [Diagnóstico de incidentes](docs/diagnosis.md) | Lecturas en paralelo de sistema, servicios, logs y red. Hipótesis contrastadas e informe en `.stratum/incidents/` |
+| [Diagnóstico de incidentes](docs/diagnosis.md) | Sistema, GPU, servicios, red, logs, Docker, Podman y Kubernetes. Histórico y post mortem en `.stratum/incidents/` |
 | Confirmación destructiva | Interactiva en `chat`, readline en `run`, deny automático sin TTY |
 | Cliente MCP | Arranque lazy/eager, heartbeat, backoff, carpeta gestionada `~/.stratum/mcp/` |
 | Memoria en 3 capas | `STRATUM.md` · `decisions.json` · índice semántico `vectors.db` |
@@ -138,6 +138,7 @@ La búsqueda semántica de memoria (capa 3) usa `@xenova/transformers`, `better-
 
 ```sh
 stratum run --diagnose "El servidor ssh:prod-web va lento desde esta mañana. Investiga portal.service sin modificar nada."
+stratum run --diagnose "local Investiga el pod Kubernetes portal-0 en el namespace ops. Contrasta los reinicios con los eventos y los logs anteriores. Redacta el post mortem."
 ```
 
 La CLI activa la política de solo lectura y guarda el informe en `.stratum/incidents/` del proyecto local. En chat, usa `/profile infra` y `/diagnose <síntoma y destino>`. Para investigar el equipo actual, indica `local`. La [guía de diagnóstico](docs/diagnosis.md) explica cómo verificar la evidencia y reanudar una investigación.
@@ -159,7 +160,8 @@ stratum sessions list|resume|delete|prune   Gestión de sesiones
 stratum memory list|search|forget       Gestión de la memoria de decisiones
 stratum mcp list|install [server]       Servidores MCP
 stratum providers                       Providers configurados
-stratum ssh list|trust <alias>          Inventario SSH y host keys
+stratum ssh list [--offline|--os]      Inventario SSH y sistema operativo opcional
+stratum ssh add|remove|trust <alias>   Gestionar alias y confianza de claves
 stratum logs path|tail [n]              Fichero de logs (bug reports)
 stratum auditor [sessionId]             Visor de trayectoria de una sesión
 stratum eval run [--mock] [ids...]      Ejecuta escenarios y los puntúa desde la traza

@@ -1,9 +1,14 @@
 import { commandDefinitions } from '../command-definitions.js';
 import { Command } from 'commander';
+import { ZodError } from 'zod';
 import { createInterface } from 'readline';
 import { loadConfig } from '../../config/loader.js';
 import type { StratumConfig, SSHHostConfig } from '../../config/schema.js';
 import { SSHConnectionPool } from '../../tools/ssh/pool.js';
+import { addHost, removeHost } from '../../tools/ssh/manage.js';
+import { sysInspectTool } from '../../tools/infra/system.js';
+import { ToolRegistry, ToolDispatcher } from '../../tools/registry.js';
+import { closeSessionExecRuntime } from '../../tools/exec/runtime.js';
 import { KnownHostsStore, KnownHostsCorruptError } from '../../tools/ssh/known-hosts.js';
 
 /**
@@ -48,9 +53,55 @@ async function askYesNo(question: string): Promise<boolean> {
 
 const sshList = new Command('list')
   .description('List SSH hosts from the inventory with live connectivity status')
-  .action(async () => {
+  .option('--offline', 'Show inventory without opening any connection')
+  .option('--os', 'Read only the OS of trusted hosts that require no approval')
+  .action(async (opts: { offline?: boolean; os?: boolean }) => {
+    if (opts.offline && opts.os)
+      sshList.error('Elige --offline o --os. Detectar el sistema operativo requiere conexión.');
     const config = requireConfig();
     const hosts = requireHosts(config);
+    if (opts.offline) {
+      for (const [alias, host] of Object.entries(hosts))
+        process.stdout.write(
+          `${alias}  ${host.user}@${host.host}:${host.port}  ${host.hostKeyPolicy}${host.confirmAll ? '  confirmAll' : ''}\n`,
+        );
+      return;
+    }
+    if (opts.os) {
+      // Usar el mismo dispatcher que el agente. No confiar automáticamente
+      // en claves nuevas, omitir confirmAll ni dejar un pool vivo al salir.
+      const registry = new ToolRegistry();
+      registry.register(sysInspectTool);
+      const aliases = Object.keys(hosts);
+      try {
+        const results = await new ToolDispatcher(registry).dispatch(
+          aliases.map((alias, i) => ({
+            id: 'host-' + i,
+            name: 'sys_inspect',
+            input: { target: 'ssh:' + alias, sections: ['platform'] },
+          })),
+          {
+            config,
+            cwd: process.cwd(),
+            readOnly: true,
+            destructivePolicy: 'deny',
+            signal: new AbortController().signal,
+          },
+        );
+        for (const [i, { result }] of results.entries()) {
+          const value = result.ok
+            ? JSON.parse(result.output).platform
+            : 'No disponible · ' +
+              (hosts[aliases[i]!]!.confirmAll
+                ? 'el host requiere confirmación (confirmAll)'
+                : result.error.split('\n')[0]);
+          process.stdout.write(`${aliases[i]}  ${value}\n`);
+        }
+      } finally {
+        await closeSessionExecRuntime(config);
+      }
+      return;
+    }
     const knownHosts = new KnownHostsStore();
     // Con known_hosts dañado se sigue listando: los hosts `strict`/`insecure`
     // no lo usan, y los `tofu` fallarán con el mismo error al conectar.
@@ -180,6 +231,54 @@ const sshTrust = new Command('trust')
     await pool.closeAll();
   });
 
-export const sshCommand = commandDefinitions.ssh()
+function updateInventory(command: Command, change: () => void): void {
+  try {
+    change();
+  } catch (error) {
+    const message =
+      error instanceof ZodError
+        ? error.issues
+            .map((i) => [i.path.join('.'), i.message].filter(Boolean).join(' · '))
+            .join('\n')
+        : error instanceof Error
+          ? error.message
+          : 'No se pudo actualizar el inventario SSH.';
+    command.error(message);
+  }
+}
+
+const sshAdd = new Command('add')
+  .description('Add a global SSH alias without connecting or storing a password')
+  .argument('<alias>')
+  .requiredOption('--host <address>')
+  .requiredOption('--user <name>')
+  .option('--port <port>')
+  .option('--agent', 'Use the SSH agent')
+  .option('--key <path>', 'Path of the private key')
+  .option('--password-env <name>', 'Name of the environment variable holding the password')
+  .option('--jump-host <alias>')
+  .option('--fingerprint <sha256>', 'Pin a verified SHA256 fingerprint (otherwise TOFU)')
+  .option('--confirm-all')
+  .action((alias: string, opts: Record<string, unknown>) => {
+    updateInventory(sshAdd, () => {
+      if (Object.hasOwn(requireConfig().ssh?.hosts ?? {}, alias))
+        throw new Error('El alias ya existe en la configuración activa.');
+      addHost(alias, opts);
+    });
+    process.stdout.write(`Registrado ssh:${alias} en el inventario global.\n`);
+  });
+
+const sshRemove = new Command('remove')
+  .description('Remove a global SSH alias, retaining the trusted host key')
+  .argument('<alias>')
+  .action((alias: string) => {
+    updateInventory(sshRemove, () => removeHost(alias));
+    process.stdout.write(`Alias ${alias} eliminado del inventario global.\n`);
+  });
+
+export const sshCommand = commandDefinitions
+  .ssh()
+  .addCommand(sshAdd)
+  .addCommand(sshRemove)
   .addCommand(sshList)
   .addCommand(sshTrust);

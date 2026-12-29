@@ -62,7 +62,7 @@ import {
   readOnlyInvestigation,
 } from './incident.js';
 import { diagnosisTool } from '../tools/infra/diagnosis.js';
-import { DIAGNOSIS_TOOL, OBSERVATION_TOOLS } from '../tools/infra/names.js';
+import { DIAGNOSIS_TOOL, OBSERVATION_TOOLS, workloadLabel } from '../tools/infra/names.js';
 import { TEST_EVIDENCE_TOOL } from '../tools/tdd.js';
 import type { TodoItem } from './todo.js';
 import { resolve as resolvePath, relative as relativePath, sep as pathSep } from 'path';
@@ -397,6 +397,7 @@ export class StratumAgent {
    * comando en la ventana equivocada.
    */
   private _activeTarget = 'local';
+  private _workloadContext?: string;
   private readonly workspace: WorkspaceConfinement | undefined;
   private readonly workspaceFilesExpiredAt: string | undefined;
   /** Entorno de la sesión: el único origen del directorio de trabajo en esta clase. */
@@ -2037,7 +2038,13 @@ ${this.skillsBlock}`;
       ) {
         const call = inputs.get(prefix + event.id);
         const target = call ? targetOfCall(call.name, call.input) : null;
-        if (target) this._activeTarget = target;
+        if (target) {
+          this._activeTarget = target;
+          this._workloadContext =
+            event.type === 'tool_result' && call
+              ? workloadLabel(call.name, event.result)
+              : undefined;
+        }
       } else if (event.type === 'subagent_event') {
         observe(event.event, `${event.subagentId}:`);
       }
@@ -2114,10 +2121,15 @@ ${this.skillsBlock}`;
   }
 
   /** Contexto activo (badge de la barra): último target usado y su entorno. */
-  getActiveContext(): { target: string; environment: ResolvedEnvironment | null } {
+  getActiveContext(): {
+    target: string;
+    environment: ResolvedEnvironment | null;
+    workload?: string;
+  } {
     return {
       target: this._activeTarget,
       environment: resolveEnvironment(this._activeTarget, this.config),
+      ...(this._workloadContext ? { workload: this._workloadContext } : {}),
     };
   }
 

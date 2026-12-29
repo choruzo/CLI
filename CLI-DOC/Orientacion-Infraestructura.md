@@ -1,6 +1,6 @@
 # Orientación a infraestructura — análisis y roadmap propuesto
 
-**Actualización del 27 de diciembre de 2026.** La CLI implementa los hitos 16–19. Las secciones 12.17, 12.18 y 12.27 de la [definición](../STRATUM_PROJECT_DEFINITION.md) recogen los contratos. La [guía de diagnóstico](../stratum-cli/docs/diagnosis.md) detalla las lecturas locales y SSH y el informe de incidentes. Queda el Hito 20.
+**Actualización del 29 de diciembre de 2026.** La CLI incluye los hitos 16–19, 19.1 y 20.1. Las secciones 12.17, 12.18, 12.27 y 12.29 de la [definición](../STRATUM_PROJECT_DEFINITION.md) recogen los contratos. La [guía de diagnóstico](../stratum-cli/docs/diagnosis.md) explica el inventario SSH, la GPU, el histórico, el post mortem y las lecturas de Docker, Podman y Kubernetes. Quedan fuera de 20.1 la virtualización y los proveedores de nube.
 **Punto de partida:** Hito 14 cerrado (709 tests verdes). La investigación `gentle-pi` está agotada: no queda nada pendiente de ella.
 
 Este documento responde a una pregunta: *dado que la base del CLI es sólida, ¿qué le falta a Stratum para ser una herramienta orientada a infraestructura* — nube y local, revisión de bugs, depuración de redes, fallos de sistema operativo y virtualización?

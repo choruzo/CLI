@@ -52,6 +52,7 @@ interface Props {
    * ventana equivocada.
    */
   environment?: EnvironmentBadge | null;
+  workload?: string;
 }
 
 /** Entorno del contexto activo para el badge de la barra (Hito 17). */
@@ -139,6 +140,7 @@ export function StatusBar({
   activeAgent,
   readOnly,
   sessionProfile,
+  workload,
   environment,
 }: Props) {
   const { stdout } = useStdout();
@@ -166,7 +168,13 @@ export function StatusBar({
   const envBadge = formatEnvironmentBadge(environment, cols >= WIDE_ENOUGH_FOR_TOKENS);
   const roBadge = readOnly ? 'RO' : '';
   const profileBadge = sessionProfile && sessionProfile !== 'code' ? `⬡ ${sessionProfile}` : '';
-  const sessionBadges = [envBadge, roBadge, profileBadge].filter(Boolean);
+  const workloadBadge =
+    workload && cols >= WIDE_ENOUGH_FOR_TOKENS
+      ? workload.length > 30
+        ? '…' + workload.slice(-29)
+        : workload
+      : '';
+  const sessionBadges = [envBadge, workloadBadge, roBadge, profileBadge].filter(Boolean);
 
   const ctxSuffix =
     `${tokenText ? `${tokenText} · ` : ''}` +
@@ -232,6 +240,12 @@ export function StatusBar({
         <Text color={environmentBadgeColor(environment.tier)} bold>
           {'  '}
           {envBadge}
+        </Text>
+      )}
+      {workloadBadge && (
+        <Text color={theme.textMuted}>
+          {'  '}
+          {workloadBadge}
         </Text>
       )}
       {roBadge && (

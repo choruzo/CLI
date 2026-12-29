@@ -11,6 +11,8 @@ import { join } from 'node:path';
 import type { StratumConfig } from '../config/schema.js';
 import type { Incident, IncidentEntry } from '../agent/incident.js';
 import { redactText } from '../security/redact-output.js';
+import { findings, highlights, historyFooter } from './incident-metrics.js';
+import { caveats } from '../agent/incident-facts.js';
 
 const labels: Record<IncidentEntry['action'], string> = {
   symptom: 'Síntoma',
@@ -42,17 +44,76 @@ function literal(text: string): string {
     .join('\n');
 }
 
+/** El cierre pedido por el usuario ya contiene la redacción del modelo.
+ * Presentarlo directamente evita una segunda explicación sin validar. */
+export function postMortemSummary(incident: Incident, config: StratumConfig): string {
+  const last = incident.entries.at(-1)!;
+  const closed = last.action === 'close';
+  const w = incident.limits?.workload;
+  const location = [...(incident.targets ?? []), w?.namespace, w?.name].filter(Boolean).join(' / ');
+  const reads = new Map(
+    incident.entries.flatMap((e) => (e.evidence ? [[e.evidence.id, e.evidence] as const] : [])),
+  );
+  const measurements = [...reads.values()].flatMap((e) =>
+    e.sample ? highlights(e.sample).map((f) => e.id + ' · ' + f.description) : [],
+  );
+  const limits = new Set([...reads.values()].flatMap(caveats));
+  const lines = [
+    '**' +
+      (closed ? 'Post mortem' : 'Diagnóstico inconcluso') +
+      (location ? ' · ' + prose(location) : '') +
+      '**',
+    prose(last.text),
+    ...[...new Set(measurements)].slice(0, 4).map(prose),
+    ...[...limits].map(prose),
+    ...(last.impact ? ['**Impacto** · ' + prose(last.impact)] : []),
+    ...incident.entries
+      .filter((e) => e.action === 'remediation')
+      .map((e) => '**Propuesta pendiente** · ' + prose(e.text)),
+    ...(last.verification ? ['**Verificación** · ' + prose(last.verification)] : []),
+    ...(last.prevention ? ['**Prevención** · ' + prose(last.prevention)] : []),
+    'Sin cambios en el destino. Informe local · `' + incidentPath(incident.id) + '`',
+  ];
+  return redactText(lines.join('\n\n'), config);
+}
+
 export function renderIncident(incident: Incident, config: StratumConfig): string {
   const events = incident.entries;
   const last = events.at(-1)!;
   const closed = last.action === 'close';
   const inconclusive = last.action === 'inconclusive';
   const state = closed ? 'Cerrado con evidencia' : inconclusive ? 'Inconcluso' : 'En investigación';
+  const postMortem = incident.reportFormat === 2;
+  const reads = new Map(
+    events.flatMap((e) => (e.evidence ? [[e.evidence.id, e.evidence] as const] : [])),
+  );
+  const targets = [...new Set([...reads.values()].map((e) => e.target))];
+  const workloads = [
+    ...new Set([...reads.values()].flatMap((e) => (e.workload ? [e.workload] : []))),
+  ];
   const lines = [
     '# Incidente ' + incident.id,
     '',
     `**${state}** · ${events[0]!.at} — ${last.at}`,
     '',
+    ...(postMortem
+      ? [
+          '## Post mortem',
+          '',
+          'Alcance observado · ' + (targets.map(prose).join(', ') || 'Sin lecturas vinculadas'),
+          '',
+          ...(workloads.length
+            ? ['Contextos observados · ' + workloads.map(prose).join(', '), '']
+            : []),
+          'Impacto estimado · ' +
+            (last.impact
+              ? prose(last.impact)
+              : 'Sin cuantificar. El síntoma comunicado no determina por sí solo cuántas personas o peticiones se vieron afectadas.'),
+          '',
+          `Investigación · ${reads.size === 1 ? '1 lectura vinculada' : reads.size + ' lecturas distintas vinculadas'}. Las horas de la cronología indican cuándo se investigó, no la duración del incidente.`,
+          '',
+        ]
+      : []),
     '## Síntoma',
     '',
     prose(events[0]!.text),
@@ -62,6 +123,12 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
       : []),
     '## Resultado',
     '',
+    ...(postMortem && closed
+      ? [
+          '**Interpretación del agente** · La causa se considera probable. Las referencias acreditan las lecturas. El efecto sobre el conjunto del sistema necesita una verificación independiente.',
+          '',
+        ]
+      : []),
     closed || inconclusive ? prose(last.text) : 'La investigación sigue abierta.',
     '',
   ];
@@ -76,6 +143,88 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
       .map((e) => e.evidence!.id);
     lines.push(
       `- **${entry.action === 'confirm' ? 'Causa probable' : labels[entry.action]} · ${entry.hypothesis}** — ${prose(hypothesis?.text ?? '')}${references.length ? ' (' + references.join(', ') + ')' : ''}${entry.action === 'defer' ? ' — ' + prose(entry.text) : ''}`,
+    );
+    if (postMortem && entry.action !== 'defer' && entry.text !== hypothesis?.text)
+      lines.push('  - Motivo · ' + prose(entry.text));
+  }
+  if (postMortem) {
+    lines.push('', '## Mediciones y cambios', '');
+    let hasSamples = false;
+    for (const [id, read] of reads) {
+      if (!read.sample) continue;
+      hasSamples = true;
+      const prior = read.sample.previous;
+      lines.push(
+        `### ${id} · ${prose(read.target)} · ${prose(read.tool)}`,
+        '',
+        prior
+          ? `Referencia local [${prior.incident}](./${prior.incident}.md) · ${prior.at}`
+          : 'Sin medición anterior comparable en el histórico local.',
+        '',
+      );
+      for (const row of findings(read.sample))
+        lines.push('- ' + (row.warning ? '**Revisar** · ' : '') + prose(row.description));
+      lines.push('');
+    }
+    if (!hasSamples)
+      lines.push('Sin series numéricas comparables. Consulta los extractos de la cronología.', '');
+    lines.push(
+      '## Actuaciones y seguimiento',
+      '',
+      '**Cambios ejecutados por el diagnóstico** · Ninguno.',
+      '',
+    );
+    const proposals = events.filter((e) => e.action === 'remediation');
+    for (const p of proposals)
+      lines.push(`- Propuesta pendiente · ${p.hypothesis} · ${prose(p.text)}`);
+    if (!proposals.length) lines.push('Sin remediación registrada.');
+    const readers = [...new Set([...reads.values()].map((e) => e.tool))].map(prose);
+    lines.push(
+      '',
+      '### Verificación posterior',
+      '',
+      last.verification
+        ? prose(last.verification)
+        : readers.length
+          ? `Repetir las lecturas de ${readers.join(', ')} en el mismo destino. Comprobar si el síntoma persiste antes de declarar la recuperación.`
+          : 'Obtener una lectura verificable del destino afectado y confirmar el síntoma.',
+      '',
+      '### Prevención',
+      '',
+      last.prevention ? prose(last.prevention) : 'Pendiente de evaluación.',
+      '',
+      '## Limitaciones',
+      '',
+    );
+    if (incident.failedReads?.length) {
+      lines.push(
+        'Consultas fallidas registradas por la CLI. No aportan evidencia sobre la causa.',
+        '',
+      );
+      const labels = {
+        permission: 'acceso denegado',
+        timeout: 'tiempo agotado',
+        unavailable: 'lectura no disponible',
+      };
+      for (const row of incident.failedReads)
+        lines.push(
+          `- ${row.at} · ${prose(row.tool)} · ${prose(row.target)} · ${labels[row.reason]}`,
+        );
+      lines.push('');
+    }
+    const pending = events.filter(
+      (e) =>
+        e.action === 'hypothesis' &&
+        !events.some(
+          (v) => v.hypothesis === e.hypothesis && (v.action === 'confirm' || v.action === 'refute'),
+        ),
+    );
+    for (const h of pending) lines.push(`- ${h.hypothesis} sin comprobar · ${prose(h.text)}`);
+    for (const note of new Set([...reads.values()].flatMap(caveats))) lines.push('- ' + note);
+    lines.push(
+      '',
+      'Los umbrales orientan la revisión. Una diferencia entre dos muestras no establece por sí sola una causa ni una tendencia sostenida.',
+      '',
     );
   }
   lines.push('', '## Cronología de la investigación', '');
@@ -109,6 +258,10 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
     'Las lecturas son instantáneas y sus salidas se muestran como extractos. Las propuestas de remediación no se han ejecutado.',
     '',
   );
+  if (postMortem && (closed || inconclusive)) {
+    const footer = historyFooter(incident);
+    if (footer) lines.push(footer, '');
+  }
   return redactText(lines.join('\n'), config);
 }
 

@@ -12,7 +12,11 @@ import { ProviderRouter } from '../../src/providers/router.js';
 import { createSessionEnv } from '../../src/runtime/session-env.js';
 import { ReactLoop } from '../../src/agent/harness.js';
 import { buildSystemPrompt } from '../../src/agent/system-prompt.js';
-import { IncidentLedger, restoreIncident } from '../../src/agent/incident.js';
+import {
+  IncidentLedger,
+  readOnlyInvestigation,
+  restoreIncident,
+} from '../../src/agent/incident.js';
 import type { Message } from '../../src/agent/types.js';
 import { ToolRegistry } from '../../src/tools/registry.js';
 import { configWithHost } from '../../src/tools/ssh/ssh-test-utils.js';
@@ -135,7 +139,7 @@ try {
     let answer = '';
     let errors = 0;
     for await (const e of loop.run({
-      ...(natural ? {} : { diagnose: task }),
+      ...(natural ? { diagnosisTargets: readOnlyInvestigation(task) } : { diagnose: task }),
       readOnly: true,
       destructivePolicy: 'deny',
       maxIterations: 20,

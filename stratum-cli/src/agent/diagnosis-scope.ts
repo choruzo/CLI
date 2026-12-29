@@ -1,0 +1,329 @@
+import type { ToolCallReady } from './types.js';
+import type { StratumConfig } from '../config/schema.js';
+import { z } from 'zod';
+import { isObservation } from '../tools/infra/names.js';
+import { resolveEnvironment } from '../tools/environments.js';
+
+// Persistir solo restricciones literales. Nunca reaprovechar URLs de un
+// turno antiguo, ni otorgar autoridad a nombres copiados del log por el LLM.
+export const limitsSchema = z
+  .object({
+    postMortem: z.boolean().optional(),
+    workload: z
+      .object({
+        engine: z.enum(['kubernetes', 'docker', 'podman']),
+        name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/),
+        context: z
+          .string()
+          .regex(/^[A-Za-z0-9_][A-Za-z0-9_./:@-]{0,199}$/)
+          .optional(),
+        namespace: z
+          .string()
+          .regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
+          .optional(),
+        includeHost: z.boolean(),
+      })
+      .strict()
+      .optional(),
+    remote: z
+      .array(z.string().regex(/^ssh:[\w.-]{1,160}$/))
+      .max(1)
+      .optional(),
+  })
+  .strict();
+export type DiagnosisLimits = z.infer<typeof limitsSchema>;
+
+export function requestsPostMortem(request: string): boolean {
+  return /\bpost?[ -]?mo(?:r|n)te(?:m|n)\b/i.test(request);
+}
+
+/** Un informe local no identifica al equipo investigado. */
+export function requestsLocalTarget(text: string): boolean {
+  return /^\s*(?:en\s+)?local(?=$|[\s:,.])|\b(?:(?:target|destino)\s*[:=]\s*|(?:equipo|servidor|host|destino|máquina|contexto(?: actual)?|cl[uú]ster)\s+)local\b|\blocal (?:host|machine|server|context|cluster)\b/i.test(
+    text,
+  );
+}
+
+/** Se construye a partir del turno humano, nunca de la tarea de un hijo,
+ * el texto de un log ni el resumen de síntomas que propuso el modelo. */
+export interface DiagnosisScope extends DiagnosisLimits {
+  endpoints: { host: string; ports: number[]; url?: string }[];
+  hostFirst: boolean;
+  spanish: boolean;
+  remoteOnly: boolean;
+  logPaths: string[];
+}
+
+export function diagnosisLimits(request: string, config?: StratumConfig): DiagnosisLimits {
+  const limits: DiagnosisLimits = {};
+  if (requestsPostMortem(request)) limits.postMortem = true;
+  const text = request.replace(/["'`«»]/g, '').trim();
+  const mentioned = [
+    ...new Set(
+      [...text.matchAll(/\bssh:([\w.-]{1,160})/gi)].map((m) => 'ssh:' + m[1]!.replace(/\.+$/, '')),
+    ),
+  ];
+  if (mentioned.length === 1 && mentioned[0]!.length > 4) limits.remote = mentioned;
+  // Solo fijar un recurso cuando el usuario aporta un nombre concreto.
+  const named = [
+    ...text.matchAll(
+      /\b(?:(contenedor|container)\s+(docker|podman)|(docker|podman)\s+(?:container|contenedor)|(pod)(?:\s+(?:kubernetes|k8s))?)\s+([a-z0-9][\w.-]{0,252})/gi,
+    ),
+  ];
+  if (named.length === 1) {
+    const m = named[0]!;
+    const name = m[5]!.replace(/\.+$/, '');
+    const engine = m[4] ? 'kubernetes' : (m[2] ?? m[3])!.toLowerCase();
+    const namespace =
+      engine === 'kubernetes'
+        ? /(?:\bnamespace|\bespacio de nombres|(?:^|\s)-n)(?:\s*[:=]\s*|\s+)([a-z0-9][a-z0-9-]{0,62})\b/i.exec(
+            text,
+          )?.[1]
+        : undefined;
+    // Los argumentos literales fijan una expectativa, nunca autorizan el
+    // cambio de contexto. «Contexto actual» deja que el lector lo descubra.
+    const context =
+      /(?:\bcontexto?\s*[:=]\s*|(?:^|\s)--context\s+)([A-Za-z0-9_][A-Za-z0-9_./:@-]{0,199})/i
+        .exec(text)?.[1]
+        ?.replace(/\.+$/, '');
+    if (
+      !/^(?:a|al|actual|con|de|del|en|el|es|esta|est|falla|ha|in|is|it|la|local|no|que|se|sin|the|un|una|va|with|y)$/i.test(
+        name,
+      )
+    ) {
+      const parsed = limitsSchema.shape.workload.safeParse({
+        name,
+        engine,
+        context,
+        namespace,
+        includeHost:
+          /\b(?:recursos del (?:host|servidor)|host resources|sys_inspect|service_status|log_query|gpu|vram|cpu del host)\b/i.test(
+            text,
+          ),
+      });
+      if (parsed.success) limits.workload = parsed.data;
+    }
+  }
+  if (config && !requestsLocalTarget(text) && !mentioned.length) {
+    const address = /\b(?:servidor|server|host|ssh)\s+(?:en\s+)?((?:\d{1,3}\.){3}\d{1,3})\b/i.exec(
+      text,
+    )?.[1];
+    const prod = /\b(?:producci[oó]n|production)\b/i.test(text);
+    if (
+      address ||
+      prod ||
+      /\b(?:servidor remoto|remote (?:server|host)|host remoto)\b/i.test(text)
+    ) {
+      const hosts = Object.entries(config.ssh?.hosts ?? {});
+      const choices = hosts.filter(([alias, h]) =>
+        address
+          ? h.host === address
+          : !prod ||
+            resolveEnvironment('ssh:' + alias, config)?.tier === 'production' ||
+            (hosts.length === 1 &&
+              !resolveEnvironment('ssh:' + alias, config) &&
+              /^prod(?:uction)?(?:[-_.]|$)/i.test(alias)),
+      );
+      limits.remote = choices.length === 1 ? ['ssh:' + choices[0]![0]] : [];
+    }
+  }
+  return limits;
+}
+
+export function diagnosisScope(
+  request: string,
+  config?: StratumConfig,
+  prior?: DiagnosisLimits,
+  targets: readonly string[] = [],
+): DiagnosisScope {
+  const endpoints: DiagnosisScope['endpoints'] = [];
+  const text = request.toLowerCase();
+  const ports = [...text.matchAll(/\b(?:port|puerto|tcp)\s*[:=]?\s*(\d{1,5})\b/g)].map((m) =>
+    Number(m[1]),
+  );
+  for (const token of request.split(/[\s,;<>()"’‘'`]+/).slice(0, 2000)) {
+    const value = token.replace(/[.?!]+$/, '');
+    if (/^https?:\/\//i.test(value)) {
+      try {
+        const u = new URL(value);
+        if (u.username || u.password || u.search || u.hash) continue;
+        endpoints.push({
+          host: u.hostname.replace(/^\[|\]$/g, ''),
+          ports: [Number(u.port || (u.protocol === 'https:' ? 443 : 80))],
+          url: u.href,
+        });
+      } catch {
+        /* URL inválida */
+      }
+      continue;
+    }
+    const match = /^(\[[a-f0-9:]+\]|[a-z0-9][a-z0-9.-]*)(?::(\d{1,5}))?$/i.exec(value);
+    if (!match) continue;
+    const host = match[1]!.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!match[2] && host !== 'localhost' && !host.includes('.') && !host.includes(':')) continue;
+    if (/\.(?:service|log|out|err|md|json|yaml|yml)$/.test(host)) continue;
+    const defaults = /\bssh\b/.test(text) ? [22] : /\b(?:tls|https)\b/.test(text) ? [443] : [];
+    endpoints.push({
+      host,
+      ports: match[2] ? [Number(match[2])] : ports.length === 1 ? ports : defaults,
+    });
+  }
+  const limits = diagnosisLimits(request, config);
+  const hostFirst =
+    /\b(?:ssh:|servidor|server|host|sistema|system)/i.test(text) &&
+    !/\b(?:kubernetes|k8s|pods?|docker|podman|contenedor(?:es)?|containers?|cluster|clúster|kubectl|orquestador)\b/i.test(
+      text,
+    );
+  const spanish =
+    /\b(?:investiga|servidor|revisa|analiza|contrasta|redacta|contenedor|sin cambios|sin modificar|informe|recursos)\b/i.test(
+      text,
+    );
+  const remoteOnly =
+    targets.some((t) => t.startsWith('ssh:')) ||
+    /\bssh:[\w.-]+/i.test(text) ||
+    !!(prior?.remote ?? limits.remote);
+  const logPaths = Array.from(
+    request.matchAll(
+      /(?:^|[\s"'`])((?:[A-Za-z]:[\\/]|\/)?[\w.@/\\-]+(?:\.log|\.out|\.err)|\/var\/log\/(?:messages|syslog|secure|kern|auth|daemon|system))(?=$|[\s.,;"'`])/gi,
+    ),
+    (m) => m[1]!,
+  );
+  const combined = { ...limits, ...prior };
+  if (prior?.remote?.length === 0 && /\bssh:[\w.-]+/i.test(text) && limits.remote?.length)
+    combined.remote = limits.remote;
+  return { ...combined, endpoints, hostFirst, spanish, remoteOnly, logPaths };
+}
+
+export function availableInDiagnosis(name: string, scope: DiagnosisScope): boolean {
+  if (name === 'net_probe') return scope.endpoints.length > 0;
+  if (scope.remoteOnly && ['read_file', 'grep', 'glob', 'list_directory'].includes(name))
+    return false;
+  if (scope.workload) {
+    if (['diagnosis', 'question', 'todo', 'delegate_task'].includes(name)) return true;
+    if (scope.workload.includeHost && ['sys_inspect', 'log_query', 'service_status'].includes(name))
+      return true;
+    return name === (scope.workload.engine === 'kubernetes' ? 'k8s_inspect' : 'container_inspect');
+  }
+  if (scope.hostFirst && (name === 'container_inspect' || name === 'k8s_inspect')) return false;
+  return !/^(?:web_|browser_|screen_|mcp__|plugin__)/.test(name);
+}
+
+export function scopeGuide(scope: DiagnosisScope): string {
+  const lines: string[] = [];
+  if (scope.remoteOnly && !scope.logPaths.length)
+    lines.push(
+      'Remote investigation. Use log_query with source=system only. No alternative file paths were supplied. Use only a service mentioned by the operator or identified by a reading.',
+    );
+  if (scope.remote)
+    lines.push(
+      scope.remote.length
+        ? 'Required host: ' + scope.remote[0] + '.'
+        : 'No unique remote target in the inventory. Ask for the ssh:alias. Never substitute the local machine.',
+    );
+  const w = scope.workload;
+  if (w) {
+    lines.push(
+      'Restrict every workload read to name="' +
+        w.name +
+        '". ' +
+        (w.context
+          ? 'Require context="' + w.context + '" on resource reads. Never switch contexts. '
+          : '') +
+        (w.engine === 'kubernetes'
+          ? (w.namespace
+              ? 'Pass namespace="' + w.namespace + '" on all resource reads. '
+              : 'Omit namespace to use the current namespace. ') +
+            'Batch describe, events and logs (previous=true) for restarts. Include the same pod name even for events. Report cumulative restarts separately from the last termination. From one pod alone, defer any attribution to a container limit or node pressure. Replica count and traffic remain unknown. Name a controller only if describe identifies it, including in proposals.'
+          : 'Pass engine="' + w.engine + '". Batch inspect and logs. Do not list containers.'),
+    );
+  }
+  if (scope.postMortem)
+    lines.push(
+      'Post mortem requested. Record a competing explanation with refute or defer before close. On close or inconclusive include text, impact, verification and prevention in the user’s language. Verification must be a passive measurement with a success criterion. A failed component does not prove a service-wide outage. If all checks fail state what access is missing, never invent E ids.',
+    );
+  if (scope.spanish)
+    lines.push(
+      'Escribe en español todos los campos de diagnosis, incluidas las hipótesis, los motivos y el impacto. Conserva los nombres técnicos y las unidades. Para OOMKilled usa «el sistema terminó el proceso por falta de memoria». Distingue lo medido del síntoma comunicado y del posible impacto. Omite preámbulos.',
+    );
+  return lines.join('\n');
+}
+
+// Conservar las lecturas operativas de sesiones anteriores sin aceptar
+// opciones de otra máquina, selección de ficheros, paginadores ni seguimiento
+// indefinido. El dispatcher aplica además la política normal de solo lectura.
+function diagnosticCommand(command: unknown): boolean {
+  if (typeof command !== 'string') return false;
+  return (
+    /^(?:uptime|whoami|id|hostname|date|lsblk|lscpu|lsmem|nproc|uname(?: -[asnrmv]+)?|free(?: -[hkmg]+)?|df(?: -[hikPT]+)*(?: \/[A-Za-z0-9_./-]*)?)$/.test(
+      command,
+    ) ||
+    /^systemctl (?:status|is-active|is-failed) [A-Za-z0-9][A-Za-z0-9_.@-]{0,127} --no-pager$/.test(
+      command,
+    ) ||
+    /^journalctl -u [A-Za-z0-9][A-Za-z0-9_.@-]{0,127} -n (?:[1-9]\d?|1\d\d|200) --no-pager$/.test(
+      command,
+    ) ||
+    (/^ss -[ltunp]{2,5}$/.test(command) && command.includes('l') && command.includes('n'))
+  );
+}
+
+export function diagnosisVeto(call: ToolCallReady, scope: DiagnosisScope): string | undefined {
+  const { name, input } = call;
+  if (!availableInDiagnosis(name, scope))
+    return 'Outside the incident scope. Use the offered readers. Do not invent endpoints. Defer a check if its endpoint is unknown.';
+  if (
+    scope.remoteOnly &&
+    name === 'log_query' &&
+    input.path !== undefined &&
+    !scope.logPaths.includes(String(input.path))
+  )
+    return 'Use source=system or an exact log path supplied by the user. Never guess remote paths.';
+  if (
+    scope.remote &&
+    (name === 'exec' || isObservation(name)) &&
+    name !== 'net_probe' &&
+    !scope.remote.includes(String(input.target))
+  )
+    return 'No matching remote target. Do not guess or inspect the local machine. Use the specified ssh:alias or ask for one.';
+  const w = scope.workload;
+  if (w && (name === 'container_inspect' || name === 'k8s_inspect')) {
+    if (name === 'container_inspect' && (input.engine ?? 'docker') !== w.engine)
+      return 'Use engine=' + w.engine + ' only.';
+    if (
+      input.operation !== 'context' &&
+      (input.name !== w.name ||
+        (w.context && input.context !== w.context) ||
+        (w.engine === 'kubernetes' && input.namespace !== w.namespace))
+    )
+      return 'Read only the named workload. ' + scopeGuide(scope);
+    if (
+      name === 'k8s_inspect' &&
+      !['context', 'pods', 'describe', 'events', 'logs'].includes(String(input.operation))
+    )
+      return 'This investigation is restricted to the named pod.';
+  }
+  if (name === 'exec' && (!diagnosticCommand(input.command) || input.cwd !== undefined))
+    return 'Use the dedicated diagnostic readers. Only a single bounded read-only host command in the default directory is supported here.';
+  if (name !== 'net_probe') return;
+  const { endpoints } = scope;
+  const allowed = (host: unknown) => endpoints.find((e) => e.host === String(host).toLowerCase());
+  if (input.server && !allowed(input.server))
+    return 'The DNS resolver was not specified by the user.';
+  if (input.operation === 'http') {
+    try {
+      if (endpoints.some((e) => e.url === new URL(String(input.url)).href)) return;
+    } catch {
+      /* rechazar */
+    }
+    return 'Use the exact HTTP URL provided by the user.';
+  }
+  const host = String(input.host).toLowerCase();
+  if (!allowed(host))
+    return 'This destination was not given by the user. Do not substitute external endpoints.';
+  if (
+    (input.operation === 'tcp' || input.operation === 'tls') &&
+    !endpoints.some((e) => e.host === host && e.ports.includes(Number(input.port ?? 443)))
+  )
+    return 'Use the requested host and port. Defer the test when the port is unknown.';
+  return;
+}
