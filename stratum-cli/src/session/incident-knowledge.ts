@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { StratumConfig } from '../config/schema.js';
 import type { Evidence, Incident } from '../agent/incident.js';
-import { signalKindSchema, type SignalKind } from '../agent/incident-signals.js';
+import { signalKindSchema, signalNames, type SignalKind } from '../agent/incident-signals.js';
 import { cleanText } from '../security/diagnosis-text.js';
 import { archiveDirectory, readLocalFile, type LocalReport } from './incident-archive.js';
+import { healthIndex, healthResources, type HealthItem } from './incident-health.js';
 
 const marker = '<!-- stratum-causes-v1 ';
 const idSchema = z.string().regex(/^inc_\d{8}_[a-f0-9]{16}$/);
@@ -17,12 +18,30 @@ const eventKey = z
     scope: z.string().regex(/^[a-f0-9]{24}$/),
   })
   .strict();
+const evidenceId = z.string().regex(/^E[1-9]\d{0,8}$/);
+const anchor = eventKey
+  .extend({
+    reading: evidenceId,
+    state: evidenceId,
+    observedAt: z.string().datetime(),
+  })
+  .strict();
+export type SignalAnchor = z.infer<typeof anchor> & { resource: HealthItem };
 const indexSchema = z
   .object({
     id: idSchema,
     at: z.string().datetime(),
+    scoped: z.literal(true).optional(),
     causes: z
-      .array(z.object({ hypothesis: hSchema, keys: z.array(eventKey).max(10) }).strict())
+      .array(
+        z
+          .object({
+            hypothesis: hSchema,
+            keys: z.array(eventKey).max(10),
+            anchor: anchor.optional(),
+          })
+          .strict(),
+      )
       .max(24),
   })
   .strict();
@@ -44,7 +63,7 @@ export const referenceSchema = z
     at: z.string().datetime(),
     hypothesis: hSchema,
     kind: signalKindSchema,
-    evidence: z.string().regex(/^E[1-9]\d{0,8}$/),
+    evidence: evidenceId,
     hasResolution: z.boolean(),
   })
   .strict();
@@ -60,14 +79,33 @@ const tags: Partial<Record<SignalKind, RegExp>> = {
   gpuMemory: /\b(?:GPU|CUDA|HIP|VRAM)\b/i,
   enospc: /\b(?:ENOSPC|inod\w*|space|espacio)\b/i,
   missing:
-    /\b(?:ENOENT|missing|absent|ausen\w*|falta(?:n|ba)? (?:(?:el|la|un|una) |\/)|inexistent\w*|no (?:se )?(?:encuentra|existe)|no such file)\b/i,
+    /\b(?:ENOENT|missing|absent|ausen\w*|falta(?:n|ba)? (?:(?:el|la|un|una) |\/)|inexistent\w*|no (?:se )?(?:encuentra|existe|hall[oó])|no encontrad[oa]s?|no such file|not found)\b/i,
   readOnly: /\b(?:read.only|solo lectura|EROFS)\b/i,
-  permission: /\b(?:EACCES|permission\w*|permisos?)\b/i,
+  permission:
+    /\b(?:EACCES|permission\w*|permisos?|acceso (?:denegado|rechazado)|denegaci[oó]n de acceso|access denied)\b/i,
   dns: /\b(?:DNS|NXDOMAIN)\b/i,
 };
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
-function keysFor(e: Evidence, claim?: string) {
-  if (!e.facts) return [];
+// Un pod puede incluir varios contenedores y sidecars. Solo resolver el
+// origen implícito cuando describe acredita un único contenedor activo.
+function logOrigin(e: Evidence, reads: Evidence[]) {
+  if (!e.facts) return;
+  if (e.tool !== 'k8s_inspect' || !e.logScope) return e.facts.origin;
+  const state = reads.find((r) => r.health?.scope === e.logScope && r.podSources);
+  const sources = state?.podSources;
+  if (!sources) return;
+  if (e.implicitContainer) return sources.length === 1 ? sources[0] : undefined;
+  return sources.includes(e.facts.origin) ? e.facts.origin : undefined;
+}
+
+function eventScope(origin: string, signal: { source?: string; fileKey?: string }) {
+  const values = [origin, signal.source];
+  if (signal.fileKey) values.push(signal.fileKey);
+  return digest(JSON.stringify(values)).slice(0, 24);
+}
+function keysFor(e: Evidence, claim?: string, reads: Evidence[] = []) {
+  const origin = logOrigin(e, reads);
+  if (!e.facts || !origin) return [];
   const keys = new Map<string, z.infer<typeof eventKey>>();
   for (const s of e.facts.signals) {
     const tag = tags[s.kind];
@@ -90,25 +128,147 @@ function keysFor(e: Evidence, claim?: string) {
       !/\bRAM\b/i.test(claim)
     )
       continue;
-    const scope = digest(JSON.stringify([e.facts.origin, s.source])).slice(0, 24);
+    const scope = eventScope(origin, s);
     keys.set(scope + s.kind, { kind: s.kind, scope });
   }
   return [...keys.values()];
+}
+
+/** Relacionar el error fechado más reciente con el estado de la misma carga.
+ * La consulta de un registro antiguo no convierte su contenido en un evento nuevo. */
+export function activeSignals(reads: Evidence[]): SignalAnchor[] {
+  const resources = healthResources(reads);
+  return resources.flatMap((resource) => {
+    const logs = reads.filter((r) => (r.serviceFailure ?? r.logScope) === resource.scope);
+    const sources = logs.map((read) => ({
+      facts: read.facts,
+      origin: logOrigin(read, reads),
+      id: read.id,
+    }));
+    if (
+      sources.some(({ facts, origin }) => !facts || facts.invalidTime || facts.omitted || !origin)
+    )
+      return [];
+    const signals = sources
+      .flatMap(({ facts, origin, id }) => {
+        if (!facts || !origin) return [];
+        const specific = facts.signals.some((r) => !r.sample && tags[r.kind]);
+        return facts.signals.flatMap((s) => {
+          // Un fallo genérico de la misma salida (p. ej. "unavailable")
+          // no es un segundo mecanismo. Una lectura posterior solo con fallos
+          // genéricos, recuperaciones o timeouts sí impide inferir continuidad.
+          if (s.sample || (s.kind === 'failure' && specific)) return [];
+          return [
+            {
+              kind: s.kind,
+              scope: eventScope(origin, s),
+              observedAt: s.last ?? s.at,
+              reading: id,
+              state: resource.evidence,
+              resource,
+            },
+          ];
+        });
+      })
+      .sort((a, b) => b.observedAt.localeCompare(a.observedAt));
+    const latest = signals[0];
+    if (
+      !latest ||
+      !tags[latest.kind] ||
+      Date.parse(latest.observedAt) > Date.now() ||
+      signals.some(
+        (s) =>
+          s.observedAt === latest.observedAt &&
+          (s.kind !== latest.kind || s.scope !== latest.scope),
+      )
+    )
+      return [];
+    return [latest];
+  });
+}
+
+// Una explicación genérica previa a las medidas no puede absorber un error
+// concreto y terminar archivada como causa confirmada del post mortem.
+export function vagueWorkloadCause(reads: Evidence[], hypothesis: string) {
+  if (
+    !reads.length ||
+    !reads.every((e) =>
+      ['container_inspect', 'k8s_inspect', 'service_status', 'log_query'].includes(e.tool),
+    ) ||
+    healthResources(reads).length !== 1
+  )
+    return;
+  const [signal] = activeSignals(reads);
+  if (!signal || !['permission', 'readOnly', 'missing', 'enospc'].includes(signal.kind)) return;
+  if (
+    tags[signal.kind]?.test(hypothesis) &&
+    !/\b(?:crash ?loop|OOM(?:Killed)?|reinici\w*)\b.{0,45}\b(?:o|or)\b/i.test(hypothesis)
+  )
+    return;
+  return (
+    'La hipótesis debe identificar el mecanismo observado en el error más reciente de ' +
+    signal.reading +
+    ' (' +
+    signalNames[signal.kind] +
+    '). No confirmes una lista de explicaciones posibles. Si hay una hipótesis genérica abierta, aplázala con defer y crea un assess con el mecanismo medido en text y ambas lecturas.'
+  );
+}
+
+export function causeIndex(incident: Incident) {
+  const reads = incident.entries.flatMap((e) => e.evidence ?? []);
+  const signals = activeSignals(reads);
+  return incident.entries
+    .filter((e) => e.action === 'confirm')
+    .map((v) => {
+      const entries = incident.entries.filter((e) => e.hypothesis === v.hypothesis);
+      const claim = entries.find((e) => e.action === 'hypothesis')!.text;
+      const distinct = new Map<string, z.infer<typeof eventKey>>();
+      for (const e of entries) {
+        if (!e.evidence) continue;
+        for (const key of keysFor(e.evidence, claim, reads))
+          distinct.set(key.scope + key.kind, key);
+      }
+      const keys = [...distinct.values()];
+      const matches = signals.filter(
+        (s) =>
+          keys.some((k) => k.kind === s.kind && k.scope === s.scope) &&
+          [s.state, s.reading].every((id) => entries.some((e) => e.evidence?.id === id)),
+      );
+      const hit = matches.length === 1 ? matches[0] : undefined;
+      if (hit && keys.length > 10) {
+        const index = keys.findIndex((k) => k.kind === hit.kind && k.scope === hit.scope);
+        if (index >= 10) keys.unshift(...keys.splice(index, 1));
+      }
+      return {
+        hypothesis: v.hypothesis!,
+        keys: keys.slice(0, 10),
+        ...(hit
+          ? {
+              anchor: {
+                kind: hit.kind,
+                scope: hit.scope,
+                state: hit.state,
+                reading: hit.reading,
+                observedAt: hit.observedAt,
+              },
+            }
+          : {}),
+      };
+    });
 }
 
 /** Índice sin el síntoma, la interpretación o las recomendaciones. */
 export function causeFooter(incident: Incident) {
   const close = incident.entries.at(-1)!;
   if (close.action !== 'close' || !incident.analysisVersion) return '';
-  const causes = incident.entries
-    .filter((e) => e.action === 'confirm')
-    .map((v) => {
-      const entries = incident.entries.filter((e) => e.hypothesis === v.hypothesis);
-      const claim = entries.find((e) => e.action === 'hypothesis')!.text;
-      const keys = entries.flatMap((e) => (e.evidence ? keysFor(e.evidence, claim) : []));
-      return { hypothesis: v.hypothesis, keys: keys.slice(0, 10) };
-    });
-  const doc = indexSchema.safeParse({ id: incident.id, at: close.at, causes });
+  const causes = causeIndex(incident);
+  const scoped = incident.entries.some((e) => e.evidence?.serviceFailure || e.evidence?.logScope);
+  const doc = indexSchema.safeParse({
+    id: incident.id,
+    at: close.at,
+    causes,
+    scoped: scoped || undefined,
+  });
   return doc.success ? marker + JSON.stringify(doc.data) + ' -->' : '';
 }
 
@@ -120,7 +280,18 @@ export function readIndex(report: LocalReport): Index | undefined {
   if (!line?.startsWith(marker) || !line.endsWith(' -->')) return;
   try {
     const parsed = indexSchema.parse(JSON.parse(line.slice(marker.length, -4)));
-    if (parsed.id === report.id) return parsed;
+    if (
+      parsed.id === report.id &&
+      new Set(parsed.causes.map((c) => c.hypothesis)).size === parsed.causes.length &&
+      parsed.causes.every(
+        (c) =>
+          !c.anchor ||
+          (c.anchor.observedAt <= parsed.at &&
+            c.anchor.reading !== c.anchor.state &&
+            c.keys.some((k) => k.kind === c.anchor!.kind && k.scope === c.anchor!.scope)),
+      )
+    )
+      return parsed;
   } catch {
     /* pie incompatible o incompleto */
   }
@@ -215,19 +386,33 @@ export function relatedCases(
   config: StratumConfig,
   reports: LocalReport[],
   reads: Evidence[],
+  matches: { incident: string; hypothesis: string; evidence: string; kind: SignalKind }[] = [],
 ): PastCase[] {
-  const keys = reads.flatMap((e) => keysFor(e).map((k) => ({ ...k, evidence: e.id, at: e.at })));
+  const keys = reads.flatMap((e) =>
+    keysFor(e, undefined, reads).map((k) => ({ ...k, evidence: e.id, at: e.at })),
+  );
   if (!keys.length) return [];
   const result: PastCase[] = [];
   for (const report of reports) {
     const prior = readIndex(report);
     if (!prior) continue;
+    // Con un recurso identificado se exige el mismo vínculo que para sus
+    // intervenciones. Un log antiguo o una instancia distinta no bastan.
+    const scoped = prior.scoped || !!healthIndex(report);
     for (const cause of prior.causes) {
-      const match = keys.find(
-        (k) =>
-          prior.at <= k.at &&
-          cause.keys.some((old) => old.kind === k.kind && old.scope === k.scope),
-      );
+      const match =
+        scoped || cause.anchor
+          ? matches.find(
+              (m) =>
+                m.incident === report.id &&
+                m.hypothesis === cause.hypothesis &&
+                reads.some((e) => e.id === m.evidence),
+            )
+          : keys.find(
+              (k) =>
+                prior.at <= k.at &&
+                cause.keys.some((old) => old.kind === k.kind && old.scope === k.scope),
+            );
       if (!match) continue;
       const resolution = resolutionFor(cwd, config, report, cause.hypothesis);
       result.push({

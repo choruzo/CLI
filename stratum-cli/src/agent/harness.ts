@@ -1486,7 +1486,10 @@ export class ReactLoop {
       // Se calcula antes de comprimir: el resumen que reutiliza el prefijo
       // cacheado manda las mismas tools que esta petición.
       const offered = this.registry.toToolSchemas(mode, toolsetFilter);
-      const tools: ToolSchema[] = diagnosing ? diagnosisSchemas(offered, scope()) : offered;
+      const tools = diagnosisSchemas(offered, diagnosing ? scope() : undefined, {
+        active: this.incidents.active || !!explicitDiagnosis,
+        recall: diagnosing && this.incidents.hasCaseMemory(),
+      });
       const canDiagnose =
         !this.extras?.workspace && tools.some((t) => t.function.name === DIAGNOSIS_TOOL);
       if (iter === 0 && explicitDiagnosis) {
@@ -1558,9 +1561,9 @@ export class ReactLoop {
         }
       }
 
-      // Si se pidió comparar soluciones, entregar la coincidencia una vez
-      // que exista una lectura actual. Los textos quedan en un resultado de
-      // herramienta y nunca forman parte de las instrucciones del sistema.
+      // Comparar las intervenciones medidas (o las soluciones solicitadas)
+      // solo después de observar la carga. Los antecedentes pertenecen al
+      // resultado de herramienta, nunca a las instrucciones del sistema.
       if (
         canDiagnose &&
         diagnosing &&
@@ -1590,6 +1593,9 @@ export class ReactLoop {
           tokensAfter: comprResult.tokensAfter,
         });
       } else if (comprResult.kind === 'pressure') {
+        // El truncado puede haber quitado history aunque la cola protegida
+        // siga por encima del umbral. No perder la comparación ya entregada.
+        if (comprResult.compressorError) this.incidents.preserveAfterCompaction(this.messages);
         loopLog.warn('context window pressure', { ctxPct: ctxUsage.pct });
       } else if (comprResult.kind === 'deferred') {
         // Sin el contenido de la conversación: solo el motivo.

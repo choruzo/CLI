@@ -849,6 +849,10 @@ describe('diagnosis en el harness', () => {
     const first = agent([open, theory, read, observed, text]).agent;
     await collect(first.run(symptom));
     expect(first.getIncident()?.status).toBe('open');
+    expect(first.getIncident()?.report).toBe(
+      '.stratum/incidents/' + first.getIncident()?.id + '.md',
+    );
+    expect(first.getIncident()).not.toHaveProperty('memory');
     const initialMessages = first.getMessages();
     const { agent: second, provider } = agent([refute, end, text, text], {
       initialMessages: structuredClone(initialMessages),

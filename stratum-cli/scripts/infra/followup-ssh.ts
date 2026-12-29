@@ -4,12 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { execa } from 'execa';
 import { startTestServer } from '../../src/tools/ssh/test-server.js';
 import { dockerStateFields } from '../../src/tools/infra/workloads.js';
-import type { LabCluster } from './followup-cluster.js';
 
 export const labTarget = 'ssh:lab';
 
 export async function bridge(
-  cluster: LabCluster,
+  cluster: {
+    env: NodeJS.ProcessEnv;
+    exec: (args: string[]) => PromiseLike<{ stdout: string; stderr: string }>;
+  },
   subject: { service: string } | { container: string },
 ) {
   const password = randomUUID();

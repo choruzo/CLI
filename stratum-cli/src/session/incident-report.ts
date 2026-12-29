@@ -9,8 +9,14 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import type { StratumConfig } from '../config/schema.js';
-import type { Incident, IncidentEntry } from '../agent/incident.js';
+import type { Incident, IncidentEntry, Evidence } from '../agent/incident.js';
 import { redactText } from '../security/redact-output.js';
+import {
+  memoryLines,
+  describeOption,
+  comparisonReadings,
+  type IncidentMemory,
+} from './incident-learning.js';
 import { findings, highlights, historyFooter } from './incident-metrics.js';
 import { caveats } from '../agent/incident-facts.js';
 import { reviewLines } from '../agent/incident-review.js';
@@ -42,6 +48,17 @@ export function incidentPath(id: string): string {
 // convertirse en una imagen externa, un enlace activo o un título del informe.
 function prose(value: string): string {
   return value.replace(/\s+/g, ' ').replace(/([\\`*_[\]<>#!|])/g, '\\$1');
+}
+function memoryDecision(memory: IncidentMemory, reads: ReadonlyMap<string, Evidence>) {
+  const match = memory.options.find((o) => o.id === memory.id);
+  const readings = comparisonReadings(memory.options, reads);
+  return [
+    ...(readings.length ? ['**Lecturas actuales** · ' + readings.join(' · ')] : []),
+    match
+      ? '**Antecedente para revisar** · ' + describeOption(match)
+      : '**Sin preferencia entre las intervenciones anteriores**',
+    '**Valoración del agente** · ' + prose(memory.reason),
+  ].join('\n\n');
 }
 function literal(text: string): string {
   return text
@@ -88,6 +105,7 @@ export function postMortemSummary(incident: Incident, config: StratumConfig): st
             '. Requieren verificación en el caso actual.',
         ]
       : []),
+    ...(incident.memory ? [memoryDecision(incident.memory, reads)] : []),
     ...[...new Set(measurements)].slice(0, 4).map(prose),
     ...[...limits].map(prose),
     ...(last.impact ? ['**Impacto** · ' + prose(last.impact)] : []),
@@ -215,6 +233,17 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
               : ' · Sin solución registrada'),
         );
     }
+    if (incident.memory)
+      lines.push(
+        '',
+        '## Memoria de intervenciones',
+        '',
+        memoryDecision(incident.memory, reads),
+        '',
+        'Las series pertenecen a casos anteriores. La categoría se estima a partir de la nota local. El resultado temporal no demuestra causalidad ni autoriza a repetir la intervención. Las referencias E corresponden al incidente actual.',
+        '',
+        ...memoryLines(incident.memory),
+      );
     lines.push('', '## Mediciones y cambios', '');
     let hasSamples = false;
     for (const [id, read] of reads) {

@@ -841,6 +841,12 @@ Verificación de servicios, contenedores Docker y pods en local y por SSH.
 Seguimiento de recaídas, intervenciones del operador y exportación del post mortem.
 Ver §12.33 y la [guía de seguimiento](stratum-cli/docs/diagnosis.md#seguimiento-de-servicios-contenedores-y-pods).
 
+### Hito 19.6 — Seguimiento prolongado y memoria de intervenciones ✅
+
+Series reanudables en primer plano, correlación de incidentes por señales
+actuales y resultados de intervenciones con verificación independiente.
+Ver §12.34 y la [guía de memoria de intervenciones](stratum-cli/docs/diagnosis.md#seguimiento-prolongado-y-memoria-de-intervenciones).
+
 ### Hito 20.1 — Docker, Podman y Kubernetes ✅
 
 Lecturas tipadas en el contexto activo y presentación del motor, contexto y espacio
@@ -3410,3 +3416,52 @@ en solo lectura. El operador decide qué cambios aplica por sus propios medios.
   clúster kind y un contenedor desechables. Se evalúan el diagnóstico de
   fallos encadenados, una recuperación aparente, las recaídas y la integridad
   del historial con un proveedor explícito sin fallback.
+
+### 12.34 — Seguimiento prolongado y memoria de intervenciones (19.6)
+
+Extiende §12.33. La memoria es una consulta determinista del archivo local
+del proyecto. No se entrena el modelo, ni se indexan notas en la memoria
+general, ni se programa una tarea en segundo plano.
+
+- `incidents watch` admite de 2 a 145 ventanas separadas de 1 a 3600 segundos.
+  Cada una conserva los requisitos de lectura e identidad de §12.33. El plan,
+  el número de paso, la continuidad del proceso y el enlace al comprobante
+  anterior se guardan en la propia serie. La escritura es exclusiva por paso.
+  `verify` mantiene sus límites. Ninguno de los dos invoca al modelo.
+- `--resume` solo admite un prefijo válido e inacabado del mismo informe y
+  recurso. El operador especifica de nuevo el ámbito. La serie conserva el
+  plan y el resultado acumulado. Las pausas que exceden el margen del intervalo
+  dejan constancia del hueco y excluyen la recuperación sostenida. Un fallo
+  explícito prevalece sobre la incertidumbre.
+- Para un post mortem, la coincidencia se calcula después de leer el estado y
+  un error fechado de la misma carga. El índice enlaza las dos evidencias a
+  una hipótesis confirmada. Se comparan la identidad de la instancia, el
+  ámbito, el origen y la clase de error. Una lectura histórica repetida, una
+  recuperación posterior o señales simultáneas incompatibles no bastan.
+  El origen implícito de un registro de Kubernetes requiere que el pod declare
+  un único contenedor activo. Se excluyen los registros de procesos anteriores.
+- Se consideran hasta 40 informes anteriores y 640 comprobantes. Se agrupan
+  las notas locales iguales después del filtrado, dentro del mismo ámbito y
+  señal. Una serie favorable exige al menos dos ventanas válidas, completas
+  y sin huecos. Un fallo posterior sin nueva intervención puede invalidarla.
+  Un fallo, recaída o resultado incierto en el grupo veta su elección.
+  La misma intervención sin causa vinculada en la misma instancia puede vetar
+  una preferencia, sin originar una opción. Las notas libres y las soluciones
+  declaradas no acreditan recuperaciones.
+- La recuperación automática de `diagnosis history` aporta hasta cuatro
+  opciones tipadas, con referencias, categorías estimadas y recuentos.
+  Las notas de intervención permanecen en local. El historial no asigna
+  evidencias actuales ni proporciona instrucciones. Al cerrar, `precedent`
+  registra la opción contrastada o `none` con un motivo que cita una lectura
+  actual de la comparación. Se separan las lecturas actuales de los resultados
+  históricos y de la valoración del agente. Se vuelven a validar el archivo y
+  la causa actual. El agente puede abstenerse en todo momento. Las consultas
+  breves de soluciones conservan la misma comprobación de identidad, sin
+  exigir la elección de una intervención.
+  La exclusión explícita del historial también desactiva esta comparación.
+- `incidents memory` incluye las series del informe solicitado en la consulta
+  del operador. El Markdown original conserva la comparación al cierre.
+  El seguimiento no implica reparación, autorización ni prueba de causalidad.
+- `infra:memory` contrasta la elección con dos historiales controlados y
+  separa recuperación, primera respuesta y decisión final. `infra:followup`
+  con `--recurrence` añade reincidencias de systemd, Kubernetes y Docker.

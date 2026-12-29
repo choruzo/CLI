@@ -18,7 +18,7 @@ const item = z
     kind: resourceKind.optional(),
   })
   .strict();
-type Item = z.infer<typeof item>;
+export type HealthItem = z.infer<typeof item>;
 const header = z.object({ id: incidentId, at: z.string().datetime() });
 const schema = header.extend({ containers: z.array(item).min(1).max(4) }).strict();
 const schema2 = header.extend({ resources: z.array(item).min(1).max(12) }).strict();
@@ -30,6 +30,23 @@ const probeReceipt = z
     exitCode: z.number().int(),
   })
   .strict();
+// Una ventana es inmutable. El enlace a la anterior permite detectar huecos
+// y ediciones accidentales sin guardar estado mutable ni datos del proceso.
+export const seriesId = z.string().uuid();
+const stepSchema = z
+  .object({
+    mode: z.enum(['verify', 'watch']),
+    index: z.number().int().min(1).max(145),
+    total: z.number().int().min(2).max(145),
+    intervalSeconds: z.number().int().min(1).max(3600),
+    waitSeconds: z.number().int().min(1).max(120),
+    previous: digest.optional(),
+    process: digest.optional(),
+    nextSince: z.string().datetime(),
+    gap: z.boolean().optional(),
+  })
+  .strict();
+export type SeriesStep = z.infer<typeof stepSchema>;
 const receipt = z
   .object({
     id: incidentId,
@@ -43,7 +60,8 @@ const receipt = z
     health: z.string().max(40).optional(),
     attempts: z.number().int().positive(),
     probes: z.array(probeReceipt).max(2).optional(),
-    series: z.string().uuid().optional(),
+    series: seriesId.optional(),
+    step: stepSchema.optional(),
     logsSince: z.string().datetime().optional(),
     restarts: z.number().int().nonnegative().optional(),
     logCheck: z
@@ -61,6 +79,22 @@ const receipt = z
       (r.logsSince && Date.parse(r.logsSince) > start)
     )
       return false;
+    if (r.step) {
+      const step = r.step;
+      if (
+        !r.series ||
+        !r.logsSince ||
+        step.index > step.total ||
+        (step.mode === 'verify' && (step.total > 12 || step.intervalSeconds > 300)) ||
+        (step.index === 1) !== !step.previous ||
+        (step.index > 1 && r.intervention !== undefined) ||
+        (step.index === 1 && step.gap) ||
+        (r.status === 'recovered') !== !!step.process ||
+        Date.parse(step.nextSince) < start ||
+        Date.parse(step.nextSince) > end
+      )
+        return false;
+    }
     if (r.status !== 'recovered') return true;
     // Un JSON parcial o incoherente no puede acreditar una recuperación ni
     // convertir un fallo posterior en recaída. Incluye los comprobantes v1.
@@ -82,7 +116,7 @@ const receipt = z
       )
     );
   });
-export type Receipt = z.infer<typeof receipt> & { relapsed: boolean };
+export type Receipt = z.infer<typeof receipt> & { relapsed: boolean; fingerprint: string };
 
 export function readIncident(cwd: string, id: string): LocalReport {
   if (!incidentId.safeParse(id).success) throw Error('Identificador de incidente inválido.');
@@ -91,17 +125,14 @@ export function readIncident(cwd: string, id: string): LocalReport {
 
 // Índice de observaciones, nunca de permisos. Los informes locales de Docker
 // del 19.4 conservan su formato, su posición en el Markdown y su huella.
-export function healthFooter(incident: Incident) {
-  const end = incident.entries.at(-1);
-  if (!end || !['close', 'inconclusive'].includes(end.action)) return '';
-  const resources = new Map<string, Item>();
+export function healthResources(reads: NonNullable<Incident['entries'][number]['evidence']>[]) {
+  const resources = new Map<string, HealthItem>();
   const ambiguous = new Set<string>();
-  const failedServices = new Set(incident.entries.flatMap((e) => e.evidence?.serviceFailure ?? []));
-  for (const { evidence: e } of incident.entries) {
-    if (!e) continue;
+  const failedServices = new Set(reads.flatMap((e) => e.serviceFailure ?? []));
+  for (const e of reads) {
     const mark = e.health;
     const d = e.facts?.docker;
-    let record: Item;
+    let record: HealthItem;
     if (mark) {
       if (
         e.facts?.invalidTime ||
@@ -145,8 +176,14 @@ export function healthFooter(incident: Incident) {
     if (!prior || record.lastCheck > prior.lastCheck) resources.set(record.scope, record);
   }
   for (const key of ambiguous) resources.delete(key);
+  return [...resources.values()];
+}
+
+export function healthFooter(incident: Incident) {
+  const end = incident.entries.at(-1);
+  if (!end || !['close', 'inconclusive'].includes(end.action)) return '';
   const base = { id: incident.id, at: end.at };
-  const rows = [...resources.values()];
+  const rows = healthResources(incident.entries.flatMap((e) => e.evidence ?? []));
   if (rows.some((r) => r.kind)) {
     const index = schema2.safeParse({ ...base, resources: rows });
     return index.success ? marker2 + JSON.stringify(index.data) + ' -->' : '';
@@ -155,7 +192,7 @@ export function healthFooter(incident: Incident) {
   return index.success ? marker + JSON.stringify(index.data) + ' -->' : '';
 }
 
-function healthIndex(report: LocalReport) {
+export function healthIndex(report: LocalReport) {
   const lines = report.text.trimEnd().split(/\r?\n/);
   const indices = lines.filter((line) => line.startsWith(marker) || line.startsWith(marker2));
   const line = indices[0];
@@ -187,40 +224,61 @@ function healthIndex(report: LocalReport) {
 
 /** Los comprobantes se asocian al contenido y a una lectura concreta. Un
  * documento parcial, modificado o ajeno al informe no altera la secuencia. */
-export function checkHistory(cwd: string, reports: LocalReport[]): Receipt[] {
+export function readVerifications(
+  cwd: string,
+  reports: LocalReport[],
+  limit = 160,
+  watch?: string,
+) {
+  const partial = new Set<string>();
+  const empty = { rows: [] as Receipt[], partial };
   const indices = new Map(reports.map((r) => [r.id, healthIndex(r)]));
-  if (!reports.length) return [];
+  if (!reports.length) return empty;
   let folder: string, names: string[];
   try {
     folder = archiveDirectory(cwd);
     names = readdirSync(folder);
   } catch {
-    return [];
+    return empty;
   }
   const files = names
     .flatMap((name) => {
       const id = name.split('.')[0]!;
       if (
         !indices.has(id) ||
-        !/^inc_\d{8}_[a-f0-9]{16}\.[0-9a-f-]{36}\.verification\.json$/.test(name)
+        !/^inc_\d{8}_[a-f0-9]{16}\.[0-9a-f-]{36}(?:\.\d{3})?\.verification\.json$/.test(name) ||
+        (watch && !name.startsWith(id + '.' + watch + '.'))
       )
         return [];
       const path = join(folder, name);
       try {
-        return [{ id, path, time: lstatSync(path).mtimeMs }];
+        return [{ id, name, path, time: lstatSync(path).mtimeMs }];
       } catch {
+        partial.add(id);
         return [];
       }
     })
-    .sort((a, b) => b.time - a.time)
-    .slice(0, 160);
-  const valid: z.infer<typeof receipt>[] = [];
-  for (const file of files) {
+    .sort((a, b) => b.time - a.time);
+  for (const file of files.slice(limit)) partial.add(file.id);
+  const valid: Omit<Receipt, 'relapsed'>[] = [];
+  for (const file of files.slice(0, limit)) {
     try {
       const index = indices.get(file.id);
       if (!index) continue;
-      const row = receipt.parse(JSON.parse(readLocalFile(file.path, 16384)));
+      const raw = readLocalFile(file.path, 16384);
+      // Los comprobantes anteriores no incluían suma de integridad. En las
+      // nuevas series también se detectan ediciones del último fichero, que
+      // aún no tiene sucesor. No es una firma del operador.
+      const { checksum, ...record } = JSON.parse(raw);
+      if (checksum !== undefined && checksum !== hash(JSON.stringify(record))) {
+        partial.add(file.id);
+        continue;
+      }
+      const row = receipt.parse(record);
       if (
+        (row.step?.mode === 'watch'
+          ? file.name !== watchFile(row.id, row.series!, row.step.index)
+          : file.name.split('.').length !== 4) ||
         row.id !== file.id ||
         row.digest !== index.digest ||
         Date.parse(row.checkedAt) > Date.now() ||
@@ -234,16 +292,18 @@ export function checkHistory(cwd: string, reports: LocalReport[]): Receipt[] {
             b.lastCheck === row.baseline.lastCheck &&
             b.kind === row.baseline.kind,
         )
-      )
+      ) {
+        partial.add(file.id);
         continue;
-      valid.push(row);
+      }
+      valid.push({ ...row, fingerprint: hash(raw) });
     } catch {
-      /* Un comprobante no legible no invalida otros. */
+      partial.add(file.id);
     }
   }
   const prior = new Map<string, z.infer<typeof receipt>>();
-  return valid
-    .sort((a, b) => a.checkedAt.localeCompare(b.checkedAt))
+  const rows = valid
+    .sort((a, b) => Date.parse(a.checkedAt) - Date.parse(b.checkedAt))
     .map((row) => {
       const key = row.id + '/' + row.baseline.scope;
       const last = prior.get(key);
@@ -254,6 +314,15 @@ export function checkHistory(cwd: string, reports: LocalReport[]): Receipt[] {
       if (row.status !== 'inconclusive') prior.set(key, row);
       return { ...row, relapsed };
     });
+  return { rows, partial };
+}
+
+export function checkHistory(cwd: string, reports: LocalReport[]): Receipt[] {
+  return readVerifications(cwd, reports).rows;
+}
+
+function watchFile(id: string, series: string, index: number) {
+  return id + '.' + series + '.' + String(index).padStart(3, '0') + '.verification.json';
 }
 
 export function latestChecks(cwd: string, reports: LocalReport[]) {
@@ -274,7 +343,7 @@ export function matchingBaseline(
   cwd: string,
   id: string,
   scope: string,
-  kind: NonNullable<Item['kind']>,
+  kind: NonNullable<HealthItem['kind']>,
 ) {
   const report = readIncident(cwd, id);
   const folder = archiveDirectory(cwd);
@@ -298,11 +367,19 @@ export function matchingBaseline(
     unchanged,
     save(data: Record<string, unknown>) {
       unchanged();
-      const path = join(folder, id + '.' + randomUUID() + '.verification.json');
       const record = { ...data, id, digest: index.digest, baseline };
-      receipt.parse(record);
-      writeFileSync(path, JSON.stringify(record, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-      return path;
+      const row = receipt.parse(record);
+      // Dos reanudaciones simultáneas nunca pueden confirmar el mismo paso.
+      const path = join(
+        folder,
+        row.step?.mode === 'watch'
+          ? watchFile(id, row.series!, row.step.index)
+          : id + '.' + randomUUID() + '.verification.json',
+      );
+      const stored = row.step ? { ...record, checksum: hash(JSON.stringify(record)) } : record;
+      const raw = JSON.stringify(stored, null, 2) + '\n';
+      writeFileSync(path, raw, { mode: 0o600, flag: 'wx' });
+      return { path, fingerprint: hash(raw) };
     },
   };
 }

@@ -69,12 +69,15 @@ export function containerNextStep(incident: Incident, reads: Evidence[], hypothe
       ' Health is a symptom. Use verdict="defer" with both readings and explain the missing check. Then inconclusive. The context was already measured. Do not query it again. A stats snapshot alone cannot explain the outage.'
     );
   }
-  const specific = log.facts.signals.find((s) => Object.hasOwn(explanations, s.kind));
+  const specific = log.facts.signals
+    .filter((s) => Object.hasOwn(explanations, s.kind))
+    .sort((a, b) => (b.last ?? b.at).localeCompare(a.last ?? a.at))
+    .at(0);
   if (specific)
     return (
       pair +
       explanations[specific.kind as keyof typeof explanations] +
-      ' Assess the specific error, then contrast a different explanation using the existing readings. Do not repeat reads. For recovery require new passing health checks and no recurring errors.'
+      ' Name the specific measured error in assess.text. Log counts measure log entries, never traffic volume. Test an alternative with these same readings. For recovery require new passing health checks and no recurring errors.'
     );
 }
 
@@ -99,20 +102,23 @@ export function availabilityNextStep(incident: Incident, reads: Evidence[]) {
   );
   const event = related.filter((e) => e.facts?.workloadRead === 'unhealthy').at(-1);
   const logs = related.filter((e) => !pod || e.facts?.workloadRead === 'failureLog');
-  if (logs.length !== 1 || logs[0]!.facts?.invalidTime) return;
-  const log = logs[0]!;
+  if (!logs.length || logs.some((e) => e.facts?.invalidTime || e.facts?.omitted)) return;
+  const signals = logs
+    .flatMap((log) =>
+      (log.facts?.signals ?? [])
+        .filter((s) => !s.sample && s.kind !== 'failure')
+        .map((s) => ({ kind: s.kind, at: s.last ?? s.at, log })),
+    )
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const recent = signals[0];
+  if (!recent || !Object.hasOwn(explanations, recent.kind)) return;
+  const { at: last, log } = recent;
   const ids = [state.id, event?.id, log.id].filter(Boolean).join(', ');
-  const signals = log
-    .facts!.signals.filter((s) => !s.sample && Object.hasOwn(explanations, s.kind))
-    .sort((a, b) => (a.last ?? a.at).localeCompare(b.last ?? b.at));
-  const recent = signals.at(-1);
-  if (!recent) return;
-  const last = recent.last ?? recent.at;
-  if (signals.some((s) => s.kind !== recent.kind && (s.last ?? s.at) === last)) return;
+  if (signals.some((s) => s.kind !== recent.kind && s.at === last)) return;
   return (
     `In ${log.id} the latest specific error was recorded at ${last}. ` +
     explanations[recent.kind as keyof typeof explanations] +
-    ` Compare it with earlier errors. Time order alone does not establish cause. For a new assess use check=${log.tool}, omit hypothesis and link ${ids} once each in observations. Distinguish application symptoms from their mechanism. Generic errors alone do not prove a separate software defect. If uncertain, defer.`
+    ` Name this specific error in assess.text and in the closing summary. Distinguish it from earlier errors. Time order alone does not establish cause. For a new assess use check=${log.tool}, omit hypothesis and link ${ids} once each in observations. Distinguish application symptoms from their mechanism. Generic errors alone do not prove a separate software defect. If uncertain, defer.`
   );
 }
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Evidence } from './incident.js';
 import type { Sample } from '../session/incident-metrics.js';
@@ -39,6 +40,10 @@ const signalSchema = z
     count: z.number().int().positive().max(1e9).optional(),
     sample: z.literal(true).optional(),
     peer: unitSchema.optional(),
+    fileKey: z
+      .string()
+      .regex(/^[a-f0-9]{24}$/)
+      .optional(),
     recovered: z.literal('dns').optional(),
     source: z
       .string()
@@ -104,6 +109,25 @@ function rows(data: unknown): Row[] {
   return Array.isArray(data)
     ? data.filter((v) => v && typeof v === 'object' && !Array.isArray(v)).slice(0, 60)
     : [];
+}
+
+// Para los fallos de fichero, no reutilizar la experiencia de otra ruta
+// explícita de la misma carga. Solo comparar lo visible en el mensaje ya
+// filtrado, sin abrir ficheros ni resolver enlaces en la máquina analizada.
+function affectedFile(kind: SignalKind, message: unknown) {
+  if (
+    !['permission', 'readOnly', 'missing', 'enospc'].includes(kind) ||
+    typeof message !== 'string'
+  )
+    return;
+  const paths = Array.from(
+    message.matchAll(
+      /(?:^|[\s=(])(?:["']((?:\/|[a-z]:[\\/])[^"'<>|\n\r]{1,400})["']|((?:\/|[a-z]:[\\/])[\w./\\@+-]{1,400}))/gi,
+    ),
+    (match) => match[1] ?? match[2],
+  );
+  if (paths.length)
+    return createHash('sha256').update(JSON.stringify(paths)).digest('hex').slice(0, 24);
 }
 
 export function logCategory(message: string): SignalKind | undefined {
@@ -224,9 +248,11 @@ export function readSignals(
             row.message,
           )?.[1]
         : undefined;
+    const fileKey = affectedFile(kind, row?.message);
     events.push({
       kind,
       at: first,
+      ...(fileKey ? { fileKey } : {}),
       ...(peer && unitSchema.safeParse(peer).success ? { peer } : {}),
       ...(kind === 'recovery' &&
       typeof row?.message === 'string' &&
@@ -382,6 +408,7 @@ export function timeline(reads: readonly Evidence[]): TimelineItem[] {
         s.last,
         s.source,
         s.peer,
+        s.fileKey,
         s.recovered,
         s.count,
         s.sample,

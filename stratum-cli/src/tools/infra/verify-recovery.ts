@@ -2,8 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import type { StratumConfig } from '../../config/schema.js';
-import { checkHistory, matchingBaseline } from '../../session/incident-health.js';
-import { subjectScope, type Subject } from '../../session/incident-identity.js';
+import {
+  checkHistory,
+  matchingBaseline,
+  readVerifications,
+  seriesId,
+  type SeriesStep,
+} from '../../session/incident-health.js';
+import { hash, subjectScope, type Subject } from '../../session/incident-identity.js';
+import { missedWindow, validSequence, watchSummaries } from '../../session/incident-series.js';
 import { cleanIntervention } from '../../session/incident-followup.js';
 import { sshTargetSchema } from '../../agent/incident-topology.js';
 import { serviceField } from './observation.js';
@@ -218,12 +225,14 @@ function verifier(
   };
 }
 
-// Solo se comparte entre ventanas de la misma invocación. Se solapan las
-// lecturas de registros para cubrir también la pausa entre dos ventanas.
+// Las lecturas de registros se solapan para cubrir la pausa entre ventanas.
+// Solo se persiste una huella del proceso para poder retomar la continuidad.
 interface Continuity {
   series?: string;
   since?: number;
   process?: string;
+  ended?: number;
+  plan?: Omit<SeriesStep, 'nextSince' | 'process' | 'gap'>;
 }
 
 export function verifyRecovery(
@@ -254,11 +263,23 @@ async function verifyWindow(
       ? undefined
       : cleanIntervention(options.intervention, config);
   const { baseline, report, save } = matchingBaseline(cwd, id, subjectScope(subject, config), kind);
-  const read = verifier(cwd, config, subject, options, signal, continuity.since ?? Date.now());
+  const late = (now: number) =>
+    continuity.plan &&
+    continuity.ended !== undefined &&
+    missedWindow(continuity.ended, continuity.plan.intervalSeconds, now);
+  const read = verifier(
+    cwd,
+    config,
+    subject,
+    options,
+    signal,
+    late(Date.now()) ? Date.now() : (continuity.since ?? Date.now()),
+  );
   if (kind === 'docker' && (await read('context')).localSocket !== true)
     throw Error('Solo se admite el contexto activo de Docker con socket local en el destino.');
   const started = Date.now();
-  const logStart = continuity.since ?? started;
+  const gap = late(started) === true;
+  const logStart = gap ? started : (continuity.since ?? started);
   let nextStart = started;
   const until = started + waitSeconds * 1000;
   let previous: Sample | undefined;
@@ -274,19 +295,32 @@ async function verifyWindow(
     const processKey =
       observed?.process ??
       (previous ? JSON.stringify([previous.restarts, previous.startedAt]) : undefined);
-    if (status === 'recovered' && continuity.process && continuity.process !== processKey) {
+    const processHash = processKey ? hash(processKey) : undefined;
+    if (
+      status === 'recovered' &&
+      (!processHash || (continuity.process && continuity.process !== processHash))
+    ) {
       status = 'inconclusive';
       reason = 'El proceso o la disponibilidad cambió entre dos ventanas de seguimiento.';
     }
-    continuity.process = status === 'recovered' ? processKey : undefined;
+    continuity.process = status === 'recovered' ? processHash : undefined;
     continuity.since = nextStart;
+    continuity.ended = Date.now();
     const record = {
       status,
       reason,
       series: continuity.series,
+      step: continuity.plan
+        ? {
+            ...continuity.plan,
+            process: continuity.process,
+            nextSince: new Date(nextStart).toISOString(),
+            gap: gap || undefined,
+          }
+        : undefined,
       logsSince: new Date(logStart).toISOString(),
       startedAt: new Date(started).toISOString(),
-      checkedAt: new Date().toISOString(),
+      checkedAt: new Date(continuity.ended).toISOString(),
       attempts,
       intervention,
       probes: status === 'recovered' ? verifiedProbes : (previous?.probes ?? []),
@@ -295,15 +329,18 @@ async function verifyWindow(
       health: observed?.health ?? previous?.health,
       restarts: observed?.restarts ?? previous?.restarts,
     };
-    const history = checkHistory(cwd, [report]).filter(
-      (r) => r.baseline.scope === baseline.scope && r.status !== 'inconclusive',
-    );
-    const last = history.at(-1);
-    const relapsed =
-      status === 'not_recovered' &&
-      last?.status === 'recovered' &&
-      Date.parse(last.checkedAt) <= started;
-    return { ...record, relapsed, path: save(record) };
+    // Solo un fallo nuevo obliga a buscar si hubo una recuperación previa.
+    // Evita releer la serie completa en cada una de las 145 ventanas.
+    const last =
+      status === 'not_recovered'
+        ? checkHistory(cwd, [report])
+            .filter((r) => r.baseline.scope === baseline.scope && r.status !== 'inconclusive')
+            .at(-1)
+        : undefined;
+    const relapsed = last?.status === 'recovered' && Date.parse(last.checkedAt) <= started;
+    const { path, fingerprint } = save(record);
+    if (continuity.plan) continuity.plan.previous = fingerprint;
+    return { ...record, relapsed, path };
   }
 
   if (kind !== 'docker') {
@@ -429,7 +466,7 @@ export async function followRecovery(
   options: FollowOptions,
   onCheck?: (check: Verification, index: number) => void | Promise<void>,
 ) {
-  const { checks = 1, intervalSeconds = 5, signal } = options;
+  const { checks = 1, intervalSeconds = 5 } = options;
   if (
     !Number.isInteger(checks) ||
     checks < 1 ||
@@ -439,13 +476,130 @@ export async function followRecovery(
     intervalSeconds > 300
   )
     throw Error('Se admiten de 1 a 12 comprobaciones separadas entre 1 y 300 segundos.');
+  const continuity: Continuity =
+    checks > 1
+      ? {
+          series: randomUUID(),
+          plan: {
+            mode: 'verify',
+            total: checks,
+            index: 1,
+            intervalSeconds,
+            waitSeconds: options.waitSeconds ?? 15,
+          },
+        }
+      : {};
+  return runWindows(cwd, config, id, options, continuity, onCheck);
+}
+
+export interface WatchOptions extends FollowOptions {
+  resume?: string;
+}
+
+/** Una vigilancia solo se ejecuta en primer plano. Reanudar vuelve a exigir
+ * destino y recurso de la persona. El historial jamás selecciona el lector. */
+export async function watchRecovery(
+  cwd: string,
+  config: StratumConfig,
+  id: string,
+  options: WatchOptions,
+  onCheck?: (check: Verification, index: number) => void | Promise<void>,
+) {
+  const subject = selectSubject(options);
+  const scope = subjectScope(subject, config);
+  const { report } = matchingBaseline(cwd, id, scope, subject.kind);
+  const series = options.resume ?? randomUUID();
+  if (!seriesId.safeParse(series).success || series !== series.toLowerCase())
+    throw Error('Indica el identificador de serie de seguimiento.');
+  const continuity: Continuity = { series };
+  if (options.resume !== undefined) {
+    if (options.intervention !== undefined)
+      throw Error('Después de otra intervención inicia una serie nueva.');
+    const { rows, partial } = readVerifications(cwd, [report], 145, series);
+    const last = rows.at(-1);
+    if (
+      partial.size ||
+      !last?.step ||
+      last.step.mode !== 'watch' ||
+      last.baseline.scope !== scope ||
+      !validSequence(rows)
+    )
+      throw Error('Serie ausente, alterada, con huecos o de otro recurso. No se puede reanudar.');
+    const { total, index, intervalSeconds, waitSeconds } = last.step;
+    if (index >= total) throw Error('La serie ya ha terminado.');
+    if (
+      (options.checks !== undefined && options.checks !== total) ||
+      (options.intervalSeconds !== undefined && options.intervalSeconds !== intervalSeconds) ||
+      (options.waitSeconds !== undefined && options.waitSeconds !== waitSeconds)
+    )
+      throw Error('No se puede cambiar el plan al reanudar la serie.');
+    continuity.plan = {
+      mode: 'watch',
+      total,
+      index: index + 1,
+      intervalSeconds,
+      waitSeconds,
+      previous: last.fingerprint,
+    };
+    continuity.ended = Date.parse(last.checkedAt);
+    continuity.since = Date.parse(last.step.nextSince);
+    continuity.process = last.step.process;
+  } else {
+    const { checks = 13, intervalSeconds = 300, waitSeconds = 15 } = options;
+    if (
+      !Number.isInteger(checks) ||
+      checks < 2 ||
+      checks > 145 ||
+      !Number.isInteger(intervalSeconds) ||
+      intervalSeconds < 1 ||
+      intervalSeconds > 3600
+    )
+      throw Error('Se admiten de 2 a 145 comprobaciones separadas entre 1 y 3600 segundos.');
+    continuity.plan = { mode: 'watch', total: checks, index: 1, intervalSeconds, waitSeconds };
+  }
+  const readings = await runWindows(
+    cwd,
+    config,
+    id,
+    {
+      ...options,
+      waitSeconds: continuity.plan.waitSeconds,
+    },
+    continuity,
+    onCheck,
+  );
+  const saved = readVerifications(cwd, [report], 145, series);
+  const summary = watchSummaries(saved.rows)[0];
+  if (saved.partial.size || !summary?.complete)
+    throw Error('La cadena de comprobantes ha cambiado durante el seguimiento.');
+  return { ...summary, readings };
+}
+
+async function runWindows(
+  cwd: string,
+  config: StratumConfig,
+  id: string,
+  options: VerifyOptions,
+  continuity: Continuity,
+  onCheck?: (check: Verification, index: number) => void | Promise<void>,
+) {
+  const { signal } = options;
   const subject = selectSubject(options);
   const scope = subjectScope(subject, config);
   const initial = matchingBaseline(cwd, id, scope, subject.kind);
   const readings: Verification[] = [];
-  const continuity: Continuity = checks > 1 ? { series: randomUUID() } : {};
-  for (let i = 0; i < checks; i++) {
-    if (i) await delay(intervalSeconds * 1000, undefined, { signal });
+  const plan = continuity.plan;
+  for (let i = (plan?.index ?? 1) - 1; i < (plan?.total ?? 1); i++) {
+    if (plan) plan.index = i + 1;
+    if (plan && continuity.ended !== undefined) {
+      const due = continuity.ended + plan.intervalSeconds * 1000;
+      while (Date.now() < due) {
+        signal?.throwIfAborted();
+        if (Date.now() < continuity.ended)
+          throw Error('El reloj local retrocedió durante el seguimiento. Comprueba las fechas.');
+        await delay(due - Date.now(), undefined, { signal });
+      }
+    }
     signal?.throwIfAborted();
     initial.unchanged();
     if (subjectScope(subject, config) !== scope)

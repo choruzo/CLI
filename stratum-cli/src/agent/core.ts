@@ -1380,7 +1380,11 @@ ${this.skillsBlock}`;
    */
   async compactNow(trace?: TraceScope): Promise<CompressionResult> {
     const result = await this.getContextManager().compress(this.messages, undefined, true, trace);
-    if (result.kind === 'compressed' || result.kind === 'truncated')
+    if (
+      result.kind === 'compressed' ||
+      result.kind === 'truncated' ||
+      (result.kind === 'pressure' && result.compressorError)
+    )
       this.incidents.preserveAfterCompaction(this.messages);
     return result;
   }
@@ -2056,9 +2060,8 @@ ${this.skillsBlock}`;
     return this._readOnly || this._activeProfile?.readOnly === true || this.incidents.active;
   }
 
-  getIncident(): { report: string; status: 'open' | 'closed' | 'inconclusive' } | undefined {
-    const { path: report, state: status } = this.incidents;
-    return report && status ? { report, status } : undefined;
+  getIncident(): ReturnType<IncidentLedger['details']> {
+    return this.incidents.details();
   }
 
   /** Activa o desactiva el modo read-only. Recompone el prompt; el toolset cambia desde el próximo turno. */

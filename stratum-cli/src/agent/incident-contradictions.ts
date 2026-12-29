@@ -1,9 +1,61 @@
 import type { Evidence, Incident } from './incident.js';
 import type { Dependency } from './incident-dependencies.js';
+import type { MemoryOption } from '../session/incident-learning.js';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const uncertain =
   /(?:^|\s)(?:no|sin|si|ni|quizas?|posible|podria|hipotesis|descart\w*|not|if|whether|may|might|could|unknown)\b[^.!?;\n]{0,60}$/i;
+
+/** Un veto a repetir la intervención no borra el resultado que precedió
+ * a la recaída. Tampoco se pueden inventar o abreviar ids del archivo. */
+export function precedentConflict(
+  reason: string,
+  options: readonly MemoryOption[],
+  reads: ReadonlyMap<string, Evidence>,
+) {
+  const cited: string[] = reason.match(/\bM[0-9]+\b/g) ?? [];
+  if (cited.some((id) => !options.some((o) => o.id === id)))
+    return 'Mention only visible M identifiers in precedent.reason.';
+  const group = cited.length ? options.filter((o) => cited.includes(o.id)) : options;
+  if ((reason.match(/\binc_[\w-]+/gi) ?? []).some((id) => !group.some((o) => o.latest === id)))
+    return 'Unknown or shortened incident id. Cite only the M and current E ids in precedent.reason.';
+  if (
+    /\b(?:(?:incidente|caso|informe|registro) (?:previo|anterior)|(?:prior|previous|past) (?:case|incident|report))\s*[(\[]?E\d+\b/i.test(
+      reason,
+    )
+  )
+    return 'E ids refer only to the current readings. Use M ids to describe past outcomes.';
+  // Limitar las comprobaciones a la afirmación que contiene la referencia.
+  // El estado actual y el anterior pueden ser muy distintos.
+  for (const clause of reason.split(/[.!?;\n]|\b(?:pero|aunque|but|whereas)\b/i)) {
+    const refs = new Set(clause.match(/\bE[1-9]\d*\b/g) ?? []);
+    const option = group.find(
+      (o) => refs.has(o.state) && reads.get(o.state)?.facts?.docker?.health === 'unhealthy',
+    );
+    if (
+      option &&
+      (claimsStoppedOrHealthy(clause) ||
+        /\b(?:health|salud)\s*(?:[:=]|es|esta|is)?\s*(?:estable|stable|healthy|sana|correcta)\b/i.test(
+          normalize(clause),
+        ))
+    )
+      return (
+        option.state +
+        ' shows health=unhealthy. A running process or zero restarts do not mean the service is healthy. Use M for previous outcomes and E for the current failure.'
+      );
+    const ids = new Set(clause.match(/\bM[0-9]+\b/g) ?? []);
+    if (!group.some((o) => ids.has(o.id) && o.favorableWindows > 0)) continue;
+    const claim = normalize(clause);
+    if (/\b(?:actual\w*|hoy|ahora|todavia|nuev\w*|today|now|new|current\w*)\b/.test(claim))
+      continue;
+    if (
+      /\b(?:(?:sin|ninguna|no (?:hubo|hay)) (?:ventanas?|series?) (?:verificables?|verificadas?|favorables?)|no (?:verified|favorable|successful) (?:windows?|series))\b/.test(
+        claim,
+      )
+    )
+      return 'There are verified favorable windows in the history. A later relapse vetoes a preference without erasing earlier results. Distinguish past outcomes from the current E reading.';
+  }
+}
 
 /** Una hipótesis descartada o condicional no es una declaración de estado. */
 export function claimsStoppedOrHealthy(claim: string) {
@@ -20,7 +72,7 @@ export function claimsStoppedOrHealthy(claim: string) {
 export function claimsUnmeasuredTraffic(claim: string, reads: readonly Evidence[]) {
   const text = normalize(claim);
   const volumes =
-    /\b(?:\d+|todas las|todos los|all(?: the)?)\s+(?:peticiones|solicitudes|usuarios|clientes|requests|users|clients)\b/g;
+    /\b(?:\d+|todas las|todos los|all(?: the)?)\s+(?:(?:errores|fallos) (?:en |de )(?:las )?|failed )?(?:peticiones|solicitudes|usuarios|clientes|requests|users|clients)\b/g;
   for (const match of text.matchAll(volumes)) {
     const before = text.slice(0, match.index);
     // «No puede abrir el archivo» describe la avería. Solo una reserva

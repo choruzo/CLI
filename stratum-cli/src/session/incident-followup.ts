@@ -5,7 +5,8 @@ import type { StratumConfig } from '../config/schema.js';
 import { cleanText } from '../security/diagnosis-text.js';
 import { redactText } from '../security/redact-output.js';
 import { archiveDirectory } from './incident-archive.js';
-import { checkHistory, readIncident, type Receipt } from './incident-health.js';
+import { readVerifications, readIncident, type Receipt } from './incident-health.js';
+import { watchSummaries, watchLine, validSequence } from './incident-series.js';
 import { readIndex, resolutionFor } from './incident-knowledge.js';
 
 function line(text: string, config: StratumConfig) {
@@ -48,9 +49,13 @@ function prose(text: string) {
 // decisiones, soluciones aceptadas ni pruebas de una relación causal.
 export function followupReport(cwd: string, config: StratumConfig, id: string, save = false) {
   const report = readIncident(cwd, id);
-  const checks = checkHistory(cwd, [report]);
+  const { rows: checks, partial } = readVerifications(cwd, [report]);
+  const watches = watchSummaries(checks);
   const history = checks.map((r) => ({
     series: r.series,
+    window: r.step?.index,
+    planned: r.step?.total,
+    gap: r.step?.gap,
     logsSince: r.logsSince,
     health: r.health ? line(r.health, config) : undefined,
     evidence: r.baseline.evidence,
@@ -75,6 +80,11 @@ export function followupReport(cwd: string, config: StratumConfig, id: string, s
       : [row];
     const passed = windows.filter((w) => w.status === 'recovered').length;
     const failed = windows.filter((w) => w.status === 'not_recovered').length;
+    const complete =
+      !row.planned ||
+      (windows.length === row.planned &&
+        validSequence(checks.filter((c) => c.series === row.series)) &&
+        !windows.some((w) => w.gap));
     const temporary = windows.some(
       (w, j) =>
         w.relapsed &&
@@ -84,13 +94,15 @@ export function followupReport(cwd: string, config: StratumConfig, id: string, s
     );
     const result = temporary
       ? 'Recuperación temporal seguida de recaída'
-      : passed === windows.length
-        ? 'Recuperación observada en todas las comprobaciones'
-        : failed === windows.length
-          ? 'El fallo persistía en todas las comprobaciones'
-          : !passed && !failed
-            ? 'Resultado no verificable'
-            : 'Resultados dispares';
+      : !complete
+        ? 'Serie incompleta o con intervalos sin cubrir'
+        : passed === windows.length
+          ? 'Recuperación observada en todas las comprobaciones'
+          : failed === windows.length
+            ? 'El fallo persistía en todas las comprobaciones'
+            : !passed && !failed
+              ? 'Resultado no verificable'
+              : 'Resultados dispares';
     return [
       {
         at: row.startedAt,
@@ -121,8 +133,27 @@ export function followupReport(cwd: string, config: StratumConfig, id: string, s
     '',
   ];
   if (!history.length) lines.push('Sin comprobaciones posteriores vinculadas.');
-  if (history.length === 160)
-    lines.push('Se muestran como máximo los 160 comprobantes más recientes.', '');
+  if (partial.size)
+    lines.push(
+      'Historial parcial. Solo se muestran comprobantes válidos entre los 160 más recientes.',
+      '',
+    );
+  if (watches.length) {
+    lines.push('### Seguimiento prolongado', '');
+    for (const w of watches)
+      lines.push(
+        '- ' + watchLine(w),
+        '  - ' +
+          w.startedAt +
+          ' — ' +
+          w.checkedAt +
+          ' · intervalo previsto ' +
+          w.intervalSeconds +
+          ' s · última ventana ' +
+          w.lastStatus,
+      );
+    lines.push('');
+  }
   if (interventions.length) {
     lines.push(
       '### Intervenciones comunicadas por el operador',
@@ -168,6 +199,7 @@ export function followupReport(cwd: string, config: StratumConfig, id: string, s
       row.restarts !== undefined ? 'Reinicios acumulados ' + row.restarts : undefined,
       row.logs ? 'Registros ' + labels[row.logs] : undefined,
       row.events ? 'Eventos ' + labels[row.events] : undefined,
+      row.gap ? 'Pausa sin cobertura antes de esta ventana' : undefined,
     ].filter(Boolean);
     lines.push('  - ' + details.join(' · '));
   }
@@ -187,5 +219,14 @@ export function followupReport(cwd: string, config: StratumConfig, id: string, s
     path = join(archiveDirectory(cwd), id + '.' + randomUUID() + '.followup.md');
     writeFileSync(path, markdown, { flag: 'wx', mode: 0o600 });
   }
-  return { id, history, interventions, solutions, markdown, path };
+  return {
+    id,
+    history,
+    interventions,
+    solutions,
+    watches,
+    partial: !!partial.size,
+    markdown,
+    path,
+  };
 }

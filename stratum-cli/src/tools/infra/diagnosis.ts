@@ -11,6 +11,14 @@ export const EVIDENCE_TOOLS = [
   'list_directory',
 ] as const;
 
+export const optionId = z.string().regex(/^M[1-4]$/);
+export const decisionSchema = z
+  .object({
+    id: z.union([optionId, z.literal('none')]),
+    reason: z.string().trim().min(1).max(320),
+  })
+  .strict();
+
 export const diagnosisSchema = z
   .object({
     action: z.enum([
@@ -110,6 +118,11 @@ export const diagnosisSchema = z
       .optional()
       .describe(
         'For remediation only, with verification. Condition to abort and how the operator would restore the previous state. No commands.',
+      ),
+    precedent: decisionSchema
+      .optional()
+      .describe(
+        'Only at close when history returned interventions. Pick one M id worth reviewing or "none". In reason cite a matching current E id and contrast that reading with past outcomes, even for none. No actions.',
       ),
     prevention: z
       .string()

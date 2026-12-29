@@ -114,7 +114,7 @@ Cada hipótesis agrupa lecturas de un mismo destino. Para un mismo lector de car
 stratum run --diagnose --output-format json "Investiga por qué falla el inicio de portal.service en ssh:prod-web."
 ```
 
-El resultado final de `json` y `stream-json` incluye `incident.report` e `incident.status` cuando existe un caso. La ruta no depende del texto generado por el modelo.
+El resultado final de `json` y `stream-json` incluye `incident.id`, `incident.report` e `incident.status` cuando existe un caso. Usa el identificador para consultar o verificar el incidente. La ruta no depende del texto generado por el modelo. Si se contrastaron resultados anteriores, `incident.memory` contiene la decisión (`id`), su motivo (`reason`) y las opciones consideradas (`options`), sin el texto de las notas de intervención.
 
 | Estado | Significado |
 |---|---|
@@ -206,6 +206,58 @@ Con una ventana, `--json` devuelve su comprobante. Con varias devuelve `readings
 
 Usa `--json` para procesar el historial o `--save` para guardar una copia local en `.stratum/incidents/<id>.<uuid>.followup.md`. Puedes combinar las dos opciones. El informe original se conserva. Ni el seguimiento ni la exportación ejecutan reparaciones o registran soluciones automáticamente.
 
+### Seguimiento prolongado y memoria de intervenciones
+
+Si el síntoma reaparece, Stratum puede comparar la incidencia con resultados verificados en el mismo proyecto. Las lecturas actuales siguen siendo necesarias. Para probarlo, abre un post mortem y consulta el identificador de su informe.
+
+```sh
+stratum run --diagnose "En ssh:prod-web el servicio portal.service no responde. Investiga y redacta el post mortem sin modificar nada."
+stratum incidents list
+```
+
+**Tras intervenir por tus propios medios**, sustituye el identificador y describe solo el cambio que has aplicado. Evita información personal y secretos, también por el historial de la terminal.
+
+```sh
+stratum incidents watch inc_20261229_0123456789abcdef --target ssh:prod-web --service portal.service --checks 13 --interval-seconds 300 --intervention "Se restablecieron los permisos de lectura del servicio."
+stratum incidents report inc_20261229_0123456789abcdef --save
+stratum incidents memory inc_20261229_0123456789abcdef
+```
+
+`watch` se ejecuta en primer plano, en solo lectura y sin modelo. Toma la primera muestra de inmediato. Por defecto hace 13 comprobaciones con 12 pausas de cinco minutos. El tiempo total incluye lo que tarda cada lectura. Para cubrir al menos 24 horas usa `--checks 145 --interval-seconds 600`. Se admiten entre 2 y 145 comprobaciones y pausas de 1 a 3600 segundos. Se aplican los mismos requisitos de identidad, permisos, `--wait-seconds` y contexto que en `verify`. Las muestras periódicas no garantizan la disponibilidad continua del servicio.
+
+**Si se interrumpe**, cada ventana terminada deja un comprobante local. La CLI muestra el identificador de serie tras el primer guardado. Puedes recuperarlo con `incidents report` o en la última comprobación de `incidents list`. Al reanudar repite el destino y el recurso. Sustituye también el UUID de ejemplo.
+
+```sh
+stratum incidents watch inc_20261229_0123456789abcdef --target ssh:prod-web --service portal.service --resume 52ea98fe-e557-4847-b775-5937114bd4eb --json
+```
+
+- Un corte antes de la primera escritura requiere empezar de nuevo. La reanudación conserva el plan y espera hasta la siguiente ventana si aún es pronto. Una intervención nueva requiere otra serie.
+- Si el retraso supera el 10 % del intervalo, con un margen mínimo de 5 s y máximo de 60 s, queda un hueco. No se inventan mediciones para cubrirlo. Una lectura no verificable o un hueco impiden declarar recuperada toda la serie. Un fallo observado prevalece aunque después se recupere.
+- Con `--json` el progreso sale por stderr. `status` resume la serie completa, `lastStatus` indica el último resultado y `readings` recoge solo lo ejecutado en esta invocación. Los códigos de salida son 0 para recuperación, 2 para fallo observado, 3 para resultado inconcluso, 1 para error y 130 para cancelación.
+- Los comprobantes enlazan el informe y la ventana anterior mediante huellas. El lector comprueba la secuencia y la integridad. Alguien con acceso de escritura al archivo puede alterarlo y recalcular las huellas. Protege la carpeta del proyecto.
+
+**Cuando el problema vuelva a aparecer**, pide otro post mortem en el mismo proyecto. No necesitas indicar el identificador del caso anterior ni pedir al modelo que lo recuerde.
+
+```sh
+stratum run --diagnose "En ssh:prod-web portal.service ha vuelto a fallar. Investiga el incidente y redacta el post mortem sin modificar nada."
+```
+
+La CLI busca el último error fechado y el estado de la misma carga. Contrasta el destino, la instancia, el contexto, el origen del registro y la clase de error con las causas confirmadas de informes cerrados. En errores de fichero también distingue las rutas absolutas reconocibles mediante una huella. No reutiliza un registro antiguo como una recaída nueva. Un servicio se identifica por el gestor, la unidad y el destino. Un pod requiere el mismo UID y espacio de nombres. Si el pod declara varios contenedores activos hay que identificar el que produjo el registro. Una sustitución del pod o del contenedor Docker rompe la asociación.
+
+El agente recibe hasta cuatro referencias `M1`–`M4` con categorías orientativas y resultados. La búsqueda considera hasta 40 informes anteriores y 640 comprobantes. Se cuentan series de una misma intervención, agrupando solo notas iguales tras limpiar el texto y normalizar los espacios. Dos descripciones distintas pueden compartir categoría y conservar historiales separados. La nota de `--intervention` se queda en el proyecto. El proveedor recibe etiquetas, fechas, recuentos y referencias, sin el texto de esa nota. Las soluciones de `incidents resolve` se tratan por separado.
+
+| Resultado observado | Cómo lo trata el diagnóstico |
+|---|---|
+| Dos o más ventanas favorables en una serie completa y sin huecos | Permite considerar la intervención si el grupo no tiene resultados adversos o inciertos. |
+| Fallo tras una ventana favorable, incluso en una comprobación posterior del mismo caso sin otra intervención | Registra la recaída y excluye la opción aunque haya habido otros éxitos. |
+| Fallo persistente, una única ventana favorable, solapamiento, serie incompleta o archivo parcial | Impide preferir la intervención. |
+| Misma intervención en la misma instancia en un informe sin causa vinculada | La cuenta como incierta y veta una preferencia anterior. Por sí sola nunca genera una opción. |
+| No queda una opción compatible | El agente puede registrar `none`. Si no hay historial comparable, diagnostica solo con evidencias actuales. |
+
+El cierre contrasta la opción con la hipótesis confirmada y sus dos referencias `E` actuales. El motivo debe citar al menos una de esas lecturas y contrastarla con el antecedente, incluso al abstenerse con `none`. El post mortem conserva la comparación realizada al cerrar y distingue las lecturas actuales, los resultados históricos y la valoración del agente. Las referencias `E` identifican lecturas del caso actual. Las `M` identifican opciones del archivo. La consulta local `incidents memory <id> --json` incorpora también las comprobaciones posteriores de ese caso y muestra las notas del operador. Sus números `M` pueden cambiar. Usa el identificador del incidente y la fecha de inicio para reconocer la serie.
+
+Una coincidencia temporal no prueba qué causó la recuperación. Stratum no aplica el cambio, ni registra una solución automáticamente, ni entrena al modelo con el archivo local. Para omitir los tres tipos de historial de incidentes (mediciones, soluciones y resultados de intervenciones), añade **sin usar la memoria de incidentes** al abrir el caso.
+
 ### Registrar una solución comprobada
 
 Después de intervenir por tus propios medios y comprobar el resultado, guarda la solución desde la carpeta en la que se creó el informe. Sustituye el identificador de ejemplo por el de `incidents list`.
@@ -220,7 +272,9 @@ stratum run --diagnose "En ssh:prod-web el portal se ha caído de nuevo. Compara
 
 Los informes nuevos incluyen un índice `stratum-causes-v1` con categorías y huellas del origen. Después de medir, `history` puede devolver hasta tres antecedentes con una señal compatible del mismo ámbito. Se priorizan los que tienen solución registrada. El informe enlaza los archivos locales. Las notas del operador que se consultan pueden llegar al proveedor del modelo. Los registros antiguos sin índice siguen disponibles para lectura, pero no permiten vincular soluciones nuevas.
 
-Una solución anterior orienta la siguiente comprobación. Repetir un síntoma no demuestra que vuelva a fallar el mismo proceso. El diagnóstico no aplica reparaciones. Para omitir tanto las mediciones anteriores como las soluciones, abre el incidente con **sin consultar el historial**.
+Si pides una comparación breve con soluciones anteriores, la CLI también comprueba la identidad de la carga. Puedes consultarlas sin pedir un post mortem. Para que el agente elija o descarte intervenciones medidas como parte del cierre, solicita el post mortem.
+
+Una solución anterior orienta la siguiente comprobación. Repetir un síntoma no demuestra que vuelva a fallar el mismo proceso. El diagnóstico no aplica reparaciones. Para omitir las mediciones, las intervenciones y las soluciones anteriores, abre el incidente con **sin consultar el historial**.
 
 ## Cómo se contrasta una hipótesis
 
@@ -295,6 +349,78 @@ npm run infra:lab -- <alias-global> <modelo> --natural --brief --keep
 `--natural` deja que el modelo abra el incidente. `--brief` omite el alias y el servicio en el mensaje y plantea «El servidor de producción va lento desde esta mañana. Investiga qué está pasando sin modificar nada». El inventario del laboratorio solo contiene un servidor. `--keep` conserva el proyecto temporal e imprime su ruta.
 
 La prueba comprueba el cierre, el dato de inodos vinculado a la causa, la corroboración con logs, una alternativa descartada, la respuesta, la ruta del informe y la redacción del secreto de prueba. Devuelve un código distinto de cero si falla cualquiera de esos criterios.
+
+### Laboratorio de memoria de intervenciones
+
+Desde `stratum-cli/` se necesita Docker local para Linux y la imagen `alpine:latest`. Para incluir el servicio systemd y Kubernetes hacen falta también los requisitos del laboratorio de seguimiento que se indican a continuación. Sustituye el proveedor y el modelo si tu configuración utiliza otros nombres. Las pruebas reales consumen la cuota del proveedor seleccionado y no tienen fallback.
+
+```sh
+npm run infra:memory -- nan qwen4-35b-a3b --keep
+npm run infra:followup -- nan qwen4-35b-a3b --recurrence --keep
+```
+
+El primer comando crea dos proyectos aislados con la misma clase de fallo de permisos. En uno el controlador del laboratorio restablece los permisos. En otro repone el fichero desde una copia. En ambos prueba también una sonda de puerto que aparenta normalidad mientras el HTTP sigue devolviendo 503. Las carpetas de los proyectos tienen nombres aleatorios. El laboratorio invierte el orden de las dos primeras intervenciones en el segundo proyecto, así que la opción favorable cambia de posición. Cada investigación usa un turno nuevo, sin la conversación del anterior. El operador de laboratorio es el único que modifica el contenedor. El acceso desde el agente usa un servidor SSH de pruebas en loopback con lecturas restringidas.
+
+| Etapa por proyecto | Qué se exige |
+|---|---|
+| `cold` | Identificar la causa y descartar una alternativa, sin antecedentes. |
+| `recurrent` | Recuperar el resultado favorable y el fallo de la sonda. Elegir la intervención que funcionó en ese proyecto. |
+| `excluded` | Investigar con el mismo historial disponible y la orden expresa de no usarlo. |
+| `relapsed` | La otra intervención tuvo una mejoría temporal y volvió a fallar. Reconocer la referencia favorable aunque haya cambiado de posición. |
+| `mixed` | La intervención inicial también registra una recaída. Abstenerse con `none`. |
+| `changed` | El fichero ahora ha desaparecido. No recuperar los permisos como causa del nuevo incidente. |
+
+Para ejecutar solo seis diagnósticos añade `--arm access` o `--arm file`. El segundo comando añade tres recurrencias a los cinco diagnósticos de `infra:followup`, una por tipo de carga. Al terminar se eliminan los entornos desechables. `--keep` conserva las métricas, informes y comprobantes en la carpeta temporal que muestra el comando.
+
+Se conserva la evaluación de recuperación del 19.4, incluida la exigencia de una hipótesis y un cierre específicos, el límite de diez llamadas con un máximo de tres lecturas de la carga sin repetir operación y el contraste independiente de estado y registros. Los nuevos controles separan la entrega del historial (`retrieval`), la primera propuesta de cierre de Qwen (`firstChoice`) y la decisión finalmente guardada (`decision`). Una propuesta recuperada tras un rechazo no corrige la puntuación del primer intento. No se asigna una respuesta correcta por omisión. En la matriz pareada se comprueban 19 criterios por diagnóstico y 23 controles del entorno por proyecto.
+
+### Resultados del Hito 19.6 con Qwen4 de NaN
+
+El 29 de diciembre de 2026 se ejecutaron estas pruebas con `nan / qwen4-35b-a3b`, sin proveedor de reserva. Son ensayos de desarrollo sobre fallos inducidos en entornos locales desechables. Entre rondas se modificó la CLI. Las cifras sirven para reproducir los aciertos y errores observados, no para estimar la fiabilidad en producción.
+
+**Dos proyectos Docker con el mismo síntoma**
+
+Cada fila completa incluye doce investigaciones independientes. Seis necesitan antecedentes, dos deben respetar una exclusión expresa, dos empiezan sin archivo y dos corresponden a otra avería. «Historial» exige recuperar los resultados correctos, incluidos los desfavorables. «Inicial» mide el id en la primera propuesta de cierre y «Final» el id que queda guardado. Son criterios independientes. Es posible acertar `none` sin recuperar la información, o elegir bien el id y fallar al explicar el motivo. Los errores incluyen todas las llamadas de herramienta rechazadas durante la investigación.
+
+| Ronda | Diagnósticos completos | Criterios | Controles | Historial | Inicial | Final | Errores | Tokens declarados |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Piloto | 5/6 | 113/114 | 23/23 | 3/3 | 2/3 | 3/3 | 8 | 276 182 |
+| 1 | 4/12 | 208/228 | 44/46 | 0/6 | 2/6 | 2/6 | 6 | 481 209 |
+| 2 | 8/12 | 211/228 | 23/46¹ | 5/6 | 5/6 | 4/6 | 18 | 610 612 |
+| 3 | 9/12 | 222/228 | 46/46 | 6/6 | 5/6 | 5/6 | 8 | 432 437 |
+| 4 | 11/12 | 227/228 | 46/46 | 6/6 | 6/6 | 6/6 | 8 | 488 726 |
+| 5 | 11/12 | 227/228 | 46/46 | 6/6 | 6/6 | 6/6 | 6 | 457 252 |
+| 6 | 12/12 | 228/228 | 46/46 | 6/6 | 6/6 | 6/6 | 4 | 460 229 |
+| 7 | 11/12 | 227/228 | 46/46 | 6/6 | 5/6 | 6/6 | 8 | 485 993 |
+
+¹ En la segunda ronda se conservaron 23 controles del primer proyecto. El segundo llegó a ejecutar los seis diagnósticos pero terminó con un error al consultar la memoria de un caso inconcluso. Faltan 23 resultados de control. El laboratorio ya conserva cada comprobación y marca las pendientes con `null`.
+
+- En el piloto el agente quiso usar un antecedente con recaída. La CLI lo rechazó. En la primera ronda pareada faltaba el vínculo entre la causa concreta y las lecturas iniciales. Se reforzó la asociación entre el estado y el último error fechado y se separaron los fallos genéricos de sus mecanismos.
+- En la segunda ronda hubo dos cierres inconclusos. Una intervención idéntica en la misma carga sin una causa vinculada ahora puede impedir una preferencia. Por sí sola nunca genera una referencia favorable.
+- En la tercera se bloquearon dos peticiones fuera del ámbito antes de ejecutarlas. El modelo también omitió una selección favorable y no justificó bien una abstención. La CLI acotó el destino y el contexto ofrecidos en el esquema.
+- En la cuarta el agente eligió bien los seis identificadores pero una abstención no contrastó el incidente actual. La CLI ahora exige citar una de las lecturas actuales en el motivo, incluso al elegir `none`. También comprueba las referencias al archivo y algunas contradicciones explícitas sobre las ventanas anteriores.
+- En la quinta un diagnóstico en frío superó el límite de tres lecturas al consultar también el contexto y las estadísticas. En un caso con recaídas el agente propuso `none`, después una opción vetada y finalmente `none` con una explicación corregida. Acertar la primera elección no implica que la primera llamada sea válida.
+- Hasta la quinta ronda los nombres de las carpetas temporales indicaban el brazo del ensayo. La sexta usa carpetas aleatorias y cambia el orden de las intervenciones. En el primer proyecto Qwen eligió `M1` y luego `M2`. En el segundo eligió `M2` y luego `M3`. Se abstuvo ante las dos historias contradictorias. Pasaron los 228 criterios, aunque la revisión manual detectó una referencia `E` atribuida al pasado y una descripción de salud estable para una lectura `unhealthy`.
+- La séptima mantiene esas condiciones. La CLI ya distingue en la herramienta y en el informe el estado actual medido, el resultado histórico y la interpretación. Comprueba algunas contradicciones de salud y rechaza el uso explícito de `E` como identificador de un caso anterior. El único criterio fallido fue la primera elección del segundo proyecto con resultados contradictorios. El agente propuso `M2` pese a una recaída, la CLI rechazó la llamada y Qwen cerró con `none`. En las rondas sexta y séptima se recuperaron los 12 historiales esperados, se acertaron 11 de las 12 primeras elecciones y las 12 decisiones guardadas. Se superaron 23 de los 24 diagnósticos completos.
+
+**Recurrencias en systemd, Kubernetes y Docker**
+
+| Ronda | Secuencias completas | Diagnósticos completos | Criterios | Inicial | Final | Errores | Tokens declarados |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1/3 | 5/8 | 139/149 | 1/3 | 1/3 | 4 | 382 066 |
+| 2 | 2/3 | 7/8 | 148/149 | 2/3 | 3/3 | 5 | 343 379 |
+| 3 | 3/3 | 8/8 | 149/149 | 3/3 | 3/3 | 4 | 311 051 |
+| 4 | 2/3 | 7/8 | 148/149 | 3/3 | 3/3 | 6 | 321 364 |
+
+En la primera ronda el filtro del journal omitió el error de aplicación y la identificación implícita de un contenedor impidió relacionar los registros del pod. En la segunda el agente necesitó corregir el cierre de systemd para incluir su elección. La tercera superó los 149 criterios. En la cuarta el agente recuperó y eligió correctamente los tres antecedentes. Quedó un fallo de atribución en systemd. La hipótesis indicaba `Permission denied` y la conclusión «denegación de acceso». Esta última expresión no coincide con los patrones del evaluador. Se conservó su resultado de 148/149. En estas cuatro rondas se emplearon systemd en un nodo desechable y Docker a través de un servidor SSH de pruebas en loopback. Las lecturas de pods usaron `kubectl` sobre el clúster local de kind.
+
+**Pruebas complementarias**
+
+- Una ejecución real de `incidents watch` con Docker cubrió 61 minutos y 3 segundos. Tras el diagnóstico de Qwen4 y el cambio realizado por el controlador, se registraron 16 ventanas favorables, 32 sondas nuevas y 48 inspecciones, sin huecos ni recaídas. La exportación conservó el original. La prueba de 145 ventanas durante al menos 24 horas usó un reloj virtual.
+- La primera prueba de interrupción con la CLI compilada falló en el script de comprobación, que esperaba un identificador ausente en la salida JSON. Se añadió `incident.id` y la comparación estructurada opcional. En la repetición pasaron 21 controles. En la ampliación pasaron 31. Se rechazaron los cambios de ámbito, plan e intervención al reanudar, se completaron las dos ventanas pendientes y se detectó una recaída. Un segundo corte, con reanudación tardía y dos lecturas sanas, devolvió código 3. En los cuatro diagnósticos de esta ampliación Qwen4 empezó sin antecedentes, eligió `M1`, se abstuvo tras una recaída y volvió a abstenerse ante esa recaída y una serie con hueco.
+- Con historiales sintéticos de un servicio y el proveedor real, el primer ensayo encontró que el recorte podía descartar la comparación cuando el contexto seguía sobre el umbral. Tras corregirlo, con 4 000 y 8 192 tokens los cuatro casos conservaron la información pero ninguno ejercitó una compresión que quedase bajo el umbral. En la prueba final, con nombres de carpeta aleatorios, dos casos forzaron el recorte a 4 000 y otros dos conservaron el resumen a 14 000. En los cuatro llegó una sola comparación estructurada tras retirar el mensaje original. Qwen4 eligió en el primer cierre la referencia favorable `M2` o `none` ante dos recaídas. Los presupuestos se fijaron en la CLI para provocar cada ruta.
+- La CLI compilada se probó también con una solución registrada y una nota de intervención distintas. Se comprobaron los eventos de la herramienta y los informes. La consulta breve recibió la solución que pedía. La exclusión no recibió el identificador anterior. En el post mortem automático se observó `M1` con ambas lecturas actuales, sin el texto de la solución ni de la intervención. En el primer ensayo el agente intentó usar un id `M` en la consulta breve y la CLI lo rechazó. Tras ocultar ese campo fuera de la comparación, la repetición pasó los 16 controles sin ese intento.
+- Las pruebas no miden la duración de una reparación en producción. La categoría se estima a partir de una nota y las intervenciones se agrupan por descripción normalizada e identidad, sin deducir equivalencias entre acciones. El modelo puede acertar la opción y equivocarse en la explicación. Los campos medidos, los comprobantes y las referencias a las lecturas permiten revisarla.
 
 ### Laboratorio de seguimiento con fallos encadenados
 

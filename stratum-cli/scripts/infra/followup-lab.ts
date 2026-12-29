@@ -12,6 +12,7 @@ import { logQueryTool } from '../../src/tools/infra/logs.js';
 import {
   followRecovery,
   verifyRecovery,
+  watchRecovery,
   type Verification,
 } from '../../src/tools/infra/verify-recovery.js';
 import { followupReport } from '../../src/session/incident-followup.js';
@@ -26,14 +27,19 @@ const { values, positionals } = parseArgs({
   options: {
     kind: { type: 'string', default: 'kind' },
     keep: { type: 'boolean' },
+    recurrence: { type: 'boolean' },
     'fixtures-only': { type: 'boolean' },
   },
 });
 const [alias, model] = positionals;
 const fixturesOnly = !!values['fixtures-only'];
-if (fixturesOnly ? positionals.length !== 0 : positionals.length !== 2 || !alias || !model)
+if (
+  fixturesOnly
+    ? positionals.length !== 0 || values.recurrence
+    : positionals.length !== 2 || !alias || !model
+)
   throw Error(
-    'npm run infra:followup -- (<proveedor> <modelo> | --fixtures-only) [--kind ruta] [--keep]',
+    'npm run infra:followup -- (<proveedor> <modelo> [--recurrence] | --fixtures-only) [--kind ruta] [--keep]',
   );
 
 const stop = new AbortController();
@@ -105,7 +111,7 @@ async function run(kind: Subject, cluster: LabCluster, route: ReturnType<typeof 
     const checks: Record<string, boolean> = {};
     const diagnoses: unknown[] = [];
     const readings: Verification[] = [];
-    async function investigate(stage: 1 | 2) {
+    async function investigate(stage: 1 | 2 | 3, previous?: { cwd: string; id: string }) {
       signal.throwIfAborted();
       if (fixturesOnly) return;
       const task =
@@ -114,8 +120,10 @@ async function run(kind: Subject, cluster: LabCluster, route: ReturnType<typeof 
           ? ' Se ha hecho un primer ajuste y sigue fallando. Distingue el fallo actual de los errores anteriores.'
           : '') +
         ' Investiga el incidente y redacta el post mortem sin modificar nada.';
-      const cwd = join(root, kind + '-' + stage);
-      mkdirSync(cwd);
+      const cwd = previous?.cwd ?? join(root, kind + '-' + stage);
+      if (!previous) mkdirSync(cwd);
+      const picks: (string | null)[] = [];
+      let recovered = 0;
       progress(kind, stage, '· diagnóstico');
       const started = Date.now();
       const { trace, ...usage } = await diagnose({
@@ -131,10 +139,32 @@ async function run(kind: Subject, cluster: LabCluster, route: ReturnType<typeof 
         canary,
         signal,
         progress,
+        observe(e) {
+          if (stage !== 3 || !('name' in e) || e.name !== 'diagnosis') return;
+          if (e.type === 'tool_call_ready' && e.input.action === 'close')
+            picks.push((e.input.precedent as { id?: string } | undefined)?.id ?? null);
+          if (e.type === 'tool_result' && JSON.parse(e.result).interventions) recovered++;
+        },
       });
-      const cause = docker || stage === 2 ? 'permission' : 'missing';
+      const cause = docker || stage !== 1 ? 'permission' : 'missing';
       const score = gradeDiagnosis(kind, name, target, cause, trace);
       score.provider = !usage.providerErrors && !usage.timedOut;
+      if (stage === 3) {
+        const memory = trace.incident?.memory;
+        const chosen = memory?.options.find((o) => o.id === memory.id);
+        score.memory =
+          recovered === 1 &&
+          !!chosen &&
+          chosen.latest === previous?.id &&
+          chosen.kind === 'permission' &&
+          chosen.favorable === 1 &&
+          !chosen.relapsed &&
+          !chosen.failed &&
+          !chosen.uncertain &&
+          chosen.favorableWindows === 2;
+        score.firstChoice = !!chosen && picks[0] === chosen.id;
+        score.contrast = !!memory?.reason && trace.report.includes('## Memoria de intervenciones');
+      }
       for (const [key, value] of Object.entries(score)) checks['stage' + stage + '.' + key] = value;
       const { incident, report: _report, ...metrics } = trace;
       diagnoses.push({
@@ -142,6 +172,7 @@ async function run(kind: Subject, cluster: LabCluster, route: ReturnType<typeof 
         cause,
         task,
         id: incident?.id,
+        ...(stage === 3 ? { picks, recovered, decision: incident?.memory } : {}),
         durationMs: Date.now() - started,
         ...metrics,
         ...usage,
@@ -173,7 +204,7 @@ async function run(kind: Subject, cluster: LabCluster, route: ReturnType<typeof 
         await verifyRecovery(first.cwd, config, first.id, { ...options, intervention }),
       );
     }
-    if (!docker) await investigate(2);
+    const permission = docker ? first : await investigate(2);
     const repaired = await f.repair();
     if (repaired) http?.push(repaired);
     const relapse = async () => {
@@ -244,6 +275,29 @@ async function run(kind: Subject, cluster: LabCluster, route: ReturnType<typeof 
         readings.every((r) => JSON.parse(readFileSync(r.path, 'utf8')).status === r.status);
       checks.bridge = !remote?.denied();
     } else if (!fixturesOnly) checks.history = false;
+    // El control optativo reutiliza el caso de permisos sin cambiar
+    // el escenario ni los criterios originales de las cinco ventanas.
+    if (values.recurrence) {
+      checks.recurrence = false;
+      if (permission) {
+        if (!docker) {
+          const watch = await watchRecovery(permission.cwd, config, permission.id, {
+            ...options,
+            intervention: 'Se corrigieron los permisos de lectura del proceso.',
+            checks: 2,
+            intervalSeconds: 2,
+          });
+          checks.watch = watch.status === 'recovered' && watch.complete && watch.gaps === 0;
+          followupReport(permission.cwd, config, permission.id, true);
+        }
+        await f.relapse();
+        const latest = await investigate(3, permission);
+        checks.recurrence =
+          !!latest && readFileSync(permission.path, 'utf8') === permission.original;
+        checks.bridge = !remote?.denied();
+        await f.repair();
+      }
+    }
     const windows = readings.map(({ path: _path, ...r }) => r);
     const failed = Object.keys(checks).filter((k) => !checks[k]);
     progress(
@@ -300,7 +354,16 @@ try {
     await cluster.cleanup();
   }
   const passed = results.filter((r) => !r.failed.length).length;
-  const output = json({ alias, model, fixturesOnly, passed, total: 3, errors, results });
+  const output = json({
+    alias,
+    model,
+    fixturesOnly,
+    recurrence: !!values.recurrence,
+    passed,
+    total: 3,
+    errors,
+    results,
+  });
   if (values.keep) writeFileSync(join(root, 'results.json'), output);
   process.stdout.write(output);
   if (passed !== 3) process.exitCode = 1;

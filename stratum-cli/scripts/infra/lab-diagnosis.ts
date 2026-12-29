@@ -1,4 +1,4 @@
-/** Mismo bucle e instrumentación en los laboratorios 19.4 y 19.5. */
+/** Bucle e instrumentación de los laboratorios de infraestructura. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { StratumConfig } from '../../src/config/schema.js';
@@ -29,6 +29,7 @@ interface LabRun {
   canary: string;
   signal: AbortSignal;
   progress: (...args: (string | number)[]) => void;
+  observe?: (e: import('../../src/agent/types.js').AgentEvent) => void;
 }
 
 export async function diagnose({
@@ -44,6 +45,7 @@ export async function diagnose({
   canary,
   signal,
   progress,
+  observe,
 }: LabRun) {
   const router = new ProviderRouter(config);
   const registry = new ToolRegistry();
@@ -112,6 +114,7 @@ export async function diagnose({
     maxIterations: 16,
     signal: AbortSignal.any([signal, timeout]),
   })) {
+    observe?.(e);
     if (e.type === 'tool_call_ready') {
       if (!registry.get(e.name)) t.violations++;
       t.calls.push(e.name + '.' + String(e.input.operation ?? e.input.action ?? ''));

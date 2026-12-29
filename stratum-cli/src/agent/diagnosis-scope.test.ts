@@ -83,6 +83,60 @@ describe('destinos de diagnóstico', () => {
     );
     expect(tools).toEqual(original);
   });
+  it('distingue el alias SSH del contexto activo sin inventar un contexto', () => {
+    const registry = new ToolRegistry();
+    registry.register(containerInspectTool);
+    const tools = registry.toToolSchemas();
+    const scope = diagnosisScope(
+      'El contenedor Docker web en ssh:lab ha dejado de responder. Redacta el post mortem.',
+    );
+    const params = diagnosisSchemas(tools, scope)[0]!.function.parameters.properties;
+    expect(params).toMatchObject({ name: { enum: ['web'] }, target: { enum: ['ssh:lab'] } });
+    expect(params).not.toHaveProperty('context');
+    expect(tools[0]!.function.parameters.properties).toHaveProperty('context');
+  });
+  it('solo ofrece la elección de antecedentes tras la recuperación y respeta la exclusión del operador', () => {
+    const registry = new ToolRegistry();
+    registry.register(containerInspectTool);
+    registry.register(diagnosisTool);
+    const tools = registry.toToolSchemas();
+    const before = structuredClone(tools);
+    const request = 'Analiza el contenedor Docker web en local y redacta el post mortem.';
+    const view = (recall: boolean, extra = '') =>
+      diagnosisSchemas(tools, diagnosisScope(request + extra), { active: true, recall })[1]!
+        .function.parameters.properties as Record<string, { enum: string[] }>;
+    expect(view(false).action!.enum).not.toContain('symptom');
+    expect(view(false).precedent).toBeUndefined();
+    for (const scope of [
+      undefined,
+      diagnosisScope('Investiga el fallo local y compara con soluciones anteriores.'),
+    ]) {
+      const current = diagnosisSchemas(tools, scope, { active: true, recall: true }).find(
+        (t) => t.function.name === 'diagnosis',
+      );
+      expect(current?.function.parameters.properties).toBeDefined();
+      expect(current?.function.parameters.properties).not.toHaveProperty('precedent');
+    }
+    expect(view(false, ' Sin usar la memoria.').action!.enum).not.toContain('history');
+    expect(view(true, ' Sin usar la memoria.').precedent).toBeUndefined();
+    expect(view(true).verification).toMatchObject({
+      description: expect.stringMatching(/health checks/),
+    });
+    expect(view(true).precedent).toBeDefined();
+    expect(tools).toEqual(before);
+  });
+  it('distingue la falta de RAM de la exclusión de antecedentes', () => {
+    for (const symptom of [
+      'Se quedó sin memoria.',
+      'El servidor se ha quedado sin memoria',
+      'Está sin memoria disponible.',
+      'Pod sin memoria RAM.',
+    ]) {
+      expect(diagnosisLimits(symptom).history).toBeUndefined();
+      expect(diagnosisLimits(symptom + ' Sin memoria de incidentes.').history).toBe('off');
+      expect(diagnosisLimits(symptom + ' No uses el historial.').history).toBe('off');
+    }
+  });
   const veto = (request: string, input: Record<string, unknown>, name = 'net_probe') =>
     diagnosisVeto({ id: 'c', name, input }, diagnosisScope(request));
   it.each([

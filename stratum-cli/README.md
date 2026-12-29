@@ -156,6 +156,8 @@ stratum run --plan "<tarea>"            Modo plan-and-execute
 stratum run --diagnose "<síntoma>"      Diagnóstico de solo lectura con informe local
 stratum incidents list                   Informes recientes y soluciones anteriores
 stratum incidents verify --help          Seguir la recuperación de un servicio, contenedor Docker o pod
+stratum incidents watch --help           Seguir una carga en primer plano o reanudar una serie
+stratum incidents memory <id>            Comparar intervenciones y resultados del archivo local
 stratum incidents report <id> --save     Exportar el post mortem con intervenciones y recaídas
 stratum incidents resolve --help         Registrar una solución ya verificada por el operador
 stratum run "<tarea>" --then "<otra>"   Turnos siguientes en la misma sesión (repetible)

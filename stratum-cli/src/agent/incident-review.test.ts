@@ -87,6 +87,45 @@ describe('diagnóstico adaptativo de Docker', () => {
   const inspect = () => docker('inspect', { state: 'running', health: 'unhealthy' });
   const logs = (message: string, context?: string) =>
     docker('logs', { entries: [{ ...event(3, message), level: 'error' }] }, context);
+  it('no convierte una conjetura genérica anterior a las lecturas en causa reutilizable', () => {
+    start(task);
+    const text =
+      'El contenedor está en estado reiniciándose o fallando (crash loop, OOM o error de aplicación)';
+    ledger.apply({ action: 'hypothesis', text, check: 'container_inspect' });
+    const state = docker('inspect', {
+      name: 'web',
+      state: 'running',
+      health: 'unhealthy',
+      instance: 'b'.repeat(64),
+      probes: [{ exitCode: 1, end: event(2, '').first }],
+    });
+    const log = docker('logs', {
+      name: 'web',
+      entries: [{ ...event(3, 'Permission denied'), level: 'error' }],
+    });
+    const before = report();
+    expect(() =>
+      ledger.apply({
+        action: 'assess',
+        hypothesis: 'H1',
+        verdict: 'confirm',
+        observations: [
+          { evidence: state, text: 'Salud degradada' },
+          { evidence: log, text: 'Permiso denegado' },
+        ],
+        reason: 'El error indica falta de permisos.',
+      }),
+    ).toThrow(/mecanismo observado/);
+    expect(report()).toBe(before);
+    ledger.apply({
+      action: 'defer',
+      hypothesis: 'H1',
+      text: 'Faltan datos para explicar reinicios.',
+    });
+    assess('Acceso denegado en la lectura', [state, log], 'confirm', 'container_inspect');
+    ledger.apply({ ...close, text: 'El permiso de lectura falla en H2.' });
+    expect(report()).toContain('"anchor":{"kind":"permission"');
+  });
   it('pide solo la lectura complementaria y no toma una sonda fallida por causa', () => {
     start(task);
     const state = inspect();
@@ -153,6 +192,8 @@ describe('diagnóstico adaptativo de Docker', () => {
     for (const text of [
       'H1 el proceso no puede abrir /work/input (EACCES), lo que genera 6 solicitudes fallidas',
       'H1 no puede abrir el archivo y fallan 10 peticiones',
+      'H1 corresponde a 10 errores en las peticiones',
+      'H1 led to 10 failed requests',
       'H1 sin acceso al archivo afecta a todos los usuarios',
     ])
       expect(() => ledger.apply({ ...close, text })).toThrow(/log entries/);

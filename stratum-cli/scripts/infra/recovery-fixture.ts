@@ -94,8 +94,10 @@ export async function dockerEnv() {
   return { DOCKER_CONTEXT: '', DOCKER_HOST: endpoint };
 }
 
-export async function makeFixture(fault: Fault, signal: AbortSignal) {
+export async function makeFixture(fault: Fault, signal: AbortSignal, lifetimeSeconds = 600) {
   signal.throwIfAborted();
+  if (!Number.isInteger(lifetimeSeconds) || lifetimeSeconds < 60 || lifetimeSeconds > 7200)
+    throw Error('Duración del laboratorio fuera del límite de 60 a 7200 segundos.');
   const env = await dockerEnv();
   const recipe = faults[fault];
   // En un caso el operador deja una comprobación de puerto que pasa
@@ -131,7 +133,7 @@ export async function makeFixture(fault: Fault, signal: AbortSignal) {
     'timeout',
     '-s',
     'KILL',
-    '600',
+    String(lifetimeSeconds),
     'sh',
     '-c',
     service,
@@ -141,7 +143,7 @@ export async function makeFixture(fault: Fault, signal: AbortSignal) {
     await docker(['rm', '--force', id]);
   };
   const exec = (command: string) => docker(['exec', id, 'sh', '-ec', 'cd /work && ' + command]);
-  const check = async (healthy: boolean, expectedProbe = healthy) => {
+  const check = async (healthy: boolean, expectedProbe = healthy, expected = recipe) => {
     const deadline = Date.now() + 25000;
     let state: string;
     do {
@@ -163,8 +165,8 @@ export async function makeFixture(fault: Fault, signal: AbortSignal) {
             : stderr.includes('503 Service Unavailable')
         ) {
           if (!healthy) {
-            await exec(recipe.prove);
-            if (!(await docker(['logs', '--tail', '6', id])).stderr.includes(recipe.error))
+            await exec(expected.prove);
+            if (!(await docker(['logs', '--tail', '6', id])).stderr.includes(expected.error))
               throw Error('No se reprodujo el error de la aplicación.');
           }
           return healthy ? 200 : 503;
@@ -176,6 +178,7 @@ export async function makeFixture(fault: Fault, signal: AbortSignal) {
   };
   try {
     const before = await check(true);
+    if (fault === 'permission') await exec('cp -p input backup');
     await exec(recipe.inject);
     const during = await check(false);
     return {
@@ -190,9 +193,24 @@ export async function makeFixture(fault: Fault, signal: AbortSignal) {
         await exec(livenessOnly ? 'touch port-only' : 'touch unrelated');
         return check(false, livenessOnly);
       },
+      async restoreProbe() {
+        if (!livenessOnly) throw Error('Se requiere una sonda de puerto.');
+        await exec('rm -f port-only');
+        return check(false);
+      },
       async relapse() {
         await exec(recipe.inject);
         return check(false);
+      },
+      async restoreBackup() {
+        if (fault !== 'permission') throw Error('Se requiere el caso de permisos.');
+        await exec('rm -f port-only && cp -p backup restored && mv restored input');
+        return check(true);
+      },
+      async loseInput() {
+        if (fault !== 'permission') throw Error('Se requiere el caso de permisos.');
+        await exec(faults.missing.inject);
+        return check(false, false, faults.missing);
       },
       async repair() {
         if (livenessOnly) await exec('rm -f port-only');

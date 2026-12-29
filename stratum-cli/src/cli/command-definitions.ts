@@ -105,7 +105,7 @@ export const commandDefinitions = {
   ssh: () => new Command('ssh').description('Manage the SSH host inventory and their host keys'),
   incidents: () =>
     new Command('incidents').description(
-      'Consult incident reports, verify service, Docker or pod recovery and record operator-verified fixes',
+      'Consult incident memory and reports, follow recovery and record operator-verified fixes',
     ),
   agents: () =>
     new Command('agents').description(
