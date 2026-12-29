@@ -24,6 +24,7 @@ import { precedentConflict } from '../agent/incident-contradictions.js';
 import { MockProvider, makeTextRound, makeToolCallRound } from '../providers/mock.js';
 import { ToolRegistry } from '../tools/registry.js';
 import { diagnosisTool } from '../tools/infra/diagnosis.js';
+import { parseUnixSystem } from '../tools/infra/system.js';
 import { createSessionEnv } from '../runtime/session-env.js';
 
 const config = StratumConfigSchema.parse({ tools: { auditLog: false } });
@@ -197,6 +198,33 @@ function again() {
 }
 
 describe('memoria de intervenciones', () => {
+  it('distingue el total de series de sus ventanas al contrastar un antecedente', () => {
+    const old = seed();
+    windows(old, access, [up, up]);
+    const ledger = again();
+    const { options } = recall(ledger);
+    decide(ledger);
+    const finish = (reason: string) => ledger.apply({ ...final, precedent: { id: 'M1', reason } });
+    for (const claim of [
+      'M1 (1 ventana favorable)',
+      'M1: 2 series favorables',
+      'M1 had 3 favorable windows',
+    ]) {
+      expect(() => finish('E2 coincide con ' + claim)).toThrow(
+        /1 favorable series covering 2 favorable windows/,
+      );
+      expect(ledger.active).toBe(true);
+    }
+    for (const claim of [
+      'M1 no tuvo 2 series favorables',
+      'M1 tuvo 1 serie favorable',
+      'M1 has 2 favorable windows',
+      'M1 (1 ventana favorable de las 2)',
+    ])
+      expect(precedentConflict(claim, options, new Map())).toBeUndefined();
+    finish('E2 coincide con M1 (2 ventanas favorables).');
+    expect(ledger.details()?.memory?.id).toBe('M1');
+  });
   it('traslada solo resultados acotados, exige contrastar la elección y vuelve a validarla al reanudar', () => {
     const old = seed();
     windows(old, probe, [up, down]);
@@ -394,6 +422,11 @@ describe('memoria de intervenciones', () => {
       { extra: [{ first: when(-1000), source: unit, message: 'No such file' }] },
       { extra: [{ first: when(-999), source: unit, message: 'connection restored' }] },
       { extra: [{ first: when(-999), source: unit, message: 'Operation timed out' }] },
+      {
+        extra: [
+          { first: when(-9000), last: when(-500), count: 2, source: unit, message: 'nc: timeout' },
+        ],
+      },
     ]) {
       const current = open();
       capture(current, options);
@@ -503,13 +536,27 @@ describe('integridad, aislamiento y resultados adversos', () => {
     const old = seed();
     windows(old, access, [up, up]);
     windows(old, probe, [up, up]);
-    const options = recall(again()).options;
+    const ledger = again();
+    const options = recall(ledger).options;
     expect(options).toMatchObject([
       { category: 'probe', favorable: 1, uncertain: 0 },
       { category: 'access', cases: 1, favorable: 1, uncertain: 1, unlinked: 1, relapsed: 0 },
     ]);
     expect(options.filter(eligible)).toMatchObject([{ category: 'probe' }]);
     expect(incidentMemory(cwd, config, old).text).toContain(id + ' · ');
+    decide(ledger);
+    expect(() =>
+      ledger.apply({
+        ...final,
+        precedent: { id: 'M2', reason: 'E2 coincide con el caso previo.' },
+      }),
+    ).toThrow(/M2 is excluded.*cases without a linked cause: 1.*Retry close/);
+    expect(ledger.active).toBe(true);
+    ledger.apply({
+      ...final,
+      precedent: { id: 'none', reason: 'E2 no aclara el caso sin causa vinculada.' },
+    });
+    expect(ledger.details()?.memory?.id).toBe('none');
   });
 
   it('un fallo sin nueva intervención invalida la recuperación previa, otro cambio no hereda esa recaída', () => {
@@ -665,6 +712,29 @@ describe('coherencia durante el turno', () => {
       }),
     );
     expect(closed.incident.memory.id).toBe('none');
+  });
+  it('conserva el flujo paso a paso al reanudar un post mortem con una hipótesis abierta', () => {
+    const ledger = open();
+    expect(ledger.canObserve).toBe(false);
+    const content = ledger.apply({
+      action: 'hypothesis',
+      text: 'Denegación de acceso',
+      check: 'log_query',
+    });
+    expect(ledger.canObserve).toBe(true);
+    const restored = new IncidentLedger(cwd, config, [
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          { id: 'd', type: 'function', function: { name: 'diagnosis', arguments: '{}' } },
+        ],
+      },
+      { role: 'tool', name: 'diagnosis', tool_call_id: 'd', content },
+    ]);
+    expect(restored.canObserve).toBe(true);
+    restored.apply({ action: 'defer', hypothesis: 'H1', text: 'Falta el registro.' });
+    expect(restored.canObserve).toBe(false);
   });
   it('al reanudar, vuelve a comparar solo las lecturas que quedaron vinculadas', () => {
     const old = seed();
@@ -942,5 +1012,706 @@ describe('causa vigente en servicios y pods', () => {
     ]) {
       expect(loadPod(options).hasCaseMemory(), JSON.stringify(options)).toBe(false);
     }
+  });
+});
+
+describe('condiciones de intervenciones competidoras (19.7)', () => {
+  const operation = (verb: string) => 'EACCES: cannot ' + verb + ' /work/input: Permission denied';
+  function historic(verb: string, note: string, result: Outcome[] = [up, up]) {
+    const ledger = open(task + ' Sin consultar el historial.');
+    capture(ledger, { message: operation(verb) });
+    decide(ledger);
+    const id = JSON.parse(ledger.apply(final)).incident.id;
+    windows(id, note, result);
+    advance();
+    return id;
+  }
+  function recurring(verb: string, request?: string) {
+    const ledger = open(request);
+    capture(ledger, { message: operation(verb) });
+    const options = request ? undefined : (recall(ledger)?.options ?? []);
+    decide(ledger);
+    return {
+      ledger,
+      options,
+      choose: (id: string, reason = 'E2 coincide con M2 por lectura, M1 fue escritura.') =>
+        JSON.parse(ledger.apply({ ...final, precedent: { id, reason } })).incident as Incident,
+    };
+  }
+
+  it('presenta la condición actual una sola vez, separada de dos precedentes con la misma categoría', () => {
+    historic('write', 'Permisos de escritura. SENSIBLE-A.');
+    historic('read', 'Permisos de lectura. SENSIBLE-B.');
+    const ledger = open();
+    capture(ledger, {
+      message: operation('write'),
+      extra: [{ first: when(-3000), source: unit, message: operation('read') }],
+    });
+    const content = ledger.apply({ action: 'history' }, '', true);
+    const input: Message = { role: 'tool', name: 'diagnosis', content, tool_call_id: 'a' };
+    const view = incidentPromptMessage(input);
+    const data = JSON.parse(view.content!).interventions;
+    expect(data.observedBySignal).toEqual({ E2: { condition: 'write', evidence: 'E2' } });
+    expect(data.options.map((o: { previousConditions: string[] }) => o.previousConditions)).toEqual(
+      [['read'], ['write']],
+    );
+    expect(view.content).not.toContain('SENSIBLE-');
+    expect(view.content).not.toContain('permisos o acceso de lectura');
+    expect(view.content).not.toContain('"current"');
+    expect(view.content!.length).toBeLessThan(content.length);
+    expect(JSON.parse(input.content!).interventions.options[0].context.current.value).toBe('write');
+    const messages: Message[] = [{ role: 'user', content: task }];
+    ledger.preserveAfterCompaction(messages);
+    expect(JSON.parse(incidentPromptMessage(messages[2]!).content!).interventions).toEqual(data);
+  });
+
+  it('conserva el empate cuando dos operaciones de la misma ruta tienen la última fecha', () => {
+    historic('read', 'Corrección de permisos A');
+    historic('write', 'Corrección de permisos B');
+    const ledger = open();
+    capture(ledger, {
+      message: operation('read'),
+      extra: [{ first: when(-1000), source: unit, message: operation('write') }],
+    });
+    const options = recall(ledger).options;
+    expect(options).toHaveLength(2);
+    expect(options[0].context.current).toBeUndefined();
+    decide(ledger);
+    expect(() =>
+      ledger.apply({ ...final, precedent: { id: 'M1', reason: 'E2 favorece M1 sobre M2.' } }),
+    ).toThrow(/current and previous/);
+    const row = JSON.parse(
+      ledger.apply({
+        ...final,
+        precedent: { id: 'none', reason: 'E2 registra dos intentos simultáneos.' },
+      }),
+    );
+    expect(row.incident.memory.id).toBe('none');
+  });
+
+  it('permite abstenerse ante una coincidencia sin negar una medición que consta en ambas lecturas', () => {
+    historic('read', 'A');
+    historic('write', 'B');
+    const { ledger, choose } = recurring('read');
+    expect(() =>
+      choose('none', 'Ningún M coincide con la condición medida: E2 es lectura.'),
+    ).toThrow(/may still abstain/);
+    expect(() =>
+      choose(
+        'none',
+        'E2 acredita lectura, ninguna condición coincide de forma única con la medición actual.',
+      ),
+    ).toThrow(/may still abstain/);
+    expect(() => choose('none', 'No option matches the observed condition. E2 is read.')).toThrow(
+      /may still abstain/,
+    );
+    expect(ledger.active).toBe(true);
+    expect(
+      choose('none', 'E2 coincide con M2. No hay certeza sobre el efecto del cambio.').memory?.id,
+    ).toBe('none');
+    expect(readFileSync(join(cwd, ledger.path!), 'utf8')).toContain(
+      '**Contraste de la CLI** · E2 y M2 comparten la condición «lectura denegada»',
+    );
+    const other = recurring('execute');
+    expect(
+      other.choose('none', 'Ninguna opción coincide con la condición actual. E2 es ejecución.')
+        .memory?.id,
+    ).toBe('none');
+    expect(readFileSync(join(cwd, other.ledger.path!), 'utf8')).not.toContain(
+      'Contraste de la CLI',
+    );
+  });
+
+  it('separa incertidumbre actual de resultados pasados verificados al comparar opciones', () => {
+    historic('write', 'A');
+    historic('read', 'B');
+    const { ledger, choose, options } = recurring('read');
+    const before = readFileSync(join(cwd, ledger.path!), 'utf8');
+    for (const claim of [
+      'E2 coincide con M1; M2 describe otra operación y sus ventanas son inciertas.',
+      'E2 coincides with M1. M2 (write) had uncertain windows.',
+      'E2 favorece a M1. Las series previas de M2 fueron inciertas.',
+    ])
+      expect(() => choose('M1', claim)).toThrow(/verified favorable/);
+    for (const claim of [
+      'M1 tiene ventanas favorables. Las de hoy son inciertas.',
+      'M2 podría fallar. Sus resultados futuros son inciertos.',
+      'M2 no tuvo ventanas inciertas.',
+      'Si las ventanas de M2 fueran inciertas, me abstendría.',
+      'M1 fue favorable. M2 podría tener ventanas inciertas.',
+    ])
+      expect(precedentConflict(claim, options, new Map())).toBeUndefined();
+    expect(readFileSync(join(cwd, ledger.path!), 'utf8')).toBe(before);
+    expect(
+      choose('M1', 'E2 es lectura como M1. M2 fue escritura y su efecto hoy es incierto.').memory
+        ?.id,
+    ).toBe('M1');
+  });
+
+  it('distingue un empate inventado de una duda sobre si funcionará la intervención', () => {
+    historic('write', 'A');
+    historic('read', 'B');
+    const { choose } = recurring('read');
+    for (const claim of [
+      'E2 es lectura, pero M1 y M2 igualan la condición medida.',
+      'E2 es lectura. M1 y M2 coinciden con la condición actual.',
+      'M1 and M2 both match the observed condition. E2 is read.',
+    ])
+      expect(() => choose('none', claim)).toThrow(/may still abstain/);
+    expect(
+      choose(
+        'none',
+        'M1 y M2 coinciden en la señal general. E2 distingue la lectura, se desconoce el efecto.',
+      ).memory?.id,
+    ).toBe('none');
+  });
+
+  it('admite dos éxitos y exige el contraste de la operación actual, aunque el otro sea más reciente', () => {
+    historic('read', 'Ajustados los permisos de lectura. SECRETO_HISTÓRICO.');
+    historic('write', 'Repuesta la configuración del escritor.');
+    const { ledger, options, choose } = recurring('read');
+    expect(options.filter(eligible)).toHaveLength(2);
+    expect(options.map((o: { context: unknown }) => o.context)).toEqual([
+      { previous: ['write'], current: { value: 'read', evidence: 'E2' } },
+      { previous: ['read'], current: { value: 'read', evidence: 'E2' } },
+    ]);
+    const before = readFileSync(join(cwd, ledger.path!), 'utf8');
+    expect(ledger.injection()).toContain('M1=write, M2=read');
+    expect(ledger.injection()).not.toContain('mode is undetermined');
+    expect(() => choose('M1')).toThrow(/current and previous/);
+    expect(() => choose('M2', 'E2 coincide con M2.')).toThrow(/M1 and M2/);
+    expect(() => choose('M2', 'E2 es lectura. M2 fue escritura y M1 fue de lectura.')).toThrow(
+      /contradicts/,
+    );
+    expect(() => choose('M2', 'E2 records read. M2 (write), M1=read.')).toThrow(/contradicts/);
+    expect(readFileSync(join(cwd, ledger.path!), 'utf8')).toBe(before);
+    const result = choose('M2');
+    expect(result.memory?.id).toBe('M2');
+    expect(JSON.stringify(result.memory)).not.toContain('SECRETO_HISTÓRICO');
+    const report = readFileSync(join(cwd, ledger.path!), 'utf8');
+    expect(report).toContain('lectura denegada');
+    expect(report).toContain('escritura denegada');
+    expect(report).not.toContain('SECRETO_HISTÓRICO');
+  });
+  it.each(['open', 'execute', 'fetch', 'open for read or write', 'open /work/other and read'])(
+    'se abstiene cuando no hay coincidencia única (%s)',
+    (verb) => {
+      historic('write', 'Intervención a');
+      historic('read', 'Intervención b');
+      const { options, choose } = recurring(verb);
+      if (verb.includes('other')) {
+        expect(options).toHaveLength(0);
+        return;
+      }
+      expect(options.filter(eligible)).toHaveLength(2);
+      expect(() => choose('M1')).toThrow(/current and previous/);
+      expect(() => choose('M2')).toThrow(/current and previous/);
+      expect(choose('none', 'E2 no permite elegir con certeza entre M1 y M2.').memory?.id).toBe(
+        'none',
+      );
+    },
+  );
+  it('una única serie favorable condicionada no se aplica a una operación distinta', () => {
+    historic('read', 'Acceso verificado');
+    const { choose } = recurring('write');
+    expect(() => choose('M1')).toThrow(/current and previous/);
+    expect(choose('none', 'E2 muestra una escritura, M1 fue lectura.').memory?.id).toBe('none');
+  });
+  it('ni el recuento ni la antigüedad resuelven un empate real y la exclusión no muestra indicios', () => {
+    historic('read', 'Ajuste de permisos A');
+    historic('read', 'Ajuste de permisos A');
+    historic('read', 'Ajuste de permisos B');
+    const { options, choose } = recurring('read');
+    expect(options.map((o: { favorable: number }) => o.favorable)).toEqual([1, 2]);
+    for (const id of ['M1', 'M2']) expect(() => choose(id)).toThrow(/current and previous/);
+    const tied = choose('none', 'E2 muestra una lectura igual a la de M1 y M2.');
+    expect(readFileSync(join(cwd, '.stratum', 'incidents', tied.id + '.md'), 'utf8')).not.toContain(
+      'Contraste de la CLI',
+    );
+    const { ledger } = recurring('read', task + ' Sin usar la memoria de incidentes.');
+    expect(ledger.hasCaseMemory()).toBe(false);
+    expect(ledger.needsCaseHistory()).toBe(false);
+    expect(ledger.injection()).not.toContain('context.current');
+    expect(() => recall(ledger)).toThrow(/excluded/);
+    const out = JSON.parse(ledger.apply(final)).incident;
+    expect(out.memory).toBeUndefined();
+    expect(out.inquiry).toBeUndefined();
+  });
+  it('una recaída veta la opción aunque sea la única con el contexto correcto', () => {
+    historic('write', 'Corrección A');
+    historic('read', 'Corrección B');
+    historic('read', 'Corrección B', [up, down]);
+    const { options, choose } = recurring('read');
+    expect(options.filter(eligible)).toHaveLength(1);
+    expect(() => choose('M1')).toThrow(/relapses/);
+    expect(() => choose('M2')).toThrow(/current and previous/);
+    choose('none', 'E2 es lectura, M1 tuvo recaída y M2 era escritura.');
+  });
+  it('una quinta opción favorable oculta impide tratar una coincidencia como única', () => {
+    for (let i = 0; i < 5; i++) historic(i === 4 ? 'read' : 'write', 'Corrección ' + i);
+    const { options, choose } = recurring('read');
+    expect(options).toHaveLength(4);
+    expect(options[0].context.hidden).toBe(true);
+    expect(() => choose('M1')).toThrow(/current and previous/);
+    choose('none', 'E2 coincide pero el historial es parcial.');
+  });
+});
+
+describe('memoria de comprobaciones y ENOSPC (19.7)', () => {
+  const full = 'ENOSPC: cannot create /var/queue/job: No space left on device';
+  const finish = { ...final, text: 'H1 registra ENOSPC al crear una entrada.' };
+  const subject = (request = task) => {
+    const ledger = open(request);
+    capture(ledger, { message: full });
+    return ledger;
+  };
+  const disk = (mount = '/var/queue', availableBytes = 0, availableInodes = 100) => ({
+    mount,
+    totalBytes: 100000,
+    availableBytes,
+    inodes: 1000,
+    availableInodes: availableInodes + 1,
+  });
+  const bytes = { ...disk(), availableInodes: 800 };
+  const inodes = { ...disk(), availableBytes: 90000, availableInodes: 0 };
+  const normal = { ...bytes, availableBytes: 80000 };
+  function inspect(ledger: IncidentLedger, disks?: object[], target = 'local') {
+    const section = disks ? 'disks' : 'resources';
+    const resources = { cpuPercent: 12, availableMemoryBytes: 4000, memoryBytes: 5000 };
+    return ledger.capture(
+      { id: 'sample', name: 'sys_inspect', input: { target, sections: [section] } },
+      JSON.stringify({ tool: 'sys_inspect', target, ...(disks ? { disks } : { resources }) }),
+    );
+  }
+  function assess(
+    ledger: IncidentLedger,
+    metric: boolean,
+    refuted = false,
+    explanation = 'Fallo ENOSPC al escribir en el volumen.',
+  ) {
+    ledger.apply({
+      action: 'assess',
+      check: 'log_query',
+      text: explanation,
+      observations: [
+        { evidence: 'E1', text: 'Servicio failed.' },
+        { evidence: 'E2', text: 'ENOSPC en el registro.' },
+        ...(metric ? [{ evidence: 'E3', text: 'Medición del volumen.' }] : []),
+      ],
+      verdict: 'confirm',
+      reason: 'El registro y el estado coinciden.',
+    });
+    ledger.apply({
+      action: 'assess',
+      check: 'sys_inspect',
+      text: 'Saturación de memoria',
+      ...(refuted ? { observations: [{ evidence: 'E4', text: 'RAM disponible.' }] } : {}),
+      verdict: refuted ? 'refute' : 'defer',
+      reason: refuted ? 'Hay RAM libre en la muestra.' : 'Falta la muestra de memoria.',
+    });
+  }
+  function history(d: object, note?: string) {
+    const ledger = subject(task + ' Sin consultar el historial.');
+    inspect(ledger, [d]);
+    inspect(ledger);
+    assess(ledger, true, true);
+    const id = JSON.parse(ledger.apply(finish)).incident.id;
+    if (note) windows(id, note, [up, up]);
+    advance();
+    return id;
+  }
+  const both = () => {
+    history(inodes, 'Se corrigió la capacidad de metadatos.');
+    history(bytes, 'Se recuperó la capacidad de almacenamiento.');
+  };
+  const choose = (ledger: IncidentLedger, id: string, reason: string) =>
+    JSON.parse(ledger.apply({ ...finish, precedent: { id, reason } })).incident as Incident;
+
+  it('aprende una lectura útil antes de ver la métrica, sugiere postergar solo descartes repetidos y conserva los datos al compactar', () => {
+    history(inodes);
+    const once = subject();
+    const first = JSON.parse(once.apply({ action: 'history' }, '', true));
+    expect(first.inquiry).toEqual([
+      { evidence: 'E2', state: 'E1', check: 'disks', used: 1, ruledOut: 0 },
+    ]);
+    expect(first.checkPriority).not.toContain('resources');
+    history(bytes);
+    const ledger = subject();
+    expect(ledger.hasCaseMemory()).toBe(false);
+    expect(ledger.needsCaseHistory()).toBe(true);
+    const advice = JSON.parse(ledger.apply({ action: 'history' }, '', true));
+    expect(advice.inquiry).toEqual([
+      { evidence: 'E2', state: 'E1', check: 'disks', used: 2, ruledOut: 0 },
+      { evidence: 'E2', state: 'E1', check: 'resources', used: 0, ruledOut: 2 },
+    ]);
+    expect(advice.checkOrder).toEqual({ first: ['disks'], later: ['resources'] });
+    expect(advice.checkPriority).toContain('sys_inspect sections=["disks"]');
+    expect(advice.checkPriority).toContain('Only ruled out alternatives repeatedly');
+    expect(advice.checkPriority).toContain('Reuse the service error already observed.');
+    expect(ledger.needsCaseHistory()).toBe(false);
+    expect(ledger.injection()).not.toContain('EACCES');
+    const messages: Message[] = [{ role: 'user', content: task }];
+    ledger.preserveAfterCompaction(messages);
+    ledger.preserveAfterCompaction(messages);
+    expect(messages).toHaveLength(3);
+    const checkpoint = incidentPromptMessage(messages[2]!);
+    expect(JSON.parse(checkpoint.content!).inquiry).toEqual(advice.inquiry);
+    expect(inspect(ledger, [bytes])).toBe('E3');
+    expect(inspect(ledger)).toBe('E4');
+    expect(JSON.parse(ledger.apply({ action: 'history' })).checkPriority).toBeUndefined();
+    assess(ledger, true, true);
+    const row = JSON.parse(ledger.apply(finish)).incident;
+    expect(row.inquiry).toEqual(advice.inquiry);
+    expect(row.memory).toBeUndefined();
+    expect(readFileSync(join(cwd, ledger.path!), 'utf8')).toContain(
+      '## Comprobaciones en casos comparables',
+    );
+  });
+  it.each([
+    'El montaje de la cola tiene cero bytes libres y falló la creación.',
+    'No se pudo escribir porque quedan 0 bytes disponibles.',
+    'The volume has no free bytes.',
+  ])(
+    'indexa la condición medida aunque la hipótesis no repita el código del diario (%s)',
+    (claim) => {
+      const ledger = subject();
+      inspect(ledger, [bytes]);
+      assess(ledger, true, false, claim);
+      const id = JSON.parse(ledger.apply(finish)).incident.id;
+      const cause = readIndex(readIncident(cwd, id))?.causes[0];
+      expect(cause?.anchor).toMatchObject({
+        kind: 'enospc',
+        state: 'E1',
+        reading: 'E2',
+        context: { value: 'bytes', evidence: 'E3' },
+      });
+      expect(cause?.checks?.used).toEqual(['disks']);
+      windows(id, 'Recuperada capacidad de la cola.', [up, up]);
+      advance();
+      const next = subject();
+      inspect(next, [bytes]);
+      expect(recall(next).options[0]).toMatchObject({
+        favorable: 1,
+        context: { previous: ['bytes'] },
+      });
+    },
+  );
+  it.each([
+    [bytes, 'El servicio está fallando.'],
+    [bytes, 'Quedan 20 bytes libres.'],
+    [bytes, 'En el montaje hay 1,0 bytes libres.'],
+    [inodes, 'El volumen tiene cero bytes disponibles.'],
+  ] as const)(
+    'no permite que una cifra ajena o un síntoma suplanten al mecanismo de ENOSPC (%s, %s)',
+    (disk, claim) => {
+      const ledger = subject();
+      inspect(ledger, [disk]);
+      expect(() => assess(ledger, true, false, claim)).toThrow(/mecanismo/);
+      const pending = JSON.parse(ledger.apply({ action: 'status' })).incident as Incident;
+      expect(pending.entries.map((e) => e.action)).toEqual(['symptom']);
+      assess(ledger, true);
+      expect(JSON.parse(ledger.apply(finish)).status).toBe('closed');
+    },
+  );
+  it('el loop ofrece observe para completar una causa confirmada antes del cierre', async () => {
+    const ledger = subject();
+    inspect(ledger, [bytes]);
+    ledger.apply({
+      action: 'assess',
+      check: 'log_query',
+      text: 'ENOSPC en la cola.',
+      observations: [
+        { evidence: 'E2', text: 'Fallo en el diario.' },
+        { evidence: 'E3', text: 'Sin bytes libres.' },
+      ],
+      verdict: 'confirm',
+      reason: 'El fallo de escritura coincide con la medición.',
+    });
+    ledger.apply({
+      action: 'assess',
+      check: 'sys_inspect',
+      text: 'Fallo por falta de RAM.',
+      verdict: 'defer',
+      reason: 'Falta una muestra de memoria.',
+    });
+    expect(ledger.nextStep()).toContain('Usa observe');
+    const registry = new ToolRegistry();
+    registry.register(diagnosisTool);
+    const provider = new MockProvider([
+      makeToolCallRound('link', 'diagnosis', {
+        action: 'observe',
+        hypothesis: 'H1',
+        evidence: 'E1',
+        text: 'La unidad ha fallado.',
+      }),
+      makeToolCallRound('close', 'diagnosis', finish),
+    ]);
+    const sent = vi.spyOn(provider, 'complete');
+    const messages: Message[] = [
+      { role: 'system', content: 'Solo lectura.' },
+      { role: 'user', content: task },
+    ];
+    const loop = new ReactLoop(provider, registry, messages, config, 'mock', 32000, undefined, {
+      incidents: ledger,
+      env: createSessionEnv({ cwd, env: {} }),
+    });
+    const errors: string[] = [];
+    for await (const event of loop.run({
+      maxIterations: 2,
+      readOnly: true,
+      destructivePolicy: 'deny',
+    }))
+      if (event.type === 'tool_error') errors.push(event.error);
+    expect(errors).toEqual([]);
+    const offered = sent.mock.calls.map(
+      ([r]) =>
+        r.tools?.find((t) => t.function.name === 'diagnosis')?.function.parameters.properties,
+    );
+    expect(offered[0]).toMatchObject({
+      action: { enum: expect.arrayContaining(['observe']) },
+      hypothesis: expect.anything(),
+      evidence: expect.anything(),
+    });
+    expect(offered[1]).not.toHaveProperty('evidence');
+    expect(ledger.details()?.status).toBe('closed');
+    const id = ledger.details()!.id;
+    expect(readIndex(readIncident(cwd, id))?.causes[0]?.anchor).toMatchObject({
+      state: 'E1',
+      reading: 'E2',
+      context: { value: 'bytes', evidence: 'E3' },
+    });
+  });
+  it('conserva la medición del volumen afectado cuando el lector Linux incluye /run', () => {
+    both();
+    const ledger = subject();
+    const snapshot = parseUnixSystem(
+      `__stratum_disks__
+Filesystem 1024-blocks Used Available Capacity Mounted on
+tmpfs 1024 12 1012 2% /run
+/dev/sda1 20000 5000 15000 25% /
+/dev/sdb1 1000 1000 0 100% /var/queue
+__stratum_inodes__
+Filesystem Inodes IUsed IFree IUse% Mounted on
+tmpfs 200 11 189 6% /run
+/dev/sda1 4000 1000 3000 25% /
+/dev/sdb1 500 100 400 20% /var/queue
+__stratum_end__`,
+      'linux',
+      10,
+    );
+    expect(snapshot.disks).toContainEqual(expect.objectContaining({ mount: '/run' }));
+    inspect(ledger, snapshot.disks as object[]);
+    const current = recall(ledger).options[0].context.current;
+    expect(current).toEqual({ value: 'bytes', evidence: 'E3' });
+    assess(ledger, true);
+    expect(
+      choose(ledger, 'M1', 'E3 agota los bytes de M1, frente a los inodos de M2.').memory?.id,
+    ).toBe('M1');
+  });
+  it('pide distinguir bytes e inodos y revalida el historial después de recibir la E que decide', () => {
+    both();
+    const ledger = subject();
+    const initial = recall(ledger);
+    expect(initial.options.filter(eligible)).toHaveLength(2);
+    expect(initial.options[0].context.current).toBeUndefined();
+    inspect(ledger, [{ ...bytes, mount: '/' }, inodes]);
+    expect(ledger.needsCaseHistory()).toBe(true);
+    const now = recall(ledger);
+    expect(now.options[1].context).toEqual({
+      current: { value: 'inodes', evidence: 'E3' },
+      previous: ['inodes'],
+    });
+    expect(now.currentReadings).toContain('E3 · sin inodos disponibles y con bytes libres');
+    expect(ledger.injection()).toContain('M1=bytes, M2=inodes');
+    expect(ledger.injection()).not.toContain('No unique measured limit');
+    assess(ledger, true);
+    expect(() => choose(ledger, 'M1', 'E3 coincide con M1, a diferencia de M2.')).toThrow(
+      /current and previous/,
+    );
+    expect(() => choose(ledger, 'M2', 'E2 coincide con M2 y no con M1.')).toThrow(/distinguishing/);
+    expect(() => choose(ledger, 'M2', 'E3 da cero inodos, M2 (bytes) y M1 (inodos).')).toThrow(
+      /contradicts/,
+    );
+    const row = choose(ledger, 'M2', 'E3 coincide con los inodos de M2, M1 fue por bytes.');
+    expect(row.memory?.id).toBe('M2');
+    expect(row.inquiry).toHaveLength(2);
+    expect(incidentMemory(cwd, config, row.id).text).toContain('sin inodos disponibles');
+    expect(JSON.stringify(row.memory)).not.toContain('/var/queue');
+  });
+  it.each([
+    ['otra ruta', [{ ...bytes, mount: '/tmp' }]],
+    ['ambas reservas a cero', [{ ...inodes, availableBytes: 0 }]],
+    ['porcentaje redondeado a cero', [{ ...bytes, availableBytes: 1 }]],
+    ['otra reserva bajo presión', [{ ...bytes, availableInodes: 4 }]],
+    [
+      'más de doce montajes',
+      [bytes, ...Array.from({ length: 12 }, (_, i) => ({ ...normal, mount: '/var/m' + i }))],
+    ],
+    ['montaje duplicado', [bytes, bytes]],
+    ['inodos sin medir', [{ ...bytes, availableInodes: null }]],
+    ['volumen distinto al del incidente anterior', [{ ...inodes, mount: '/var' }]],
+    ['reserva normal del montaje más específico', [{ ...inodes, mount: '/' }, normal]],
+  ] as const)('no decide por %s', (_label, disks) => {
+    both();
+    const ledger = subject();
+    inspect(ledger, [...disks]);
+    recall(ledger);
+    assess(ledger, true);
+    for (const id of ['M1', 'M2'])
+      expect(() => choose(ledger, id, 'E3 coincide con M1 frente a M2.')).toThrow(
+        /current and previous/,
+      );
+    expect(choose(ledger, 'none', 'E2 no separa con certeza M1 de M2.').memory?.id).toBe('none');
+  });
+  it('registra una condición parcial para justificar la abstención y restaura solo referencias comprobables', () => {
+    both();
+    const ledger = subject();
+    inspect(ledger, [{ ...bytes, availableInodes: null }]);
+    const options = recall(ledger).options;
+    expect(options[0].context.examined).toBe('E3');
+    expect(options[0].context.current).toBeUndefined();
+    assess(ledger, true);
+    const row = choose(ledger, 'none', 'E3 no mide inodos. No basta para elegir M1 o M2.');
+    const restore = () =>
+      restoreIncident([
+        {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            { id: 'd', type: 'function', function: { name: 'diagnosis', arguments: '{}' } },
+          ],
+        },
+        {
+          role: 'tool',
+          name: 'diagnosis',
+          tool_call_id: 'd',
+          content: JSON.stringify({ incident: row }),
+        },
+      ]);
+    expect(restore()?.memory?.id).toBe('none');
+    const c = row.memory!.options[0]!.context!;
+    c.examined = 'E1';
+    expect(restore()).toBeUndefined();
+    c.examined = 'E3';
+    c.current = { evidence: 'E3', value: 'bytes' };
+    expect(restore()).toBeUndefined();
+    delete c.current;
+    row.inquiry![0]!.check = 'stats';
+    expect(restore()).toBeUndefined();
+  });
+
+  it('prioriza una comprobación una vez y respeta los avisos del lector incluso sin una muestra', () => {
+    history(inodes);
+    const ledger = subject();
+    const advice = JSON.parse(ledger.apply({ action: 'history' }, '', true));
+    expect(advice.inquiry).toHaveLength(1);
+    expect(advice.checkPriority).toContain('disks');
+    expect(ledger.nextStep()).toContain('history.inquiry');
+    ledger.capture(
+      { id: 'd', name: 'sys_inspect', input: { target: 'local', sections: ['disks'] } },
+      JSON.stringify({ tool: 'sys_inspect', target: 'local', warnings: ['disks unavailable'] }),
+    );
+    expect(JSON.parse(ledger.apply({ action: 'history' })).checkPriority).toBeUndefined();
+    expect(ledger.nextStep()).not.toContain('sections=["disks"]');
+    expect(ledger.nextStep()).not.toContain('history.inquiry');
+  });
+
+  it.each([
+    [
+      'resources',
+      'Out of memory: Killed process 101 (worker)',
+      'El sistema terminó el proceso por OOM.',
+    ],
+    ['gpu', 'CUDA out of memory', 'Falló la reserva de memoria de GPU.'],
+  ])(
+    'solo aprende la medida de %s si confirma presión cerca del error en el mismo host',
+    (check, message, cause) => {
+      const next = () => {
+        const ledger = open();
+        capture(ledger, { message });
+        return ledger;
+      };
+      const learn = (pressure: boolean) => {
+        const ledger = next();
+        const sample =
+          check === 'gpu'
+            ? { gpu: [{ id: 'gpu0', usedMiB: pressure ? 999 : 100, totalMiB: 1000 }] }
+            : {
+                resources: {
+                  cpuPercent: 12,
+                  memoryBytes: 1000,
+                  availableMemoryBytes: pressure ? 20 : 750,
+                },
+              };
+        ledger.capture(
+          { name: 'sys_inspect', id: 's', input: { target: 'local', sections: [check] } },
+          JSON.stringify({ tool: 'sys_inspect', target: 'local', ...sample }),
+        );
+        ledger.apply({
+          action: 'assess',
+          check: 'log_query',
+          text: cause,
+          observations: [
+            { evidence: 'E1', text: 'Servicio en fallo.' },
+            { evidence: 'E2', text: message },
+            {
+              evidence: 'E3',
+              text: pressure ? 'Margen de memoria bajo.' : 'La muestra posterior tiene margen.',
+            },
+          ],
+          verdict: 'confirm',
+          reason: 'El registro identifica el mecanismo.',
+        });
+        ledger.apply({
+          action: 'assess',
+          check: 'log_query',
+          text: 'Fallo de conectividad.',
+          verdict: 'defer',
+          reason: 'Falta una medida independiente.',
+        });
+        ledger.apply({ ...final, text: 'H1. ' + cause });
+        advance();
+      };
+      learn(false);
+      expect(next().needsCaseHistory()).toBe(false);
+      learn(true);
+      const ledger = next();
+      expect(ledger.hasCaseMemory()).toBe(false);
+      const advice = JSON.parse(ledger.apply({ action: 'history' }, '', true));
+      expect(advice.inquiry).toEqual([
+        { evidence: 'E2', state: 'E1', check, used: 1, ruledOut: 0 },
+      ]);
+      expect(advice.checkOrder).toEqual({ first: [check], later: [] });
+    },
+  );
+
+  it('mantiene la guía general de ENOSPC cuando no hay histórico y no inventa series', () => {
+    const ledger = subject();
+    expect(ledger.nextStep()).toContain('sections=["disks"]');
+    expect(ledger.needsCaseHistory()).toBe(false);
+    inspect(ledger, [inodes]);
+    expect(ledger.nextStep()).toContain('E1, E2, E3');
+    expect(ledger.hasCaseMemory()).toBe(false);
+  });
+
+  it('ignora muestras fuera de ventana, contradictorias y denegadas, sin reintentar', () => {
+    both();
+    const ledger = subject();
+    ledger.failed(
+      { name: 'sys_inspect', id: 's', input: { target: 'local', sections: ['disks'] } },
+      'Permission denied',
+    );
+    expect(JSON.parse(ledger.apply({ action: 'history' })).checkPriority).toBeUndefined();
+    advance(300001);
+    inspect(ledger, [inodes]);
+    expect(recall(ledger).options[0].context.current).toBeUndefined();
+    const mixed = subject();
+    inspect(mixed, [bytes]);
+    inspect(mixed, [inodes]);
+    expect(recall(mixed).options[0].context.current).toBeUndefined();
+    const off = subject(task + ' Sin usar la memoria de incidentes.');
+    expect(off.needsCaseHistory()).toBe(false);
+    expect(() => recall(off)).toThrow(/excluded/);
+    expect(off.injection()).not.toContain('history.inquiry');
   });
 });

@@ -14,6 +14,7 @@ import { redactText } from '../security/redact-output.js';
 import {
   memoryLines,
   describeOption,
+  eligible,
   comparisonReadings,
   type IncidentMemory,
 } from './incident-learning.js';
@@ -23,6 +24,8 @@ import { reviewLines } from '../agent/incident-review.js';
 import { dependencies } from '../agent/incident-dependencies.js';
 import { recoveryChecks } from '../agent/incident-remediation.js';
 import { signalNames } from '../agent/incident-signals.js';
+import { distinguishable, inquiryLines } from './incident-comparison.js';
+import { conditionName } from '../agent/incident-context.js';
 import { causeFooter } from './incident-knowledge.js';
 import { healthFooter } from './incident-health.js';
 import { workloadNames } from '../agent/diagnosis-scope.js';
@@ -52,12 +55,31 @@ function prose(value: string): string {
 function memoryDecision(memory: IncidentMemory, reads: ReadonlyMap<string, Evidence>) {
   const match = memory.options.find((o) => o.id === memory.id);
   const readings = comparisonReadings(memory.options, reads);
+  // Hacer visible una coincidencia medida aunque el agente se abstenga.
+  // Se calcula al presentar el resultado, sin alterar la decisión guardada.
+  const possible = memory.options.filter(eligible);
+  const shared = match
+    ? []
+    : possible.flatMap((o) => {
+        const current = o.context?.current;
+        if (!current || !reads.has(current.evidence) || !distinguishable(o, possible)) return [];
+        return [
+          '**Contraste de la CLI** · ' +
+            current.evidence +
+            ' y ' +
+            o.id +
+            ' comparten la condición «' +
+            conditionName[current.value] +
+            '». Se desconoce el efecto de esa intervención en el incidente actual.',
+        ];
+      });
   return [
     ...(readings.length ? ['**Lecturas actuales** · ' + readings.join(' · ')] : []),
     match
       ? '**Antecedente para revisar** · ' + describeOption(match)
       : '**Sin preferencia entre las intervenciones anteriores**',
     '**Valoración del agente** · ' + prose(memory.reason),
+    ...shared,
   ].join('\n\n');
 }
 function literal(text: string): string {
@@ -233,6 +255,15 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
               : ' · Sin solución registrada'),
         );
     }
+    if (incident.inquiry)
+      lines.push(
+        '',
+        '## Comprobaciones en casos comparables',
+        '',
+        'Los recuentos corresponden a informes anteriores. Las comprobaciones que ayudaron a descartar alternativas siguen disponibles si aparecen indicios nuevos.',
+        '',
+        ...inquiryLines(incident.inquiry),
+      );
     if (incident.memory)
       lines.push(
         '',

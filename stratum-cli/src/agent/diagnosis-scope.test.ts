@@ -11,6 +11,11 @@ import { configWithHost } from '../tools/ssh/ssh-test-utils.js';
 import { StratumConfigSchema } from '../config/schema.js';
 import { ToolRegistry } from '../tools/registry.js';
 import { diagnosisTool } from '../tools/infra/diagnosis.js';
+import { sysInspectTool } from '../tools/infra/system.js';
+import { logQueryTool } from '../tools/infra/logs.js';
+import { serviceStatusTool } from '../tools/infra/service.js';
+import { createExecTool } from '../tools/exec/exec.js';
+import { recallDecisionsTool } from '../tools/memory/recall-decisions.js';
 import { containerInspectTool, kubeInspectTool } from '../tools/infra/workloads.js';
 
 describe('destinos de diagnóstico', () => {
@@ -95,6 +100,31 @@ describe('destinos de diagnóstico', () => {
     expect(params).not.toHaveProperty('context');
     expect(tools[0]!.function.parameters.properties).toHaveProperty('context');
   });
+  it('ofrece assess sin duplicar la creación de hipótesis y permite completar las que sigan abiertas', () => {
+    const registry = new ToolRegistry();
+    registry.register(diagnosisTool);
+    const tools = registry.toToolSchemas();
+    const before = structuredClone(tools);
+    const request = 'Investiga en ssh:lab el fallo de api.service. Prepara el post mortem.';
+    const view = (canObserve = false, extra = '') =>
+      diagnosisSchemas(tools, diagnosisScope(request + extra), { active: true, canObserve })[0]!
+        .function.parameters.properties as Record<string, { enum: string[] }>;
+    const fresh = view();
+    expect(fresh.action!.enum).toEqual(
+      expect.arrayContaining(['assess', 'history', 'close', 'inconclusive']),
+    );
+    for (const action of ['hypothesis', 'observe', 'confirm', 'refute', 'defer'])
+      expect(fresh.action!.enum).not.toContain(action);
+    expect(fresh).not.toHaveProperty('evidence');
+    expect(fresh).not.toHaveProperty('hypothesis');
+    expect(fresh).toHaveProperty('observations.items.properties.evidence');
+    expect(fresh.verdict!.enum).toEqual(['confirm', 'refute', 'defer']);
+    expect(view(true).action!.enum).toContain('observe');
+    expect(view(true)).toHaveProperty('evidence');
+    expect(view(true)).toHaveProperty('hypothesis');
+    expect(view(false, ' Incluye un plan de reversión.')).toHaveProperty('hypothesis');
+    expect(tools).toEqual(before);
+  });
   it('solo ofrece la elección de antecedentes tras la recuperación y respeta la exclusión del operador', () => {
     const registry = new ToolRegistry();
     registry.register(containerInspectTool);
@@ -102,7 +132,7 @@ describe('destinos de diagnóstico', () => {
     const tools = registry.toToolSchemas();
     const before = structuredClone(tools);
     const request = 'Analiza el contenedor Docker web en local y redacta el post mortem.';
-    const view = (recall: boolean, extra = '') =>
+    const view = (recall: boolean | 'context', extra = '') =>
       diagnosisSchemas(tools, diagnosisScope(request + extra), { active: true, recall })[1]!
         .function.parameters.properties as Record<string, { enum: string[] }>;
     expect(view(false).action!.enum).not.toContain('symptom');
@@ -123,8 +153,59 @@ describe('destinos de diagnóstico', () => {
       description: expect.stringMatching(/health checks/),
     });
     expect(view(true).precedent).toBeDefined();
+    expect(view('context').precedent).toMatchObject({
+      description: expect.stringMatching(/unique favorable M/),
+    });
+    expect(view('context', ' Sin historial.').precedent).toBeUndefined();
     expect(tools).toEqual(before);
   });
+  it('guía el post mortem de una unidad por los lectores que dejan evidencias comparables', () => {
+    const registry = new ToolRegistry();
+    registry.register(createExecTool(configWithHost('lab', 22)));
+    registry.register(recallDecisionsTool);
+    registry.register(diagnosisTool);
+    registry.register(serviceStatusTool);
+    registry.register(logQueryTool);
+    registry.register(sysInspectTool);
+    const tools = registry.toToolSchemas();
+    const before = structuredClone(tools);
+    const request =
+      'En ssh:lab el servicio cola@azul.service ha dejado de responder. Investiga y redacta el post mortem sin modificar nada.';
+    const view = (prompt: string, offered = tools) =>
+      diagnosisSchemas(offered, diagnosisScope(prompt), { active: true });
+    for (const suffix of ['', ' Sin usar la memoria de incidentes.']) {
+      const shown = view(request + suffix);
+      expect(shown.map((t) => t.function.name).sort()).toEqual([
+        'diagnosis',
+        'log_query',
+        'service_status',
+        'sys_inspect',
+      ]);
+      const sys = shown.find((t) => t.function.name === 'sys_inspect')!;
+      expect(sys.function.description).toMatch(/ENOSPC.*disks/);
+      expect(sys.function.parameters).toEqual(tools.at(-1)!.function.parameters);
+      const diagnosis = shown.find((t) => t.function.name === 'diagnosis')!;
+      expect(diagnosis.function.parameters.properties).toMatchObject({
+        check: { enum: expect.not.arrayContaining(['exec']) },
+      });
+    }
+    for (const prompt of [
+      request.replace('post mortem', 'informe'),
+      request + ' Ejecuta df -i /var.',
+      request + ' Usa exec para comprobar el reloj.',
+      request + ' Comprueba también api.service.',
+    ])
+      expect(view(prompt).map((t) => t.function.name)).toContain('exec');
+    expect(
+      view(request + ' Consulta también las decisiones del proyecto.').map((t) => t.function.name),
+    ).toContain('recall_decisions');
+    expect(view(request, tools.slice(0, -1)).map((t) => t.function.name)).toContain('exec');
+    expect(
+      veto(request, { target: 'ssh:lab', command: 'systemctl restart cola@azul.service' }, 'exec'),
+    ).toBeTruthy();
+    expect(tools).toEqual(before);
+  });
+
   it('distingue la falta de RAM de la exclusión de antecedentes', () => {
     for (const symptom of [
       'Se quedó sin memoria.',

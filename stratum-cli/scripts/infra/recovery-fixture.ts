@@ -94,16 +94,17 @@ export async function dockerEnv() {
   return { DOCKER_CONTEXT: '', DOCKER_HOST: endpoint };
 }
 
-export async function makeFixture(fault: Fault, signal: AbortSignal, lifetimeSeconds = 600) {
-  signal.throwIfAborted();
+// Ambos laboratorios usan la misma imagen sin red ni montajes del anfitrión.
+export async function startWorker(
+  env: Awaited<ReturnType<typeof dockerEnv>>,
+  lifetimeSeconds: number,
+  worker: string,
+  prefix: string,
+  smallQueue: boolean,
+) {
   if (!Number.isInteger(lifetimeSeconds) || lifetimeSeconds < 60 || lifetimeSeconds > 7200)
     throw Error('Duración del laboratorio fuera del límite de 60 a 7200 segundos.');
-  const env = await dockerEnv();
-  const recipe = faults[fault];
-  // En un caso el operador deja una comprobación de puerto que pasa
-  // mientras la aplicación sigue devolviendo 503 y registrando errores.
-  const livenessOnly = fault === 'permission';
-  const name = 'stratum-194-' + randomUUID().slice(0, 12);
+  const name = prefix + randomUUID().slice(0, 12);
   const docker = (args: string[]) => execa('docker', args, { env, timeout: 20000 });
   const { stdout: id } = await docker([
     'run',
@@ -123,7 +124,13 @@ export async function makeFixture(fault: Fault, signal: AbortSignal, lifetimeSec
     '--log-driver=local',
     '--log-opt=max-size=1m',
     '--log-opt=max-file=2',
-    ...['/work', '/queue'].map((p) => `--tmpfs=${p}:rw,noexec,nosuid,nodev,size=1m,mode=1777`),
+    ...['/work', '/queue'].map(
+      (p) =>
+        '--tmpfs=' +
+        p +
+        ':rw,noexec,nosuid,nodev,size=1m,mode=1777' +
+        (p === '/queue' && smallQueue ? ',nr_inodes=12' : ''),
+    ),
     '--health-cmd',
     `if [ -f /work/port-only ]; then nc -z -w 1 127.0.0.1 8080; else test "$(wget -q -T 1 -O - ${url})" = ok; fi`,
     '--health-interval=1s',
@@ -136,13 +143,40 @@ export async function makeFixture(fault: Fault, signal: AbortSignal, lifetimeSec
     String(lifetimeSeconds),
     'sh',
     '-c',
-    service,
+    worker,
   ]);
   if (!/^[a-f0-9]{64}$/.test(id)) throw Error('ID de contenedor no reconocido.');
   const cleanup = async () => {
-    await docker(['rm', '--force', id]);
+    // Al salir por su propio límite, --rm puede haberse adelantado.
+    const result = await execa('docker', ['rm', '--force', id], {
+      env,
+      timeout: 20000,
+      reject: false,
+    });
+    if (
+      result.failed &&
+      !/No such container|removal of container .* already in progress/i.test(result.stderr)
+    )
+      throw Error('Docker no pudo retirar el contenedor del laboratorio ' + id);
   };
   const exec = (command: string) => docker(['exec', id, 'sh', '-ec', 'cd /work && ' + command]);
+  return { name, id, cleanup, exec, docker };
+}
+
+export async function makeFixture(fault: Fault, signal: AbortSignal, lifetimeSeconds = 600) {
+  signal.throwIfAborted();
+  const env = await dockerEnv();
+  const recipe = faults[fault];
+  // En un caso el operador deja una comprobación de puerto que pasa
+  // mientras la aplicación sigue devolviendo 503 y registrando errores.
+  const livenessOnly = fault === 'permission';
+  const { name, id, cleanup, exec, docker } = await startWorker(
+    env,
+    lifetimeSeconds,
+    service,
+    'stratum-194-',
+    false,
+  );
   const check = async (healthy: boolean, expectedProbe = healthy, expected = recipe) => {
     const deadline = Date.now() + 25000;
     let state: string;

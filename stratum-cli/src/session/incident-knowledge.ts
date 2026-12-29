@@ -5,6 +5,13 @@ import { z } from 'zod';
 import type { StratumConfig } from '../config/schema.js';
 import type { Evidence, Incident } from '../agent/incident.js';
 import { signalKindSchema, signalNames, type SignalKind } from '../agent/incident-signals.js';
+import {
+  checkHistory,
+  checksSchema,
+  distinction,
+  distinguish,
+  diskReading,
+} from '../agent/incident-context.js';
 import { cleanText } from '../security/diagnosis-text.js';
 import { archiveDirectory, readLocalFile, type LocalReport } from './incident-archive.js';
 import { healthIndex, healthResources, type HealthItem } from './incident-health.js';
@@ -24,9 +31,10 @@ const anchor = eventKey
     reading: evidenceId,
     state: evidenceId,
     observedAt: z.string().datetime(),
+    context: distinction.optional(),
   })
   .strict();
-export type SignalAnchor = z.infer<typeof anchor> & { resource: HealthItem };
+export type SignalAnchor = z.infer<typeof anchor> & { resource: HealthItem; examined?: string };
 const indexSchema = z
   .object({
     id: idSchema,
@@ -39,6 +47,7 @@ const indexSchema = z
             hypothesis: hSchema,
             keys: z.array(eventKey).max(10),
             anchor: anchor.optional(),
+            checks: checksSchema.optional(),
           })
           .strict(),
       )
@@ -144,13 +153,14 @@ export function activeSignals(reads: Evidence[]): SignalAnchor[] {
       facts: read.facts,
       origin: logOrigin(read, reads),
       id: read.id,
+      read,
     }));
     if (
       sources.some(({ facts, origin }) => !facts || facts.invalidTime || facts.omitted || !origin)
     )
       return [];
     const signals = sources
-      .flatMap(({ facts, origin, id }) => {
+      .flatMap(({ facts, origin, id, read }) => {
         if (!facts || !origin) return [];
         const specific = facts.signals.some((r) => !r.sample && tags[r.kind]);
         return facts.signals.flatMap((s) => {
@@ -166,6 +176,8 @@ export function activeSignals(reads: Evidence[]): SignalAnchor[] {
               reading: id,
               state: resource.evidence,
               resource,
+              context: distinguish(s, read, reads),
+              examined: diskReading(s, read, reads),
             },
           ];
         });
@@ -183,8 +195,32 @@ export function activeSignals(reads: Evidence[]): SignalAnchor[] {
       )
     )
       return [];
+    if (
+      signals.some(
+        (s) =>
+          s.observedAt === latest.observedAt &&
+          (s.context?.value !== latest.context?.value ||
+            s.context?.volume !== latest.context?.volume),
+      )
+    )
+      latest.context = undefined;
     return [latest];
   });
+}
+
+// El agente puede describir el contador agotado sin repetir el código
+// POSIX. «bytes» por sí solo no identifica un fallo. Exigir el registro
+// fechado, el estado y la medición del volumen de esa misma hipótesis.
+function measuredByteExhaustion(signal: SignalAnchor, claim: string, linked: Evidence[]) {
+  if (signal.kind !== 'enospc' || signal.context?.value !== 'bytes') return false;
+  return (
+    [signal.state, signal.reading, signal.context.evidence].every((id) =>
+      linked.some((e) => e.id === id),
+    ) &&
+    /\b(?:(?:cero|sin|(?<![.,])0) bytes (?:libres|disponibles)|(?:no|zero|(?<![.,])0) (?:(?:free|available) bytes|bytes (?:free|available))|bytes agotados|agotamiento de bytes)\b/i.test(
+      claim,
+    )
+  );
 }
 
 // Una explicación genérica previa a las medidas no puede absorber un error
@@ -193,15 +229,30 @@ export function vagueWorkloadCause(reads: Evidence[], hypothesis: string) {
   if (
     !reads.length ||
     !reads.every((e) =>
-      ['container_inspect', 'k8s_inspect', 'service_status', 'log_query'].includes(e.tool),
+      ['container_inspect', 'k8s_inspect', 'service_status', 'log_query', 'sys_inspect'].includes(
+        e.tool,
+      ),
     ) ||
     healthResources(reads).length !== 1
   )
     return;
   const [signal] = activeSignals(reads);
   if (!signal || !['permission', 'readOnly', 'missing', 'enospc'].includes(signal.kind)) return;
+  const samples = reads.filter((r) => r.tool === 'sys_inspect');
+  // Con otras mediciones la hipótesis podría estar probando otra causa.
   if (
-    tags[signal.kind]?.test(hypothesis) &&
+    samples.length &&
+    (signal.kind !== 'enospc' ||
+      !signal.context ||
+      samples.some(
+        (r) =>
+          r.id !== signal.context?.evidence ||
+          r.facts?.signals.some((s) => !['disk', 'inodes'].includes(s.kind)),
+      ))
+  )
+    return;
+  if (
+    (tags[signal.kind]?.test(hypothesis) || measuredByteExhaustion(signal, hypothesis, reads)) &&
     !/\b(?:crash ?loop|OOM(?:Killed)?|reinici\w*)\b.{0,45}\b(?:o|or)\b/i.test(hypothesis)
   )
     return;
@@ -210,7 +261,7 @@ export function vagueWorkloadCause(reads: Evidence[], hypothesis: string) {
     signal.reading +
     ' (' +
     signalNames[signal.kind] +
-    '). No confirmes una lista de explicaciones posibles. Si hay una hipótesis genérica abierta, aplázala con defer y crea un assess con el mecanismo medido en text y ambas lecturas.'
+    '). No confirmes una lista de explicaciones posibles. Si hay una hipótesis genérica abierta, aplázala con defer y crea un assess con el mecanismo medido en text y todas las lecturas que lo acreditan.'
   );
 }
 
@@ -228,6 +279,10 @@ export function causeIndex(incident: Incident) {
         for (const key of keysFor(e.evidence, claim, reads))
           distinct.set(key.scope + key.kind, key);
       }
+      const linked = entries.flatMap((e) => e.evidence ?? []);
+      for (const signal of signals)
+        if (measuredByteExhaustion(signal, claim, linked))
+          distinct.set(signal.scope + signal.kind, { kind: signal.kind, scope: signal.scope });
       const keys = [...distinct.values()];
       const matches = signals.filter(
         (s) =>
@@ -235,6 +290,11 @@ export function causeIndex(incident: Incident) {
           [s.state, s.reading].every((id) => entries.some((e) => e.evidence?.id === id)),
       );
       const hit = matches.length === 1 ? matches[0] : undefined;
+      // Una medición de otro veredicto no acredita esta causa.
+      const context =
+        hit?.context && entries.some((e) => e.evidence?.id === hit.context!.evidence)
+          ? hit.context
+          : undefined;
       if (hit && keys.length > 10) {
         const index = keys.findIndex((k) => k.kind === hit.kind && k.scope === hit.scope);
         if (index >= 10) keys.unshift(...keys.splice(index, 1));
@@ -250,7 +310,9 @@ export function causeIndex(incident: Incident) {
                 state: hit.state,
                 reading: hit.reading,
                 observedAt: hit.observedAt,
+                ...(context ? { context } : {}),
               },
+              checks: checkHistory(incident, { ...hit, context }, v.hypothesis!),
             }
           : {}),
       };
@@ -285,8 +347,27 @@ export function readIndex(report: LocalReport): Index | undefined {
       new Set(parsed.causes.map((c) => c.hypothesis)).size === parsed.causes.length &&
       parsed.causes.every(
         (c) =>
-          !c.anchor ||
-          (c.anchor.observedAt <= parsed.at &&
+          (!c.anchor && !c.checks) ||
+          (!!c.anchor &&
+            c.anchor.observedAt <= parsed.at &&
+            (!c.checks ||
+              c.checks.used.every(
+                (check) =>
+                  (check === 'disks' &&
+                    c.anchor!.kind === 'enospc' &&
+                    !!c.anchor!.context?.volume) ||
+                  (check === 'resources' && c.anchor!.kind === 'oom') ||
+                  (check === 'gpu' && c.anchor!.kind === 'gpuMemory'),
+              )) &&
+            (!c.anchor.context ||
+              (c.anchor.kind === 'permission' &&
+                c.anchor.context.evidence === c.anchor.reading &&
+                !c.anchor.context.volume &&
+                ['read', 'write', 'execute'].includes(c.anchor.context.value)) ||
+              (c.anchor.kind === 'enospc' &&
+                !!c.anchor.context.volume &&
+                ![c.anchor.reading, c.anchor.state].includes(c.anchor.context.evidence) &&
+                ['bytes', 'inodes'].includes(c.anchor.context.value))) &&
             c.anchor.reading !== c.anchor.state &&
             c.keys.some((k) => k.kind === c.anchor!.kind && k.scope === c.anchor!.scope)),
       )

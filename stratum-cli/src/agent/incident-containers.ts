@@ -6,8 +6,7 @@ const explanations = {
   enospc:
     'ENOSPC prevents writes. It does not distinguish free bytes, quota, inodes or host capacity.',
   missing: 'ENOENT identifies a missing file or path component. Its deployment history is unknown.',
-  permission:
-    'Access denied at the reported operation. Ownership, policy and the required permission are not measured.',
+  permission: 'Access denied at the reported operation. Ownership and policy are unknown.',
   readOnly:
     'The attempted write hit a read-only filesystem. The mount configuration and other paths are unknown.',
   oom: 'The victim is not necessarily the memory consumer.',
@@ -47,7 +46,20 @@ export function containerNextStep(incident: Incident, reads: Evidence[], hypothe
       );
     return;
   }
-  if (hypotheses.some((h) => h.verdict === 'confirm')) return;
+  const alternative =
+    state.facts.docker.oomKilled === false
+      ? ' A testable alternative is an OOM kill of this process. ' +
+        state.id +
+        ' reports oomKilled=false. Restrict a refutation to that process. Broader pressure stays unverified.'
+      : '';
+  if (hypotheses.some((h) => h.verdict === 'confirm')) {
+    if (alternative && !hypotheses.some((h) => h.verdict === 'defer' || h.verdict === 'refute'))
+      return (
+        'Assess one distinct alternative with action=assess, text, check=container_inspect, observations, verdict and reason. Omit hypothesis.' +
+        alternative
+      );
+    return;
+  }
   const pair =
     prefix +
     `For a new H call assess directly with text, check=container_inspect, observations [{"evidence":"${state.id}","text":"state"},{"evidence":"${log.id}","text":"error"}], verdict and reason. Omit hypothesis. Write the measured facts in place of state and error. `;
@@ -69,15 +81,38 @@ export function containerNextStep(incident: Incident, reads: Evidence[], hypothe
       ' Health is a symptom. Use verdict="defer" with both readings and explain the missing check. Then inconclusive. The context was already measured. Do not query it again. A stats snapshot alone cannot explain the outage.'
     );
   }
-  const specific = log.facts.signals
+  const errors = log.facts.signals
     .filter((s) => Object.hasOwn(explanations, s.kind))
-    .sort((a, b) => (b.last ?? b.at).localeCompare(a.last ?? a.at))
-    .at(0);
+    .sort((a, b) => (b.last ?? b.at).localeCompare(a.last ?? a.at));
+  const specific = errors[0];
+  const at = specific?.last ?? specific?.at;
+  const subsequent = at && log.facts.signals.some((s) => !s.sample && (s.last ?? s.at) > at);
+  const operation =
+    specific?.access &&
+    !log.facts.invalidTime &&
+    !log.facts.omitted &&
+    errors.every((s) => (s.last ?? s.at) !== at || s.access === specific.access)
+      ? specific.access
+      : undefined;
   if (specific)
     return (
       pair +
       explanations[specific.kind as keyof typeof explanations] +
-      ' Name the specific measured error in assess.text. Log counts measure log entries, never traffic volume. Test an alternative with these same readings. For recovery require new passing health checks and no recurring errors.'
+      (specific.kind === 'permission' && specific.fileKey
+        ? ' Distinguish a process denied file access from an application refusing a user request. Latest access failure in ' +
+          log.id +
+          ' at ' +
+          at +
+          ': ' +
+          (operation ?? 'mode undetermined') +
+          '. State this in the hypothesis and closing text. Do not mix earlier attempts with the latest one.'
+        : '') +
+      (subsequent
+        ? ' There is a later signal in the same log. Separate it by time. Continuity of this mechanism is unverified.'
+        : '') +
+      ' Name the specific error in assess.text. Log counts measure log entries, never traffic volume. Test one alternative with a separate assess using the same readings.' +
+      alternative +
+      ' For recovery require new passing health checks and no recurring errors.'
     );
 }
 

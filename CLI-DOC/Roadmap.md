@@ -43,6 +43,7 @@ Otros pendientes sin fecha
 | CLI 19.4 | [Verificación de recuperación en Docker](../stratum-cli/docs/diagnosis.md#verificar-la-recuperación-en-docker), decisiones según las evidencias, detección de repeticiones y laboratorio con averías reales. Pendiente de publicación |
 | CLI 19.5 | [Seguimiento en local y por SSH](../stratum-cli/docs/diagnosis.md#seguimiento-de-servicios-contenedores-y-pods) de servicios, contenedores Docker y pods, detección de recaídas, post mortem con intervenciones y laboratorio de fallos encadenados. Pendiente de publicación |
 | CLI 19.6 | [Seguimiento prolongado y memoria de intervenciones](../stratum-cli/docs/diagnosis.md#seguimiento-prolongado-y-memoria-de-intervenciones). Series reanudables, correlación con incidencias anteriores y contraste de resultados favorables, fallos y recaídas en solo lectura. Pendiente de publicación |
+| CLI 19.7 | [Memoria aplicada al razonamiento](../stratum-cli/docs/diagnosis.md#memoria-aplicada-al-razonamiento). Priorización de comprobaciones, comparación de intervenciones favorables y evaluación pareada con y sin archivo de incidentes. Pendiente de publicación |
 | CLI 20.1 | Lecturas de Docker, Podman y Kubernetes en el contexto activo. Pendiente de publicación |
 | Desktop D0–D7 y modo Código | Aplicación, ficheros, retención, ajustes, integración con el SO y actualizaciones. M12 retiró el sidecar |
 | M0–M12 | Protocolo, daemon, sesiones entre clientes, aprobación, pausa, continuidad y memoria de sesión |

@@ -1,5 +1,14 @@
 import { z } from 'zod';
 import { decisionSchema, optionId } from '../tools/infra/diagnosis.js';
+import { conditionName, type Distinction, type Checks } from '../agent/incident-context.js';
+import {
+  comparison,
+  comparisonSchema,
+  describeComparison,
+  learnChecks,
+  inquiryLines,
+  peers,
+} from './incident-comparison.js';
 import { signalKindSchema, signalNames } from '../agent/incident-signals.js';
 import type { StratumConfig } from '../config/schema.js';
 import type { Evidence } from '../agent/incident.js';
@@ -18,7 +27,7 @@ import { validSequence } from './incident-series.js';
 // El texto libre de una intervención no sale del archivo local. La etiqueta
 // es orientativa. Dos notas distintas NO se agrupan por compartir etiqueta.
 const categories = {
-  access: 'permisos o acceso de lectura',
+  access: 'permisos de acceso',
   file: 'reposición de un fichero o ruta',
   capacity: 'capacidad o espacio disponible',
   rollback: 'vuelta a una versión anterior',
@@ -32,7 +41,7 @@ function category(text: string): Category {
   const hints: [Category, RegExp][] = [
     [
       'access',
-      /\b(?:permisos?|propietario|acceso de lectura|permissions?|ownership|read access)\b/i,
+      /\b(?:permisos?|propietario|acceso de (?:lectura|escritura|ejecución)|permissions?|ownership|(?:read|write|execute) access)\b/i,
     ],
     ['file', /\b(?:archivo|fichero|ruta|file|path)\b/i],
     ['capacity', /\b(?:espacio|capacidad|cuota|inodos?|space|capacity|quota|inodes?)\b/i],
@@ -50,6 +59,7 @@ const optionSchema = z
   .object({
     id: optionId,
     kind: signalKindSchema,
+    context: comparisonSchema.optional(),
     category: z.enum(Object.keys(categories) as [Category, ...Category[]]),
     evidence: evidenceId,
     state: evidenceId,
@@ -107,7 +117,8 @@ export function describeOption(o: MemoryOption) {
     o.relapsed +
     ' · sin verificar ' +
     o.uncertain +
-    (o.unlinked ? ' (' + o.unlinked + ' sin causa vinculada)' : '')
+    (o.unlinked ? ' (' + o.unlinked + ' sin causa vinculada)' : '') +
+    (o.context ? describeComparison(o.context) : '')
   );
 }
 
@@ -138,6 +149,8 @@ interface Link {
   hypothesis: string;
   at: string;
   signal: SignalAnchor;
+  previousContext?: Distinction;
+  checks?: Checks;
 }
 type Candidate = Omit<Link, 'hypothesis'> & { hypothesis?: string };
 function linksFor(report: LocalReport, signals: SignalAnchor[], self = false): Candidate[] {
@@ -167,7 +180,14 @@ function linksFor(report: LocalReport, signals: SignalAnchor[], self = false): C
     const key = legacy ? cause?.keys[0] : cause?.anchor;
     if (!cause) return [candidate];
     if (key?.kind !== signal.kind || key.scope !== signal.scope) return [];
-    return [{ ...candidate, hypothesis: cause.hypothesis }];
+    return [
+      {
+        ...candidate,
+        hypothesis: cause.hypothesis,
+        previousContext: cause.anchor?.context,
+        checks: cause.checks,
+      },
+    ];
   });
 }
 
@@ -228,6 +248,7 @@ interface Group {
   signal: SignalAnchor;
   description: string;
   episodes: Episode[];
+  contexts: (Distinction | undefined)[];
   unlinked: { incident: string; at: string; series?: string }[];
 }
 function describeGroup(
@@ -313,15 +334,21 @@ export function learnInterventions(
           ?.unlinked.push({ incident: link.id, at: row.startedAt, series: row.series });
         continue;
       }
-      const group = groups.get(key) ?? {
+      const group: Group = groups.get(key) ?? {
         signal: link.signal,
         description,
         episodes: [],
+        contexts: [],
         unlinked: [],
       };
-      group.episodes.push(
-        episode({ ...link, hypothesis: link.hypothesis }, history, row, partial.size > 0),
+      const part = episode(
+        { ...link, hypothesis: link.hypothesis },
+        history,
+        row,
+        partial.size > 0,
       );
+      group.episodes.push(part);
+      if (part.result === 'favorable') group.contexts.push(link.previousContext);
       groups.set(key, group);
     }
   }
@@ -336,8 +363,26 @@ export function learnInterventions(
     if (favorable) selected[3] = favorable;
   }
   const options = selected.map(describeGroup);
+  const viable = options.filter(eligible);
+  const omitted = all
+    .filter((g) => !selected.includes(g))
+    .map(describeGroup)
+    .filter(eligible);
+  for (const [i, option] of options.entries()) {
+    if (!eligible(option)) continue;
+    const group = selected[i]!;
+    const context = comparison(
+      group.signal.context,
+      group.contexts,
+      peers(option, viable).length > 1,
+      peers(option, omitted).length > 0,
+      group.signal.examined,
+    );
+    if (context) option.context = context;
+  }
   return {
     options,
+    inquiry: partial.size ? undefined : learnChecks(links, self),
     partial: !!partial.size,
     matches: links.map((l) => ({
       incident: l.id,
@@ -362,10 +407,15 @@ export function recallInterventions(
   reports: LocalReport[],
   signals: SignalAnchor[],
 ) {
-  const { options, partial, omitted, matches } = learnInterventions(cwd, config, reports, signals);
+  const { options, partial, omitted, matches, inquiry } = learnInterventions(
+    cwd,
+    config,
+    reports,
+    signals,
+  );
   // Única proyección hacia el modelo. Sin etiquetas libres, descripciones,
   // comandos, logs, huellas ni instrucciones de otro incidente.
-  return { matches, summary: options.length ? { options, partial, omitted } : undefined };
+  return { matches, inquiry, summary: options.length ? { options, partial, omitted } : undefined };
 }
 
 const outcomes = {
@@ -393,6 +443,15 @@ export function comparisonReadings(
         facts?.workloadRead === 'notReady' ? 'pod sin disponibilidad' : 'fallo observado en el pod',
       );
     if (reads.has(o.evidence)) values.set(o.evidence, signalNames[o.kind]);
+    const measured = o.context?.examined;
+    if (measured && reads.has(measured))
+      values.set(measured, 'medición sin distinción concluyente entre bytes e inodos');
+    const now = o.context?.current;
+    if (now && reads.has(now.evidence))
+      values.set(
+        now.evidence,
+        (now.evidence === o.evidence ? signalNames[o.kind] + ', ' : '') + conditionName[now.value],
+      );
   }
   return [...values].map(([id, fact]) => id + ' · ' + fact);
 }
@@ -415,6 +474,45 @@ export function interventionData(
   };
 }
 
+/** Vista del modelo. La observación de hoy se presenta una sola vez,
+ * separada del pasado. Repetirla junto a cada M induce falsos empates.
+ * La traza y el informe conservan la procedencia completa. */
+export function promptInterventions(data: ReturnType<typeof interventionData>) {
+  if (!data?.options.some((o) => o.context)) return data;
+  const observed = new Map<string, { condition: string; evidence: string }>();
+  const options = data.options.map((o) => {
+    const c = o.context;
+    if (c)
+      observed.set(o.evidence, {
+        condition: c.current?.value ?? 'unknown',
+        evidence: c.current?.evidence ?? c.examined ?? o.evidence,
+      });
+    return {
+      id: o.id,
+      signal: o.evidence,
+      category: o.label,
+      previousConditions: c?.previous,
+      incomplete: c?.incomplete,
+      hidden: c?.hidden,
+      favorable: o.favorable,
+      favorableWindows: o.favorableWindows,
+      failed: o.failed,
+      relapsed: o.relapsed,
+      uncertain: o.uncertain,
+      unlinked: o.unlinked,
+    };
+  });
+  return {
+    currentReadings: data.currentReadings,
+    observedBySignal: Object.fromEntries(observed),
+    options,
+    partial: data.partial,
+    omitted: data.omitted,
+    units:
+      'E is current. M is historical. Each favorable series has at least two verified windows (favorableWindows). Current probes cannot change past outcomes or prove a fix.',
+  };
+}
+
 /** Consulta del operador sin red. Incluye las comprobaciones del propio
  * informe además de los precedentes, separadas por id de incidente. */
 export function incidentMemory(cwd: string, config: StratumConfig, id: string) {
@@ -434,6 +532,8 @@ export function incidentMemory(cwd: string, config: StratumConfig, id: string) {
     'Asociaciones temporales de la misma carga y señal. No demuestran causalidad ni autorizan cambios.',
     'Las opciones M se numeran para esta consulta. Para comparar con el informe usa el incidente y la fecha de inicio.',
   ];
+  if (result.inquiry)
+    lines.push('', 'Comprobaciones de investigaciones anteriores', ...inquiryLines(result.inquiry));
   if (result.partial)
     lines.push('Archivo parcial. Se excluye toda preferencia por una intervención.');
   if (!signals.length)

@@ -146,6 +146,8 @@ stratum incidents list
 
 La CLI activa la política de solo lectura y guarda el informe en `.stratum/incidents/` del proyecto local. En chat, usa `/profile infra` y `/diagnose <síntoma y destino>`. Para investigar el equipo actual, indica `local`. La [guía de diagnóstico](docs/diagnosis.md) explica cómo verificar la evidencia, reanudar una investigación y [comprobar la recuperación local o por SSH](docs/diagnosis.md#seguimiento-de-servicios-contenedores-y-pods).
 
+Al pedir otro post mortem en el mismo proyecto, Stratum [compara los incidentes](docs/diagnosis.md#memoria-aplicada-al-razonamiento) y sugiere qué medir primero. Si dos intervenciones funcionaron en ocasiones anteriores, contrasta las condiciones actuales antes de destacar una para revisión. Puedes excluir el archivo añadiendo «sin usar la memoria de incidentes».
+
 ## Comandos
 
 ```
@@ -157,7 +159,7 @@ stratum run --diagnose "<síntoma>"      Diagnóstico de solo lectura con inform
 stratum incidents list                   Informes recientes y soluciones anteriores
 stratum incidents verify --help          Seguir la recuperación de un servicio, contenedor Docker o pod
 stratum incidents watch --help           Seguir una carga en primer plano o reanudar una serie
-stratum incidents memory <id>            Comparar intervenciones y resultados del archivo local
+stratum incidents memory <id>            Consultar comprobaciones e intervenciones anteriores
 stratum incidents report <id> --save     Exportar el post mortem con intervenciones y recaídas
 stratum incidents resolve --help         Registrar una solución ya verificada por el operador
 stratum run "<tarea>" --then "<otra>"   Turnos siguientes en la misma sesión (repetible)

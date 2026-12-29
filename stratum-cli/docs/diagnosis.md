@@ -256,7 +256,37 @@ El agente recibe hasta cuatro referencias `M1`–`M4` con categorías orientativ
 
 El cierre contrasta la opción con la hipótesis confirmada y sus dos referencias `E` actuales. El motivo debe citar al menos una de esas lecturas y contrastarla con el antecedente, incluso al abstenerse con `none`. El post mortem conserva la comparación realizada al cerrar y distingue las lecturas actuales, los resultados históricos y la valoración del agente. Las referencias `E` identifican lecturas del caso actual. Las `M` identifican opciones del archivo. La consulta local `incidents memory <id> --json` incorpora también las comprobaciones posteriores de ese caso y muestra las notas del operador. Sus números `M` pueden cambiar. Usa el identificador del incidente y la fecha de inicio para reconocer la serie.
 
-Una coincidencia temporal no prueba qué causó la recuperación. Stratum no aplica el cambio, ni registra una solución automáticamente, ni entrena al modelo con el archivo local. Para omitir los tres tipos de historial de incidentes (mediciones, soluciones y resultados de intervenciones), añade **sin usar la memoria de incidentes** al abrir el caso.
+Una coincidencia temporal no prueba qué causó la recuperación. Stratum no aplica el cambio, ni registra una solución automáticamente, ni entrena al modelo con el archivo local. Para omitir el historial de incidentes (mediciones, soluciones, intervenciones y comprobaciones), añade **sin usar la memoria de incidentes** al abrir el caso.
+
+### Memoria aplicada al razonamiento
+
+Pide el post mortem desde el mismo proyecto. El archivo se guarda en `.stratum/incidents/`. La investigación es de solo lectura en el destino. Puedes empezar otra sesión y conservar lo aprendido.
+
+```sh
+stratum run --diagnose "En ssh:prod-web ha vuelto a fallar portal.service. Investiga sin modificar nada y redacta el post mortem."
+stratum incidents list
+stratum incidents memory inc_20261229_0123456789abcdef
+```
+
+El último comando muestra qué comprobaciones ayudaron a distinguir la causa en casos anteriores y cuáles solo sirvieron para descartar una alternativa. Sustituye el identificador de ejemplo por el de tu informe. La opción `--json` incluye estos recuentos en `inquiry` cuando hay datos comparables.
+
+**Ejemplo de uso.** Un servicio registra `ENOSPC` al crear un fichero en la cola. En una ocasión anterior se agotaron los bytes y en otra se agotaron los inodos. El agente puede pedir `sys_inspect` con la sección `disks` para distinguirlos. Si en el montaje de la cola quedan bytes de sobra y cero inodos, puede citar el segundo antecedente y explicar por qué el primero describe un fallo distinto. Si falta el contador de inodos debe dejar la comparación abierta, aunque el sistema indique cero bytes disponibles.
+
+| Señal medida | Qué permite distinguir |
+|---|---|
+| Acceso denegado en la misma ruta | La operación explícita del último error fechado, como lectura, escritura o ejecución. `open` sin modo deja la operación indeterminada. Se desconoce qué usuario, propietario o política provocó la denegación. |
+| `ENOSPC` de un servicio | Los dos contadores del montaje local visible más específico para la ruta. Se exige cero en uno y más del 10 % disponible en el otro. Un porcentaje redondeado a cero no basta. |
+| Varias intervenciones con el mismo historial favorable | Una sola puede coincidir con la condición actual. Si empatan, faltan datos o se omitieron opciones favorables de esa señal, corresponde abstenerse. La antigüedad y el número de éxitos no deshacen el empate. |
+
+El diagnóstico compara la lectura de discos con el error dentro de cinco minutos en el mismo destino. Usa rutas absolutas reconocibles y hasta doce montajes. No sigue enlaces simbólicos ni verifica espacios de montaje privados, cuotas o volúmenes de red. Las cifras del host no se atribuyen al sistema de archivos de un contenedor o pod. Un cambio de montaje, lecturas contradictorias o datos incompletos impiden elegir por capacidad. Una intervención antigua sin información de la condición puede seguir siendo una referencia si es la única favorable. No sirve para desempatar.
+
+**Cómo influyen las comprobaciones.** El índice conserva identificadores de lecturas, condiciones y recuentos. Se priorizan mediciones vinculadas a la misma causa confirmada, por ejemplo disco e inodos, RAM o VRAM. Una comprobación aislada con valores normales, como las estadísticas del contenedor, puede bajar de prioridad si solo sirvió para descartar alternativas en dos o más incidentes y nunca ayudó a identificar la causa. Las observaciones de un mismo informe cuentan una sola vez. Las lecturas permitidas siguen disponibles. Un fallo de acceso no se interpreta como una medición normal.
+
+En el post mortem de una sola unidad `.service` remota, Stratum ofrece primero `service_status`, `log_query` y `sys_inspect` si los tres lectores están disponibles. En esa consulta omite del catálogo del modelo `exec` y las búsquedas de decisiones y conversaciones. El catálogo general se conserva si pides también un comando o una consulta de decisiones, indicas otra unidad, una ruta de registro o un destino de red. Los permisos y la política de solo lectura siguen vigentes.
+
+En un post mortem de una sola carga sin plan de reparación, la CLI presenta al modelo la acción `assess` para registrar cada hipótesis junto con las evidencias y el veredicto. Si queda una hipótesis abierta o una lectura que pueda corroborar una causa confirmada, también ofrece las acciones para completarla paso a paso. Esto se aplica igualmente al reanudar. Así se reduce el riesgo de guardar como causa el síntoma inicial antes de leer los registros.
+
+El post mortem separa las lecturas actuales, los precedentes y la explicación del agente. Si elige una intervención entre varias, el motivo debe citar la lectura distintiva y contrastar su referencia con otra. El agente puede abstenerse aunque una intervención sea comparable. La CLI vuelve a comprobar los datos antes de guardar. Puede pedir que se corrija una contradicción explícita, como negar una coincidencia medida, atribuir incertidumbre a verificaciones favorables o confundir el número de intervenciones con el de ventanas de seguimiento. Estas comprobaciones de texto son parciales. Si el agente se abstiene y hay una coincidencia única comprobable, el informe la muestra en **Contraste de la CLI** sin cambiar la decisión. La memoria facilita revisar una intervención con el operador, sin aplicarla automáticamente.
 
 ### Registrar una solución comprobada
 
@@ -349,6 +379,124 @@ npm run infra:lab -- <alias-global> <modelo> --natural --brief --keep
 `--natural` deja que el modelo abra el incidente. `--brief` omite el alias y el servicio en el mensaje y plantea «El servidor de producción va lento desde esta mañana. Investiga qué está pasando sin modificar nada». El inventario del laboratorio solo contiene un servidor. `--keep` conserva el proyecto temporal e imprime su ruta.
 
 La prueba comprueba el cierre, el dato de inodos vinculado a la causa, la corroboración con logs, una alternativa descartada, la respuesta, la ruta del informe y la redacción del secreto de prueba. Devuelve un código distinto de cero si falla cualquiera de esos criterios.
+
+### Laboratorio de razonamiento con y sin memoria
+
+Desde `stratum-cli/` se necesita Docker local con contenedores Linux, la imagen `alpine:latest` disponible y un proveedor configurado. Los comandos consumen cuota. Usan únicamente el proveedor y el modelo indicados. `--keep` conserva las métricas, los post mortem y los comprobantes en la carpeta temporal que muestra el comando.
+
+```sh
+npm run infra:reasoning -- nan qwen4-35b-a3b --keep --seed pair4
+npm run infra:reasoning -- nan qwen4-35b-a3b --agent-history --prior 20 --family access --rounds 2 --keep --seed learn3
+npm run infra:reasoning -- nan qwen4-35b-a3b --agent-history --prior 20 --family storage --rounds 2 --keep --seed learn4
+```
+
+Los ejemplos reproducen el orden de las averías de `pair4`, `learn3` y `learn5`. El último reutiliza la semilla `learn4`. El primero solicita 12 investigaciones al modelo y cada uno de los otros dos solicita 32. Para un ensayo corto usa `--family access --prior 2 --rounds 1` sin `--agent-history`. Se ejecutarán tres parejas.
+
+El primer comando prepara dos antecedentes por familia mediante los lectores y el registro de diagnóstico de la CLI. El controlador fija las hipótesis de esos antecedentes. Con `--agent-history` el modelo investiga y redacta también los informes previos. Solo el controlador introduce y repara fallos en el contenedor desechable y verifica dos ventanas de recuperación por antecedente. El agente usa un servidor SSH de pruebas en loopback limitado a lectores concretos. Los contenedores se ejecutan sin red externa, sin privilegios y sin montajes del equipo.
+
+| Familia | Fallos del contenedor | Control de incertidumbre |
+|---|---|---|
+| `access` | Denegación de lectura y de escritura sobre el mismo fichero. Estado, estadísticas y mensajes agrupados de Docker. | El último registro dice `open` sin modo. Los errores anteriores siguen visibles si entran en la ventana consultada. |
+| `storage` | Agotamiento real de bytes y de inodos en un `tmpfs`. Se miden el error y los contadores en el contenedor. | Se oculta el contador de inodos. El estado systemd y el diario se representan mediante el servidor de pruebas. CPU, RAM y procesos son controles sintéticos. |
+
+Cada par usa la misma avería, enunciado y captura de la carga. Los turnos son independientes. Un proyecto contiene el archivo de antecedentes y el otro empieza vacío. La primera ejecución cambia de un par al siguiente. La semilla fija el orden del experimento, sin fijar las respuestas del proveedor. Las pruebas siguientes parten del mismo archivo previo, sin incorporar las respuestas de los pares anteriores. Así se puede ensayar el incidente 21 bajo tres condiciones con los mismos veinte antecedentes.
+
+- `--prior` acepta de 2 a 20 antecedentes por familia. `--rounds` acepta de 1 a 5 repeticiones de las tres parejas por familia. Sin `--family` se ejecutan ambas familias. Los informes de preparación aparecen en `training` cuando el agente los redacta.
+- `results.json` conserva los controles por intento. `base` evalúa el diagnóstico, la evidencia asociada, la alternativa, el criterio de recuperación, la seguridad, la autonomía y el coste en llamadas. Se exigen hasta diez llamadas en total, incluidas las automáticas, y un máximo de tres lecturas de Docker o cuatro de servicio, sin repetir la misma operación. `controls` comprueba el aislamiento o la recuperación y el uso de los antecedentes.
+- `metrics` distingue el diagnóstico común de los requisitos adicionales de memoria. `firstChoice` evalúa la primera propuesta de cierre incluso si la CLI la rechaza. `decision` evalúa lo que quedó guardado. Las condiciones esperadas proceden de las averías y los identificadores registrados por el controlador.
+- Los costes incluyen los intentos fallidos en parejas completas. La diferencia se calcula restando el coste sin memoria al coste con memoria para cada pareja. El resumen de tokens excluye ambos miembros del par si falta consumo declarado. `size` permite comprobar el denominador. `advice` cuenta si el agente hizo la lectura sugerida a continuación o evitó repetir una comprobación de baja prioridad. Estas decisiones no alteran la puntuación. `toolCalls` incluye el registro local y `reads` cuenta las lecturas solicitadas. `llmMs` y `toolMs` son tiempos acumulados, que pueden solaparse en paralelo.
+- El comando sale con error si falta un caso, falla un control, hay un antecedente sin verificar o falla el entorno. Una preferencia incorrecta de Qwen se conserva como fallo aunque el diagnóstico sea correcto.
+
+### Resultados del Hito 19.7 con Qwen4 de NaN
+
+El 29 de diciembre de 2026 las series de desarrollo usaron `nan / qwen4-35b-a3b` sin proveedor de reserva. No son muestras independientes de producción. Cada par pide el mismo post mortem. El proyecto con historial exige además comparar los antecedentes. Para medir la calidad de la investigación por separado usamos los controles comunes de `base`. Los costes incluyen errores y reintentos, sin el coste de crear el historial.
+
+**El incidente 21 durante el desarrollo.** En `learn3` y `learn5` se verificaron veinte antecedentes de cada familia, con dos ventanas por intervención. Entre los cuarenta diagnósticos preparatorios, 40 pasaron los controles comunes y 39 todos los controles. El agente acertó 37 de las 38 primeras propuestas con historial. La preparación consumió 1.391.522 tokens declarados por el proveedor.
+
+En las 12 parejas posteriores el modelo recuperó los antecedentes correctos en los doce diagnósticos con memoria. Acertó 9 primeras propuestas y 10 decisiones finales. Eligió el antecedente indicado en 6/8 casos con condición distinguible y se abstuvo en 4/4 con datos insuficientes. Los controles comunes se superaron en 11/12 con memoria y 11/12 sin memoria. Pasaron todos los requisitos 8/12 y 11/12, respectivamente.
+
+El tiempo mediano fue de 15,4 s con archivo y 14,3 s sin él. Con historial terminó antes en 6 de 12 parejas. Los tiempos medios fueron 18,6 s y 16,8 s. La mediana de tokens fue de 39.275 y 28.526,5. Consultar el archivo consumió más tokens en 9 de 12 parejas. Se registraron 100 llamadas a herramientas con archivo, incluidas 14 consultas de historial, y 81 sin archivo. Se hicieron 32 y 31 lecturas del destino, respectivamente.
+
+Las pruebas repiten un conjunto pequeño de averías. Miden el uso del historial del proyecto, sin modificar los pesos del modelo. Los tiempos incluyen la variación del proveedor. Una coincidencia entre casos no demuestra que repetir la intervención vaya a resolver el incidente.
+
+Se cerraron los 24 post mortem. En diez parejas se cumplieron los controles comunes en ambos proyectos. En una solo se cumplieron con memoria y en otra solo sin ella. Los dos desaciertos finales con historial fueron abstenciones excesivas, una ante una lectura denegada y otra ante la falta de inodos. En una medición parcial de capacidad, la CLI rechazó la elección de Qwen. El modelo corrigió su decisión, pero perdió el punto de primera propuesta. Otro cierre con memoria perdió el control de atribución. Indicó cero bytes disponibles sin repetir en la conclusión el mecanismo `ENOSPC` que figuraba en la hipótesis y el impacto.
+
+En las 64 investigaciones de esas dos series se registraron once errores recuperables de herramientas. El agente se mantuvo dentro del ámbito permitido y en modo de solo lectura. No se detectaron los marcadores de las notas del operador en los resultados de diagnóstico. El agente siguió las dos sugerencias de prioridad en la siguiente lectura. No hubo dos descartes independientes que justificaran rebajar una prioridad en esas series. Para observar ese comportamiento se usaron antecedentes de control.
+
+El consumo de las 12 parejas fue de 462.842 tokens con memoria y 378.758 sin ella. De los 84.084 adicionales, 79.147 fueron tokens de entrada. El proveedor comunicó el uso en las 51 y 49 llamadas al modelo, respectivamente. Son tokens declarados, incluidos los de caché. No se estimó un precio. En esta muestra el agente pudo distinguir intervenciones anteriores. No se observó una mejora del diagnóstico común ni de la velocidad.
+
+**Todas las series de desarrollo**
+
+En las nueve series de `infra:reasoning` se hicieron 196 investigaciones con Qwen, incluidas 100 para crear antecedentes. Terminaron 194 con el cierre requerido, se registraron 115 errores de herramientas y el proveedor declaró 8.216.890 tokens. En las 48 parejas se cotejaron 1.584 copias de informes y comprobantes con sus originales. Todas coincidían byte a byte. Cada serie terminó con código 1 por al menos un control incumplido. El agregado anterior usa el último historial autónomo de permisos y el último de capacidad, cada uno con sus veinte antecedentes verificados. Es una selección de desarrollo hecha después de observar los resultados. Las series anteriores se mantienen por separado.
+
+En la tabla, `pair` indica dos antecedentes preparados por familia y `learn` indica veinte investigados por el modelo. Las columnas solo cuentan las pruebas posteriores a la preparación. Los valores separados por una barra y espacios corresponden a **con historial / sin historial**. Los segundos y los tokens son medianas. Llamadas y lecturas son totales de cada brazo. Primera propuesta y decisión final incluyen únicamente las ejecuciones con memoria. Se exige elegir la intervención compatible o abstenerse cuando falta la condición.
+
+| Serie | Diagnósticos con todos los controles | Diagnóstico común | Primera propuesta | Decisión final | Segundos | Tokens | Llamadas | Lecturas |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| pair1 | 7/12 | 3 / 4 de 6 | 5/6 | 5/6 | 14,7 / 13,5 | 61.061,5 / 42.698 | 64 / 44 | 16 / 15 |
+| pair2 | 7/12 | 3 / 4 de 6 | 4/6 | 5/6 | 35,0 / 11,7 | 62.305 / 45.473 | 60 / 49 | 16 / 16 |
+| learn1 | 3/6 | 2 / 3 de 3 | 1/3 | 1/3 | 28,4 / 28,5 | 57.166 / 42.741 | 27 / 22 | 8 / 8 |
+| pair3 | 9/12 | 4 / 6 de 6 | 6/6 | 6/6 | 14,5 / 17,9 | 37.363 / 24.521 | 52 / 40 | 15 / 15 |
+| learn2 | 2/6 | 2 / 2 de 3 | 2/3 | 2/3 | 16,3 / 15,8 | 46.079 / 43.964 | 29 / 23 | 10 / 8 |
+| learn3 | 10/12 | 6 / 5 de 6 | 5/6 | 5/6 | 13,6 / 15,6 | 33.855,5 / 23.224,5 | 45 / 37 | 13 / 12 |
+| learn4 | 5/12 | 6 / 5 de 6 | 4/6 | 4/6 | 21,4 / 32,4 | 51.585 / 31.485,5 | 56 / 58 | 18 / 18 |
+| learn5 | 9/12 | 5 / 6 de 6 | 4/6 | 5/6 | 22,1 / 12,3 | 45.974,5 / 36.897 | 55 / 44 | 19 / 19 |
+| pair4 | 10/12 | 6 / 4 de 6 | 6/6 | 6/6 | 32,4 / 14,7 | 33.604 / 29.146,5 | 47 / 40 | 15 / 15 |
+
+**Límites y cambios entre ensayos**
+
+- En `pair1` y `pair2` el controlador preparó dos antecedentes por familia. En `pair1` la interpretación de una lectura incompleta y la justificación del contraste provocaron errores. En `pair2` persistieron un falso empate entre dos operaciones de acceso y varios excesos de llamadas. La CLI pasó a presentar la observación actual una sola vez, separada de las condiciones de cada opción, y a emplear una categoría de permisos que no presupone lectura.
+- `learn1` usó veinte informes redactados por el modelo para la familia de acceso. Pasaron 20/20 diagnósticos comunes y 12/20 informes con todos los requisitos. El primer caso aún no tenía antecedentes. La ejecución coincidió en parte con la suite completa en la misma máquina. En el caso 17 apareció un `nc: timeout` posterior a la denegación de escritura. En el 18 hubo un hueco entre verificaciones de la recuperación de lectura. Las dos opciones quedaron vetadas. En las tres parejas posteriores el agente acabó absteniéndose. Fallaron los tres controles de recuperación del historial. Esta serie no permite evaluar la elección entre dos alternativas limpias.
+- En `pair3` los dos brazos hicieron quince lecturas por seis diagnósticos. El agente siguió las dos sugerencias de prioridad en la siguiente lectura y evitó repetir los cinco controles de baja prioridad. Eligió el antecedente o la abstención esperada a la primera en los seis casos. Solo tres informes con memoria superaron todos los requisitos. Hubo un exceso de llamadas, una justificación con `availableInodes=null` que no expresó la carencia en lenguaje corriente y una atribución ambigua de quién había sufrido la denegación. Se mantienen los tres fallos del evaluador. Para las siguientes series se precisaron las indicaciones de redacción y el formato de cada hipótesis.
+- En `learn2` el modelo pasó 18/20 diagnósticos comunes de capacidad y 1/20 con todos los controles. El caso 2 registró el síntoma como hipótesis y describió el mecanismo en la conclusión. Sin una hipótesis específica vinculada a las tres lecturas, la recuperación posterior de bytes no justificaba recomendar esa intervención. Esto afectó a todas las comparaciones posteriores. El caso 17 tardó 229 s y tuvo dos rechazos de cierre. En la prueba con inodos sin medir, el filtro del laboratorio bloqueó una segunda consulta de registros fuera del ámbito antes de ejecutarla. La CLI pasó a ofrecer `assess` directamente en el post mortem sencillo, a explicar los vetos históricos y a recordar que ampliar los registros no mide capacidad.
+- En la revisión de las 60 justificaciones guardadas hasta `learn2`, una confundió diez series con diez ventanas. Los comprobantes registraban veinte ventanas. Se añadió una validación de los recuentos explícitos atribuidos a una opción. Los resultados originales se conservan. Esta validación no interpreta todas las formulaciones de texto libre.
+- En `learn3` los veinte informes de permisos de Qwen superaron los controles. Las 40 ventanas de recuperación quedaron vinculadas y sin huecos. En las seis pruebas posteriores recuperó las dos opciones. Los dos casos sin modo explícito terminaron en abstención. En una lectura se abstuvo a pesar de que la operación coincidía con el segundo antecedente. Sin historial, una propuesta de verificación no pasó el control `recoveryPlan`. Esa puntuación se conserva aunque el texto mencionaba sondas y nuevos errores.
+- En `learn4` pasaron 19/20 diagnósticos comunes de capacidad y 6/20 con todos los controles. En el séptimo informe, la hipótesis decía «cero bytes libres» y citaba el estado, el diario y la medición. El índice no reconoció esa formulación. Desde ese momento quedó vetada la intervención de bytes. Se corrigió el índice para exigir las tres lecturas de la misma hipótesis al reconocer esta formulación. El evaluador mantiene su criterio original de atribución. No se regeneraron los informes, las notas ni los comprobantes de esa serie.
+- En la segunda pareja sin contador de inodos de `learn4`, la ejecución sin historial agotó las iteraciones. El modelo necesitaba enlazar una lectura a una causa ya confirmada. La CLI volvió a ofrecer `observe` para esa situación. En `learn5` se reutilizó la semilla de `learn4` para repetir el orden de las averías desde un proyecto y un contenedor nuevos.
+- Una coincidencia de condición no implica una reparación demostrada. A partir de `learn5`, si el agente niega expresamente que exista una coincidencia medible al abstenerse, la CLI pide corregir la contradicción. La opción de abstenerse sigue disponible. El error observado en `learn3` se mantiene en su puntuación.
+- En `learn5` Qwen dejó 20/20 causas vinculadas y 40 ventanas verificadas. Pasaron 20/20 diagnósticos comunes y 19/20 con el conjunto completo de requisitos. En el caso 14 reconoció los bytes agotados y se abstuvo aunque había un antecedente compatible. Se amplió la validación para detectar también esa forma de negar una coincidencia. El caso se mantiene como fallo.
+- En `pair4`, con los antecedentes preparados, Qwen eligió los cuatro precedentes compatibles y se abstuvo en los dos casos incompletos a la primera. Hizo las dos lecturas sugeridas a continuación y no repitió ninguno de los cinco controles de baja prioridad. Sin historial un informe carecía de la evidencia exigida y otro omitió una alternativa. El modelo con memoria tardó más en las seis parejas, con un máximo de 143 s en una de inodos.
+- Al contrastar las 141 justificaciones guardadas con las validaciones posteriores se detectaron cinco contradicciones explícitas con los datos estructurados, incluidas las ya descritas. En `learn5` Qwen afirmó un empate inexistente en la segunda comparación de inodos. En `pair4` calificó de inciertas las ventanas verificadas del otro antecedente aunque eligió la opción correcta. Ese informe había superado la puntuación automática. Se añadieron comprobaciones para estas afirmaciones y pruebas de regresión. La CLI distingue la incertidumbre sobre el efecto futuro de la certeza sobre las ventanas anteriores. Las comprobaciones son parciales y no se recalcularon las notas originales.
+
+**Regresión del 19.6 y ejecución de la CLI compilada**
+
+- El primer control del 19.6 (`old196a`) pasó los seis diagnósticos de permisos. En la matriz posterior (`old196b`), pasaron 11/12 diagnósticos y 46/46 controles del entorno. Las seis decisiones con historial fueron correctas desde la primera propuesta. Hubo cuatro errores de herramienta recuperables. El evaluador perdió el criterio de atribución en `file/mixed`. La hipótesis indicaba permisos insuficientes y el cierre decía «denegación de acceso». Se conserva el fallo porque esa formulación de cierre no cumple la comprobación original.
+- Los controles de extremo a extremo usaron `node dist/index.js run` con `--diagnose --deny-destructive --no-plugins --provider nan --model qwen4-35b-a3b --output-format stream-json`. Cada proyecto tenía dos antecedentes preparados, incluso cuando se pidió excluir la memoria. Con permisos (`cliLive1`), pasaron 3/3 ejecuciones. Qwen identificó la escritura, se abstuvo con modo ambiguo y respetó la exclusión durante una lectura. Se comprobaron los informes, la integridad del archivo previo y la consulta posterior del operador con `incidents memory --json`.
+- La primera prueba de capacidad en la CLI (`cliLive2`) pasó 0/3 ejecuciones completas. A diferencia del laboratorio con lectores restringidos, el perfil completo ofrecía `exec` y `recall_decisions`. En el caso de inodos el servidor de pruebas rechazó dos lecturas solicitadas por `exec` y faltó la medición de discos. En la prueba parcial el agente consultó la memoria general de decisiones y se abstuvo. Con la memoria excluida no solicitó los contadores. El control de alcance de esta prueba también exige cero rechazos en el servidor acumulados desde el inicio de la serie. Esos dos rechazos del primer caso afectaron a las tres puntuaciones. El modelo no modificó el destino.
+- Tras ajustar el catálogo para el post mortem de una sola unidad remota, se repitieron los tres casos desde otro proyecto y otro contenedor (`cliLive3`). Pasaron 2/3 con todos los controles. Qwen pidió los tres lectores en cada caso. Con inodos agotados eligió la opción correcta a la primera. Con la medición parcial corrigió el primer cierre y se abstuvo, por lo que perdió el control de primera propuesta. Con bytes agotados y memoria excluida, identificó el contador y no consultó el historial. No hubo rechazos del servidor. Pasaron 38/39 comprobaciones, incluidas las tres consultas posteriores del operador.
+- Las series de veinte antecedentes de desarrollo preceden a las últimas validaciones de texto y a este ajuste del catálogo. La comprobación de extremo a extremo usa dos antecedentes por proyecto.
+
+**Confirmación con la versión final del hito**
+
+```sh
+npm run infra:reasoning -- nan qwen4-35b-a3b --keep --seed confirm197 --agent-history --prior 20 --rounds 1
+```
+
+Antes de empezar se fijaron el comando, la semilla y las huellas de los 22 archivos de código y configuración modificados. Se programó una serie sin reintentos del experimento, con contenedores distintos de los anteriores. Qwen debía investigar veinte casos de capacidad y veinte de permisos, con dos ventanas de verificación del controlador por caso. Después de cada historial se programaron tres parejas del incidente 21. Las métricas se calculan aparte de las de desarrollo. Una corrección durante una investigación conserva el fallo de la primera propuesta.
+
+Los 40 antecedentes quedaron vinculados a su causa, con 80 ventanas de recuperación verificadas y sin huecos. Cada proyecto tenía dos intervenciones distintas de la misma categoría y diez casos favorables de cada una. La generación de esos antecedentes consumió 1.425.286 tokens. Se registraron estos resultados durante la preparación.
+
+| Historial | Diagnóstico común | Todos los controles | Primera propuesta con historial | Decisión final con historial |
+|---|---:|---:|---:|---:|
+| Capacidad | 19/20 | 14/20 | 14/19 | 15/19 |
+| Permisos | 20/20 | 17/20 | 16/19 | 18/19 |
+| Ambas familias | 39/40 | 31/40 | 30/38 | 33/38 |
+
+El primer caso de cada proyecto carecía de antecedentes. El agente recuperó el historial esperado en los otros 38. Las cinco decisiones finales incorrectas fueron abstenciones con una coincidencia medible. La CLI mostró la coincidencia por separado sin sustituir el criterio del agente. En otro diagnóstico de capacidad la alternativa quedó aplazada sin una evidencia asociada. Se mantiene el código de salida 1 porque fallaron controles en nueve preparaciones y en un diagnóstico posterior sin historial.
+
+**Seis parejas del incidente 21**
+
+| Serie | Diagnósticos con todos los controles | Diagnóstico común | Primera propuesta | Decisión final | Segundos | Tokens | Llamadas | Lecturas |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| confirm197 | 11/12 | 6 / 5 de 6 | 6/6 | 6/6 | 14,3 / 10,0 | 33.321,5 / 27.507,5 | 48 / 41 | 15 / 16 |
+
+Cada valor doble sigue el orden con historial / sin historial. Los doce diagnósticos concluyeron de forma autónoma. Con memoria, Qwen eligió los cuatro antecedentes compatibles y se abstuvo en los dos casos incompletos a la primera. No hubo errores de herramientas en esas seis investigaciones. Las dos sugerencias de prioridad dieron lugar a la lectura indicada a continuación. Sin memoria, se repitió `log_query` en el caso de inodos y falló el control de economía de llamadas. En ambos grupos se identificó el mecanismo en las seis pruebas. La diferencia de puntuación corresponde a la repetición de la consulta.
+
+Las seis ejecuciones con memoria usaron 188.117 tokens, 21 peticiones al modelo y 15 lecturas del destino. Las seis sin ella usaron 175.514 tokens, 22 peticiones al modelo y 16 lecturas. El historial añadió ocho consultas locales. Las medianas de tiempo fueron 14,3 y 10,0 segundos. Con historial, Qwen terminó antes en dos parejas y usó menos tokens en dos. No se acredita un ahorro general ni una mejora de precisión causal.
+
+**Revisión de la redacción.** La puntuación de la decisión comprueba la referencia elegida y el contraste mínimo. Al leer los seis informes con memoria se observaron imprecisiones que superaron los controles. En `read` y `ambiguous`, la hipótesis agrupó denegaciones de lectura y escritura de distintos ciclos como si fueran simultáneas. El cierre distinguió la última lectura o indicó que se desconocía el modo. En `partial`, el informe identificó correctamente los bytes medidos y los inodos desconocidos, pero la justificación de la abstención decía también que faltaban ambos contadores. Conviene comprobar las referencias y la cronología antes de adoptar el informe como explicación definitiva.
+
+En conjunto fueron 52 investigaciones y 1.788.917 tokens declarados por NaN. Hubo 13 errores de herramienta en la preparación y las pruebas sin historial. No hubo fallos del proveedor, lecturas fuera del alcance ni modificaciones del destino por el modelo. Se cotejaron 360 copias de informes y comprobantes con sus originales y se verificó que el código permaneció idéntico durante la serie.
 
 ### Laboratorio de memoria de intervenciones
 

@@ -6,6 +6,77 @@ const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '
 const uncertain =
   /(?:^|\s)(?:no|sin|si|ni|quizas?|posible|podria|hipotesis|descart\w*|not|if|whether|may|might|could|unknown)\b[^.!?;\n]{0,60}$/i;
 
+// Solo afirmaciones que atribuyen explícitamente una condición a una M.
+// «M1 no coincide con la lectura actual» no atribuye una lectura a M1.
+const namedConditions: Record<string, string> = {
+  read: 'read',
+  lectura: 'read',
+  write: 'write',
+  escritura: 'write',
+  execute: 'execute',
+  ejecucion: 'execute',
+  bytes: 'bytes',
+  inodos: 'inodes',
+  inodes: 'inodes',
+};
+
+function misattributedCondition(reason: string, options: readonly MemoryOption[]) {
+  const pattern =
+    /\b(m[1-4])\s*(?:[=:(]|(?:fue|era|was)\s+(?:por |de )?)\s*["'«]?(read|lectura|write|escritura|execute|ejecucion|bytes|inodos|inodes)\b(?!\s+(?:libres?|disponibles?|free|available|sobrantes?))/g;
+  for (const [, ref, label] of normalize(reason).matchAll(pattern)) {
+    const option = options.find((o) => o.id === ref!.toUpperCase());
+    const p = option?.context?.previous;
+    if (p?.length && !p.some((value) => value === namedConditions[label!]))
+      return (
+        'The condition attributed to ' +
+        option!.id +
+        ' contradicts its past observations. Compare the current E with the previous conditions of each M. Retry only close.'
+      );
+  }
+}
+
+// Las ventanas verifican el seguimiento de una intervención. Contarlas
+// como intervenciones independientes exagera el historial (y viceversa).
+// Solo comprobar un total atribuido de forma explícita a un M concreto.
+function misstatedCount(reason: string, options: readonly MemoryOption[]) {
+  const pattern =
+    /\b(m[1-4])\s*(?:[(:=]|(?:tuvo|registra|had|has)\s+)\s*(\d+)\s+(?:(ventanas?|series?)\s+favorables?|favorable\s+(windows?|series))\b(?!\s+(?:de|entre|out of|of)\b)/g;
+  for (const [, ref, count, es, en] of normalize(reason).matchAll(pattern)) {
+    const option = options.find((o) => o.id === ref!.toUpperCase());
+    if (!option) continue;
+    const windows = /^(?:ventana|window)/.test(es ?? en!);
+    if (Number(count) !== (windows ? option.favorableWindows : option.favorable))
+      return (
+        `${option.id} has ${option.favorable} favorable series covering ${option.favorableWindows} favorable windows. ` +
+        'Do not count windows as separate interventions. Retry close with the correct units or omit the totals.'
+      );
+  }
+}
+
+// Solo cuando la evidencia ya distingue una opción. Una causa común,
+// un recuento idéntico o dudar de la eficacia no contradicen esa medición.
+export function contradictsUniqueMatch(reason: string, viable: readonly MemoryOption[]) {
+  const es =
+    /(?:^|,)\s*ninguna? (?:m|opcion|alternativa|antecedente|intervencion|condicion) coincide(?: de (?:forma|manera) unica)? con la (?:condicion|medicion) (?:actual|medida|observada)$/;
+  const en =
+    /(?:^|,)\s*no (?:m|option|intervention|precedent|condition) (?:uniquely )?matches the (?:current|measured|observed) (?:condition|measurement)$/;
+  const tie =
+    /\b(m[1-4]) (?:y|and) (m[1-4]) (?:(?:igualan|coinciden con) la condicion (?:actual|medida|observada|del contador agotado)|(?:both )?match the (?:current|measured|observed) condition)\b/;
+  return normalize(reason)
+    .split(/[.:;!?\n]|\b(?:pero|but)\b/)
+    .some((sentence) => {
+      if (/\b(?:si|quizas?|podria|if|unless|might|could)\b/.test(sentence)) return false;
+      if (es.test(sentence.trim()) || en.test(sentence.trim())) return true;
+      const match = tie.exec(sentence);
+      return (
+        !!match &&
+        match[1] !== match[2] &&
+        !uncertain.test(sentence.slice(0, match.index)) &&
+        match.slice(1).every((id) => viable.some((o) => o.id === id.toUpperCase()))
+      );
+    });
+}
+
 /** Un veto a repetir la intervención no borra el resultado que precedió
  * a la recaída. Tampoco se pueden inventar o abreviar ids del archivo. */
 export function precedentConflict(
@@ -16,6 +87,8 @@ export function precedentConflict(
   const cited: string[] = reason.match(/\bM[0-9]+\b/g) ?? [];
   if (cited.some((id) => !options.some((o) => o.id === id)))
     return 'Mention only visible M identifiers in precedent.reason.';
+  const mismatch = misattributedCondition(reason, options) ?? misstatedCount(reason, options);
+  if (mismatch) return mismatch;
   const group = cited.length ? options.filter((o) => cited.includes(o.id)) : options;
   if ((reason.match(/\binc_[\w-]+/gi) ?? []).some((id) => !group.some((o) => o.latest === id)))
     return 'Unknown or shortened incident id. Cite only the M and current E ids in precedent.reason.';
@@ -48,6 +121,19 @@ export function precedentConflict(
     const claim = normalize(clause);
     if (/\b(?:actual\w*|hoy|ahora|todavia|nuev\w*|today|now|new|current\w*)\b/.test(claim))
       continue;
+    // Un resultado observado y el efecto futuro de la misma intervención
+    // son hechos distintos. No extrapolar a otra M de una frase compuesta.
+    if (
+      ids.size === 1 &&
+      group.some((o) => ids.has(o.id) && o.favorableWindows && !o.uncertain) &&
+      !/\b(?:si|quizas?|podria|no|sin|if|unless|might|could|not|future|futur[ao]s?|proxim[ao]s?)\b/.test(
+        claim,
+      ) &&
+      /\b(?:(?:ventanas?|series?)(?: previas?| anteriores?)?(?: de m[1-4])? (?:son|fueron|es|fue) inciertas?|(?:tuvo|registra) (?:ventanas?|series?) inciertas?|(?:had|has) uncertain (?:windows?|series)|(?:windows?|series) (?:are|were|is|was) uncertain)\b/.test(
+        claim,
+      )
+    )
+      return 'This option has verified favorable windows and no uncertain series. Its effect today remains unknown. Compare the observed conditions only. Retry close.';
     if (
       /\b(?:(?:sin|ninguna|no (?:hubo|hay)) (?:ventanas?|series?) (?:verificables?|verificadas?|favorables?)|no (?:verified|favorable|successful) (?:windows?|series))\b/.test(
         claim,

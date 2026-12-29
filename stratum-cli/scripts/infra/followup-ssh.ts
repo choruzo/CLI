@@ -10,6 +10,11 @@ export const labTarget = 'ssh:lab';
 export async function bridge(
   cluster: {
     env: NodeJS.ProcessEnv;
+    // Facultativo para el experimento pareado. El controlador congela las
+    // lecturas de un fallo antes de presentar la primera de las dos ramas.
+    system?: () => Readonly<Record<string, string>>;
+    logs?: (minutes: number) => { stdout: string; stderr: string } | undefined;
+    frozen?: () => ReadonlyMap<string, { stdout: string; stderr: string }> | undefined;
     exec: (args: string[]) => PromiseLike<{ stdout: string; stderr: string }>;
   },
   subject: { service: string } | { container: string },
@@ -22,6 +27,20 @@ export async function bridge(
     if (command === 'date +%s') return exec(['date', '+%s']);
     if ('service' in subject) {
       const unit = subject.service;
+      if (
+        cluster.system &&
+        command.startsWith('export LC_ALL=C') &&
+        command.endsWith('echo __stratum_end__')
+      ) {
+        const data = cluster.system();
+        const keys = [...command.matchAll(/echo __stratum_(\w+)__/g)].map((m) => m[1]!);
+        if (keys.length && keys.every((k) => k === 'end' || Object.hasOwn(data, k))) {
+          return {
+            stdout: keys.map((k) => '__stratum_' + k + '__\n' + (data[k] ?? '')).join('\n'),
+            stderr: '',
+          };
+        }
+      }
       const fields = 'LoadState,ActiveState,SubState,MainPID,Result,NRestarts,StateChangeTimestamp';
       for (const props of [fields, fields + ',InvocationID']) {
         if (command === `LC_ALL=C systemctl show --no-pager --property=${props} -- '${unit}'`)
@@ -62,6 +81,8 @@ export async function bridge(
     } else {
       const docker = (...args: string[]) => execa('docker', args, { env, timeout: 14000 });
       const name = subject.container;
+      const frozen = cluster.frozen?.()?.get(command);
+      if (frozen) return frozen;
       if (command === 'docker context show') return docker('context', 'show');
       if (command === "docker context inspect 'default' --format '{{.Endpoints.docker.Host}}'")
         return docker('context', 'inspect', 'default', '--format', '{{.Endpoints.docker.Host}}');
@@ -71,7 +92,10 @@ export async function bridge(
         return docker('stats', '--no-stream', '--format', 'json', name);
       const minutes = /--since (\d{1,5})m /.exec(command)?.[1];
       if (minutes && command === `docker logs --timestamps --tail 500 --since ${minutes}m ${name}`)
-        return docker('logs', '--timestamps', '--tail', '500', '--since', minutes + 'm', name);
+        return (
+          cluster.logs?.(Number(minutes)) ??
+          docker('logs', '--timestamps', '--tail', '500', '--since', minutes + 'm', name)
+        );
     }
     denied++;
     throw Error('Lectura fuera del laboratorio.');

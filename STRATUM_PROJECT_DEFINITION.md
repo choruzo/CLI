@@ -847,6 +847,12 @@ Series reanudables en primer plano, correlación de incidentes por señales
 actuales y resultados de intervenciones con verificación independiente.
 Ver §12.34 y la [guía de memoria de intervenciones](stratum-cli/docs/diagnosis.md#seguimiento-prolongado-y-memoria-de-intervenciones).
 
+### Hito 19.7 — Memoria aplicada al razonamiento ✅
+
+El agente consulta qué lecturas ayudaron en incidentes comparables, contrasta
+las intervenciones con el fallo actual y registra los motivos de su elección
+o abstención. Ver §12.35 y la [guía de diagnóstico](stratum-cli/docs/diagnosis.md#memoria-aplicada-al-razonamiento).
+
 ### Hito 20.1 — Docker, Podman y Kubernetes ✅
 
 Lecturas tipadas en el contexto activo y presentación del motor, contexto y espacio
@@ -3465,3 +3471,41 @@ general, ni se programa una tarea en segundo plano.
 - `infra:memory` contrasta la elección con dos historiales controlados y
   separa recuperación, primera respuesta y decisión final. `infra:followup`
   con `--recurrence` añade reincidencias de systemd, Kubernetes y Docker.
+
+### 12.35 — Memoria aplicada al razonamiento (19.7)
+
+Extiende §12.34. Se mantienen los permisos de diagnóstico, el archivo del
+proyecto, los límites de consulta y los vetos por resultado o identidad.
+
+- El índice opcional de la causa relaciona el estado, el error fechado y
+  la lectura que distingue su condición en una hipótesis confirmada.
+  Reconoce el intento explícito de lectura, escritura o ejecución sobre
+  una misma ruta con acceso denegado. Para ENOSPC de un servicio usa el
+  montaje local visible más específico de la ruta, en el mismo host y a
+  un máximo de cinco minutos del error. Exige un contador a cero y más
+  del 10 % libre en el otro. Se comparan huellas de ruta y montaje.
+  No se atribuyen al contenedor o al pod las métricas de disco del host.
+- Las comprobaciones se eligen de un vocabulario cerrado. Se cuenta cada
+  incidente una vez por señal y comprobación. Se puede priorizar una lectura
+  que ayudó a distinguir una causa. Solo se puede rebajar la prioridad de
+  un control tras dos descartes independientes con mediciones normales y
+  sin casos donde resultó útil. La prioridad es orientativa. No ejecuta
+  lecturas, amplía el ámbito ni impide comprobar una alternativa.
+- Con varias intervenciones favorables para la misma señal solo se acepta
+  una elección compatible y única según la condición medida. La ausencia
+  de datos, el empate o la omisión de otras opciones favorables del grupo
+  impiden preferir una. La regla también excluye una intervención única
+  con condición conocida incompatible. Un único antecedente sin condición
+  conserva el comportamiento de §12.34.
+- En el cierre se vuelven a contrastar los comprobantes, la hipótesis y las
+  referencias actuales. La elección contextual cita la lectura distintiva
+  y, si hay competencia, compara la opción y al menos una rival. La abstención
+  razonada sigue disponible. El post mortem conserva la comparación al
+  cierre y los recuentos de comprobaciones. La exclusión del historial
+  desactiva estas ayudas. No se transfieren notas de intervención al modelo.
+- `infra:reasoning` compara pares de investigaciones independientes con
+  idéntica petición y fallo. El control sin memoria recibe un proyecto vacío.
+  Se separan aciertos de diagnóstico, recuperación de antecedentes, primera
+  propuesta y decisión final. Se registran duración, tokens, llamadas y
+  errores. `--agent-history` genera el historial con el modelo evaluado.
+  Los fallos del laboratorio y de los antecedentes cuentan en su resultado.

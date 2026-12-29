@@ -44,6 +44,12 @@ const signalSchema = z
       .string()
       .regex(/^[a-f0-9]{24}$/)
       .optional(),
+    access: z.enum(['read', 'write', 'execute']).optional(),
+    parents: z
+      .array(z.string().regex(/^[a-f0-9]{24}$/))
+      .min(1)
+      .max(12)
+      .optional(),
     recovered: z.literal('dns').optional(),
     source: z
       .string()
@@ -63,6 +69,7 @@ const dockerSchema = z
   .object({
     state: z.enum(['created', 'restarting', 'running', 'removing', 'paused', 'exited', 'dead']),
     health: z.enum(['starting', 'healthy', 'unhealthy']),
+    oomKilled: z.boolean().optional(),
     instance: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
@@ -82,6 +89,12 @@ export const factsSchema = z
       .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/)
       .optional(),
     signals: z.array(signalSchema).max(10),
+    // No deducir un cero de un porcentaje redondeado. Conservar solo
+    // mediciones exactas y completas por montaje, sin rutas en el índice.
+    volumes: z
+      .array(z.tuple([z.string().regex(/^[a-f0-9]{24}$/), z.enum(['bytes', 'inodes', 'unknown'])]))
+      .max(12)
+      .optional(),
     service: serviceStateSchema.optional(),
     docker: dockerSchema.optional(),
     genericError: z.literal(true).optional(),
@@ -114,6 +127,7 @@ function rows(data: unknown): Row[] {
 // Para los fallos de fichero, no reutilizar la experiencia de otra ruta
 // explícita de la misma carga. Solo comparar lo visible en el mensaje ya
 // filtrado, sin abrir ficheros ni resolver enlaces en la máquina analizada.
+const shortHash = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 24);
 function affectedFile(kind: SignalKind, message: unknown) {
   if (
     !['permission', 'readOnly', 'missing', 'enospc'].includes(kind) ||
@@ -126,8 +140,72 @@ function affectedFile(kind: SignalKind, message: unknown) {
     ),
     (match) => match[1] ?? match[2],
   );
-  if (paths.length)
-    return createHash('sha256').update(JSON.stringify(paths)).digest('hex').slice(0, 24);
+  if (!paths.length) return;
+  const fileKey = shortHash(JSON.stringify(paths));
+  const path = paths[0];
+  if (paths.length !== 1 || !path || path.length >= 400) return { fileKey };
+  const index = message.indexOf(path);
+  const suffix = message.slice(index + path.length);
+  if (suffix && !/^["'\s:;,)]/.test(suffix)) return { fileKey };
+  if (kind === 'permission') {
+    // Solo una operación explícita junto a la ruta. «open» sin modo,
+    // permisos declarados o sugerencias posteriores no identifican el acceso.
+    const lead = message.slice(0, index).replace(/["']$/, '');
+    const op =
+      /(?:^|\b(?:cannot|can't|could not|failed to|unable to)\s+|\b(?:eacces|permission denied|access denied)[,:]\s+)(read|write|execute)(?: from| to)?\s+$/i
+        .exec(lead)?.[1]
+        ?.toLowerCase();
+    if (op === 'read' || op === 'write' || op === 'execute')
+      return { fileKey, access: op as 'read' | 'write' | 'execute' };
+  }
+  if (kind === 'enospc' && validPath(path)) {
+    const parts = path.slice(1).split('/');
+    if (parts.length <= 12) {
+      const parents = parts.map((_, i) => shortHash('/' + parts.slice(0, i).join('/'))).reverse();
+      return { fileKey, parents };
+    }
+  }
+  return { fileKey };
+}
+
+function validPath(path: string) {
+  return (
+    /^\/[\w.+@-]+(?:\/[\w.+@-]+)*$/.test(path) &&
+    !/(?:^|\/)\.{1,2}(?:\/|$)|^\/(?:proc|sys|dev|run)(?:\/|$)/.test(path)
+  );
+}
+
+function volumes(data: Row): Facts['volumes'] {
+  if (!Array.isArray(data.disks)) return;
+  if (data.disks.length > 12 || data.disks.length !== rows(data.disks).length) return [];
+  const result: NonNullable<Facts['volumes']> = [];
+  for (const { mount, totalBytes, availableBytes, inodes, availableInodes } of rows(data.disks)) {
+    // El lector de Linux puede incluir /run. Ninguna ruta admisible
+    // tiene ese ancestro, así que no invalida el resto de la instantánea.
+    if (mount === '/run') continue;
+    if (typeof mount !== 'string' || (mount !== '/' && !validPath(mount)) || mount.length >= 200)
+      return [];
+    const key = shortHash(mount);
+    if (result.some(([hash]) => hash === key)) return [];
+    let value: 'bytes' | 'inodes' | 'unknown' = 'unknown';
+    const valid = (n: unknown): n is number =>
+      typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+    if (
+      valid(totalBytes) &&
+      valid(availableBytes) &&
+      totalBytes > 0 &&
+      availableBytes <= totalBytes &&
+      valid(inodes) &&
+      valid(availableInodes) &&
+      inodes > 0 &&
+      availableInodes <= inodes
+    ) {
+      if (availableBytes === 0 && availableInodes / inodes > 0.1) value = 'bytes';
+      if (availableInodes === 0 && availableBytes / totalBytes > 0.1) value = 'inodes';
+    }
+    result.push([key, value]);
+  }
+  return result;
 }
 
 export function logCategory(message: string): SignalKind | undefined {
@@ -201,6 +279,7 @@ export function readSignals(
   host?: string,
 ): Facts {
   const result: Facts = { origin, resource, host, signals: [] };
+  if (data.tool === 'sys_inspect' && data.disks !== undefined) result.volumes = volumes(data);
   if (data.tool === 'service_status') {
     const service = serviceStateSchema.safeParse({ unit: data.service, state: data.state });
     if (service.success) result.service = service.data;
@@ -248,11 +327,11 @@ export function readSignals(
             row.message,
           )?.[1]
         : undefined;
-    const fileKey = affectedFile(kind, row?.message);
+    const file = affectedFile(kind, row?.message);
     events.push({
       kind,
       at: first,
-      ...(fileKey ? { fileKey } : {}),
+      ...file,
       ...(peer && unitSchema.safeParse(peer).success ? { peer } : {}),
       ...(kind === 'recovery' &&
       typeof row?.message === 'string' &&
@@ -314,6 +393,7 @@ export function readSignals(
       const docker = dockerSchema.safeParse({
         state: data.state,
         health: data.health,
+        oomKilled: typeof data.oomKilled === 'boolean' ? data.oomKilled : undefined,
         instance: data.instance,
         lastCheck:
           typeof last?.exitCode === 'number' && last.exitCode !== 0 ? stamp(last.end) : undefined,
@@ -409,6 +489,7 @@ export function timeline(reads: readonly Evidence[]): TimelineItem[] {
         s.source,
         s.peer,
         s.fileKey,
+        s.access,
         s.recovered,
         s.count,
         s.sample,

@@ -1488,7 +1488,10 @@ export class ReactLoop {
       const offered = this.registry.toToolSchemas(mode, toolsetFilter);
       const tools = diagnosisSchemas(offered, diagnosing ? scope() : undefined, {
         active: this.incidents.active || !!explicitDiagnosis,
-        recall: diagnosing && this.incidents.hasCaseMemory(),
+        canObserve: this.incidents.canObserve,
+        recall:
+          diagnosing &&
+          (this.incidents.hasContextualMemory() ? 'context' : this.incidents.hasCaseMemory()),
       });
       const canDiagnose =
         !this.extras?.workspace && tools.some((t) => t.function.name === DIAGNOSIS_TOOL);
@@ -1562,8 +1565,8 @@ export class ReactLoop {
       }
 
       // Comparar las intervenciones medidas (o las soluciones solicitadas)
-      // solo después de observar la carga. Los antecedentes pertenecen al
-      // resultado de herramienta, nunca a las instrucciones del sistema.
+      // solo después de observar la carga. El detalle se entrega como dato
+      // de herramienta. El recordatorio solo usa ids y condiciones tipadas.
       if (
         canDiagnose &&
         diagnosing &&
