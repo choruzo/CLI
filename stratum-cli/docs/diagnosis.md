@@ -48,6 +48,38 @@ En un cierre válido sin operaciones pendientes, la CLI presenta un resumen a pa
 
 Si las consultas devuelven un error de permisos y solo se conoce el sistema operativo o el contexto, el agente puede intentar otra lectura autorizada. Si insiste en registrar conclusiones sin datos, la CLI limita los reintentos. Tras dos rondas consecutivas compuestas íntegramente por llamadas rechazadas a `diagnosis`, cierra el post mortem como inconcluso. El informe indica **Cierre automático de la CLI**. La llegada de datos útiles permite continuar la investigación.
 
+## Investigar varios fallos
+
+Especifica un único destino y pide un post mortem. Estos ejemplos reparten las primeras consultas entre subagentes de solo lectura.
+
+```sh
+stratum run --diagnose "En ssh:prod-web el portal se ha caído y la cola no crea trabajos. Investiga en paralelo las últimas 2 horas. Contrasta los tiempos y redacta el post mortem."
+stratum run --diagnose "local Investiga los contenedores Docker portal y worker. Distingue las causas de las pistas falsas y redacta el post mortem."
+stratum run --diagnose "En ssh:ops investiga los pods web-0 y web-1 --context lab -n ops. Se reinician. Redacta el post mortem."
+```
+
+En un servidor, `sysdiag` mide recursos y `logdiag` consulta el registro del sistema. Con dos a cuatro contenedores o pods nombrados, cada rama recibe un único nombre. La CLI requiere un motor y contexto comunes y, para Kubernetes, un solo espacio de nombres. Para evitar dudas puedes repetir «el contenedor Docker portal y el contenedor Docker worker». Usa casos separados para motores o destinos distintos.
+
+La apertura automática del triaje necesita un destino inequívoco, permisos de delegación y perfiles integrados disponibles. Se activa al pedir «en paralelo» o al solicitar un post mortem con varias cargas reconocidas, expresiones como «varios fallos» o dos síntomas reconocibles como «el portal se ha caído y la cola no crea trabajos». Si el triaje no se activa, el agente principal conserva sus lectores autorizados. Puedes indicar **sin delegar** en la petición.
+
+`agents.maxConcurrency` limita cuántas ramas trabajan simultáneamente. Su valor predeterminado es 1. Para que dos subagentes avancen a la vez, integra este ajuste en tu `.stratumrc.json`. Afecta también a las demás delegaciones del proyecto.
+
+```json
+{ "agents": { "maxConcurrency": 2 } }
+```
+
+Cada rama usa el proveedor y el modelo activos al arrancar, con un máximo de tres iteraciones, 90 segundos y 36 000 tokens si el proveedor informa de uso. Se respetan los límites inferiores de tiempo e iteraciones que hayas configurado. Las llamadas de los subagentes también consumen cuota. El agente principal recibe los extractos originales, registra las hipótesis y redacta un único informe.
+
+### Leer la cronología y la revisión
+
+La **cronología de señales** sitúa los eventos en UTC. Una línea agrupada incluye el número de apariciones y la hora final si están disponibles. El intervalo se calcula entre primeras apariciones sucesivas del mismo destino y carga. Una medición se marca aparte. Las horas sin zona o incompatibles con la consulta se omiten. Puede haber desfase entre el reloj del servidor y el de la CLI.
+
+Si un proceso terminó por falta de memoria y 23 segundos después apareció `ENOSPC`, revisa por separado la RAM, los bytes libres y los inodos. El proceso terminado puede ser la víctima. El intervalo de 23 segundos, por sí solo, no explica la relación entre los fallos.
+
+El agente puede pedir `{"action":"review"}` a `diagnosis` para consultar hipótesis, señales y comprobaciones pendientes. La revisión también se ejecuta al cerrar. Busca pares de medición y evento del mismo equipo separados como máximo cinco minutos. Si hay varios mecanismos compatibles o varias cargas, pide que se estudien por separado. Una explicación sin datos suficientes se puede aplazar. Un aviso de recuperación requiere contrastar su hora con el fallo investigado.
+
+Las referencias `E1`, `E2` y siguientes apuntan a extractos del anexo. Una misma lectura puede respaldar hipótesis distintas y cuenta una sola vez. Las comprobaciones de referencias, recuentos y verificación pasiva son parciales. Revisa las conclusiones antes de aplicar cambios.
+
 ## Qué queda guardado
 
 Stratum crea `.stratum/incidents/inc_YYYYMMDD_<id>.md` al registrar el síntoma. Lo actualiza después de cada paso aceptado. Una cancelación conserva lo ya registrado. No necesita permisos de escritura en el host SSH. La ruta es relativa a la carpeta de trabajo de la **CLI local**.
@@ -87,6 +119,22 @@ Tras una lectura actual, `diagnosis` con `action: "history"` devuelve hasta ocho
 
 Son criterios de revisión. Dos muestras indican una diferencia, pero no permiten fechar el inicio del incidente ni establecer un ritmo de crecimiento. Un proceso terminado por falta de memoria puede ser la víctima. Para identificar al consumidor hace falta medir su evolución.
 
+### Registrar una solución comprobada
+
+Después de intervenir por tus propios medios y comprobar el resultado, guarda la solución desde la carpeta en la que se creó el informe. Sustituye el identificador de ejemplo por el de `incidents list`.
+
+```sh
+stratum incidents list
+stratum incidents resolve inc_20261229_0123456789abcdef --hypothesis H1 --solution "Se limitó a tres la concurrencia del importador." --verification "El lote siguiente terminó sin errores de memoria."
+stratum run --diagnose "En ssh:prod-web el portal se ha caído de nuevo. Compara con soluciones anteriores y redacta el post mortem."
+```
+
+`resolve` registra la declaración del operador sobre una causa confirmada del informe cerrado. Si hay varias, indica `--hypothesis`. Cada campo de texto admite de 1 a 400 caracteres. Evita credenciales y datos personales, también por el historial de la terminal. La CLI guarda `<id>.H1.resolution.json` junto al Markdown sin editarlo ni sobrescribir soluciones. Si cambia el informe, la huella deja de coincidir y la CLI descarta la asociación. Cualquier persona que pueda editar ambos archivos podría alterarlos. Trata el histórico como una fuente local sin autenticar.
+
+Los informes nuevos incluyen un índice `stratum-causes-v1` con categorías y huellas del origen. Después de medir, `history` puede devolver hasta tres antecedentes con una señal compatible del mismo ámbito. Se priorizan los que tienen solución registrada. El informe enlaza los archivos locales. Las notas del operador que se consultan pueden llegar al proveedor del modelo. Los registros antiguos sin índice siguen disponibles para lectura, pero no permiten vincular soluciones nuevas.
+
+Una solución anterior orienta la siguiente comprobación. Repetir un síntoma no demuestra que vuelva a fallar el mismo proceso. El diagnóstico no aplica reparaciones. Para omitir tanto las mediciones anteriores como las soluciones, abre el incidente con **sin consultar el historial**.
+
 ## Cómo se contrasta una hipótesis
 
 1. `diagnosis` registra el síntoma y asigna identificadores como `H1` a las hipótesis. Cada una declara qué herramienta puede comprobarla.
@@ -125,12 +173,12 @@ Los dos lectores aceptan `limit` de 1 a 40 (15 por defecto). Para logs se leen h
 ## Permisos y alcance
 
 - En una investigación indica los destinos de red que quieres comprobar, incluido el puerto o la URL exacta. La CLI limita las sondas a lo especificado, también en las delegaciones. En SSH se consulta el registro del sistema salvo que indiques una ruta de log. Si hay varios servidores compatibles, especifica `ssh:<alias>`.
-- Para acotar una carga usa «contenedor Docker portal», «contenedor Podman worker» o «pod Kubernetes portal-0 en el namespace ops». La CLI bloquea la enumeración de otros recursos cuando reconoce una única carga. Si necesitas comprobar el host, solicítalo también. Esta detección de lenguaje natural cubre patrones concretos. Los permisos del host, del motor y del contexto de Kubernetes siguen siendo esenciales.
+- Para acotar una carga usa «contenedor Docker portal», «contenedor Podman worker» o «pod Kubernetes portal-0 en el namespace ops». La CLI bloquea la enumeración de otros recursos cuando reconoce los nombres solicitados. Si necesitas comprobar el host, solicítalo también. Esta detección de lenguaje natural cubre patrones concretos. Los permisos del host, del motor y del contexto de Kubernetes siguen siendo esenciales.
 - Para exigir un contexto concreto, escribe por ejemplo «Investiga el pod web-0 --context=lab -n ops» dentro de la petición. El lector comprueba que `lab` ya está activo antes de consultar recursos. Si omites el namespace para un pod identificado, el diagnóstico usa el del contexto actual.
 - `--diagnose` activa la política de lectura desde la primera llamada y elige `infra` si no se ha indicado un perfil. Es incompatible con `--plan`, `--background`, `--delegate`, `--code` y el asistente `companion`. En chat, usa `/diagnose` fuera de un plan. La detección de peticiones en lenguaje natural es orientativa. Para garantizar la política desde el inicio usa el comando explícito o `--read-only`.
 - Los permisos de entorno, la verificación de la clave SSH, `confirmAll` y las guardas de rutas siguen activos. `--allow-destructive` no levanta el modo de lectura. La cuenta SSH debe tener solo los permisos necesarios. El clasificador de `exec` no sustituye al control de acceso del sistema operativo.
 - El modo diagnóstico impide que el agente aplique reparaciones. Las consultas de red pueden generar tráfico y entradas en los registros del servicio. HEAD no envía credenciales ni descarga el cuerpo. Los destinos HTTP privados requieren autorización en `tools.webFetch.allowHosts`.
-- Los perfiles de triaje `sysdiag`, `netdiag`, `k8s` y `cloud-audit` trabajan en solo lectura y con presupuesto limitado. Los dos últimos usan las CLI ya instaladas. El agente principal conserva el registro del incidente.
+- Los perfiles de triaje `sysdiag`, `logdiag`, `netdiag`, `k8s` y `cloud-audit` trabajan en solo lectura y con presupuesto limitado. Los dos últimos usan las CLI ya instaladas. El agente principal conserva el registro del incidente.
 - El runtime sigue guardando el informe local y la auditoría configurada. La redacción reduce la exposición de credenciales, pero las lecturas pueden contener datos operativos que recibe el proveedor del modelo. Usa un proveedor apropiado, configura `tools.redaction.extraPatterns` para valores propios y revisa el informe antes de compartirlo. Conviene excluir `.stratum/incidents/` del control de versiones.
 - Guardar una conclusión como decisión de proyecto es opcional y requiere un turno posterior que permita escribir en memoria.
 
@@ -167,9 +215,10 @@ La prueba comprueba el cierre, el dato de inodos vinculado a la causa, la corrob
 npm run infra:autonomy -- nan qwen4-35b-a3b --natural --keep
 npm run infra:autonomy -- nan qwen4-35b-a3b history unavailable gpu
 npm run infra:autonomy -- nan qwen4-35b-a3b docker k8s
+npm run infra:autonomy -- nan qwen4-35b-a3b --natural compound pair recurrence --keep
 ```
 
-Sustituye el alias y modelo por los de tu proveedor global. Se usa únicamente el proveedor seleccionado. Sin nombres de escenario se ejecutan los cinco. `--natural` prueba la detección del mensaje sin `--diagnose`. En estas tareas se pide de manera expresa un post mortem en solo lectura. `--keep` conserva las carpetas temporales con los informes. La consulta al modelo consume la cuota del proveedor.
+Sustituye el alias y modelo por los de tu proveedor global. Se usa únicamente el proveedor seleccionado. Sin nombres de escenario se ejecutan los ocho. `--natural` prueba la detección del mensaje sin `--diagnose`. En estas tareas se pide de manera expresa un post mortem en solo lectura. `--keep` conserva las carpetas temporales con los informes. La consulta al modelo consume la cuota del proveedor.
 
 | Escenario | Preparación y comprobación |
 |---|---|
@@ -178,6 +227,11 @@ Sustituye el alias y modelo por los de tu proveedor global. Se usa únicamente e
 | `history` | Un servidor SSH en memoria ofrece dos muestras de RAM y un registro OOM. La causa debe tener asociadas la medición y la entrada del registro. |
 | `unavailable` | El servidor SSH rechaza las consultas. Se exige un resultado inconcluso sin evidencias inventadas ni remediación. |
 | `gpu` | El servidor SSH simula VRAM al 98,88 % y un intento fallido de reservar 512 MiB. Se exige vincular la lectura con el error de CUDA. |
+| `compound` | Un servidor SSH en memoria ofrece RAM al 5 % libre, inodos al 0 % libre, una terminación por OOM y un error de escritura 23 segundos después. Un fallo de DNS anterior se recuperó. Se comprueban ambas hipótesis, el orden y las lecturas delegadas. |
+| `pair` | Dos contenedores locales aislados. Uno falla por configuración ausente y otro al intentar escribir en un sistema de archivos de solo lectura. Se comprueban las salidas 78 y 73, las pistas falsas y el aislamiento de cada investigación. Al terminar se retiran ambos contenedores. |
+| `recurrence` | Un informe previo tiene una solución registrada para un OOM. El caso nuevo identifica otra víctima. Se comprueba la consulta del antecedente y se exige evidencia actual sin atribuir el fallo al importador anterior. |
+
+En `compound` y `pair` el laboratorio fija `agents.maxConcurrency` a 2 solo en la configuración temporal. `peak` mide las ramas activas y `workers` recoge el estado y las iteraciones de cada una. `usage` corresponde al agente principal. La suma de iteraciones de los hijos no equivale necesariamente al número de solicitudes al proveedor.
 
 El resultado separa los errores recuperables, los intentos vetados por la política (`blockedByPolicy`) y las consultas que la barrera adicional del laboratorio rechazó (`violations`). `automaticClosure` identifica el cierre de respaldo de la CLI. Un caso puede terminar correctamente después de corregir errores. Revisa también la prosa generada y los límites que se indican en el informe. El laboratorio no mide disponibilidad, latencia o consumo de un servidor real.
 
@@ -194,6 +248,37 @@ En dos pasadas posteriores con `--natural` se cumplieron los 41 controles en cad
 Al revisar el segundo informe de Docker se detectó otro exceso de interpretación. `oomKilled=false` indica que el motor no registró esa terminación por falta de memoria. No mide la capacidad del host. Se añadió una comprobación al registro de hipótesis y se repitió Docker. Qwen vinculó la salida 78 y la falta de `/app/settings.yaml` a la causa y dejó pendiente comprobar la RAM, el disco y los inodos del host. Se cumplieron los nueve controles del escenario.
 
 Los controles verifican hechos concretos en incidentes preparados. No estiman la fiabilidad ante incidentes nuevos. Revisa en especial qué afirmaciones del post mortem proceden de una lectura, cuáles son inferencias y qué quedó sin medir.
+
+### Pruebas de 19.2 con Qwen4 de NaN
+
+El 29 de diciembre de 2026 se probaron los ocho escenarios con `nan` y `qwen4-35b-a3b`, sin proveedor de respaldo. Docker ejecutó contenedores temporales reales. Para SSH se usó un servidor de prueba y para Kubernetes un `kubectl` real contra una API local de prueba. Los casos de GPU y presión de recursos usan datos preparados.
+
+Antes de activar el triaje, `compound` y `pair` cumplieron 24 de 34 controles. El laboratorio bloqueó una lectura de recursos del host que se salía del ámbito de los contenedores. Se añadió una comprobación de recuento al observar que una única medición podía presentarse como seis. El conjunto ampliado conserva los 41 controles anteriores e incorpora 46 para los tres casos nuevos.
+
+| Pasada | Controles | Llamadas del agente principal | Iteraciones de los hijos | Errores de herramientas |
+|---|---:|---:|---:|---:|
+| Ocho casos con `--natural`, primera | 86/87 | 49 | 8 | 17 |
+| Ocho casos con `--natural`, segunda | 87/87 | 42 | 8 | 11 |
+| `compound`, `pair` y `recurrence` con apertura explícita | 46/46 | 16 | 8 | 3 |
+| Ocho casos con `--natural`, tercera | 83/87 | 42 | 9 | 15 |
+| Ocho casos con `--natural`, cuarta | 85/87 | 37 | 4 | 12 |
+| Kubernetes con `--natural` | 8/8 | 7 | 0 | 2 |
+| Kubernetes con apertura explícita | 8/8 | 6 | 0 | 2 |
+| Ocho casos con `--natural`, quinta | 87/87 | 53 | 4 | 13 |
+| `compound` y `pair` tras revisar las justificaciones y los tiempos | 34/35 | 10 | 4 | 1 |
+| `pair` tras reforzar el control de capacidad del host | 17/17 | 5 | 2 | 2 |
+
+El control `pair.noFalseLead` falló en la primera pasada. Qwen identificó el aviso DNS como «pista falsa» dentro del motivo de una causa confirmada. El evaluador no reconoció esa formulación como descarte. Se conserva el resultado original. En una prueba intermedia de los tres casos nuevos se cumplieron 45 de 46 controles. La consulta del historial llegó antes que las lecturas del mismo lote. Ahora espera a que terminen las mediciones.
+
+En la tercera pasada fallaron cuatro controles de `compound`. El subagente de logs incluyó `rotations` en una consulta del registro del sistema y agotó su presupuesto. El padre recuperó el log. El informe mencionó la terminación por falta de memoria, aunque la hipótesis quedó aplazada junto con el estado del servicio, que no se pudo consultar. Se aclaró que `rotations` se reserva a ficheros. La revisión pide contrastar el mecanismo observado cuando el lector previsto para otra hipótesis no produjo datos.
+
+En la cuarta pasada, los tres casos nuevos cumplieron sus 46 controles. Los dos controles fallidos fueron `k8s.completed` y `k8s.evidence`. El informe de Kubernetes acabó inconcluso. Registró `OOMKilled` y la incertidumbre sobre el origen de la presión de memoria en la misma hipótesis aplazada, sin valorar por separado la última terminación. Se añadió una indicación basada en `lastReason` que pide separar ambas cuestiones y deja el veredicto al modelo. Kubernetes cumplió sus ocho controles en dos repeticiones individuales y en la quinta pasada.
+
+En las pasadas de la tabla, `compound` y `pair` llegaron a tener dos ramas activas. No hubo cierres de respaldo, vetos de la política ni lecturas fuera de alcance. Los errores incluyen denegaciones de acceso previstas y llamadas que el modelo corrigió durante el mismo incidente. Al completar las lecturas asignadas, el triaje ya puede entregar sus referencias al padre sin otra petición para redactar el resumen de cada hijo.
+
+La lectura manual descubrió problemas incluso al cumplir todos los controles. Un informe afirmaba que dos fallos eran independientes sin poder demostrarlo. Otro recomendaba alertar por falta de RAM cuando aumentaba la memoria libre. En la quinta pasada la revisión pidió repetir una hipótesis de `ENOSPC` por explicar el agotamiento de inodos en la justificación. En una prueba adicional de la CLI compilada, el modelo calculó 2 ms entre un error y la salida del contenedor cuando la cronología indicaba 7 ms. Se añadieron comprobaciones y pruebas de regresión para estos casos. La revisión automática cubre formulaciones concretas y no valida toda la prosa generada.
+
+Al repetir `compound` y `pair`, el primero cumplió 18/18 y el segundo 16/17. El control `pair.noFalseLead` no reconoció «ya se resolvió» como descarte del aviso DNS. La hipótesis de DNS constaba como refutada. Sí había un problema distinto en otra hipótesis. El modelo descartó la falta de memoria en el host usando solo el estado del contenedor. Se amplió la comprobación de capacidad y se verificó que rechaza esa hipótesis con las lecturas originales y admite un descarte limitado a la terminación del contenedor. La última repetición de `pair` identificó ambos fallos y descartó DNS en una hipótesis separada.
 
 ### Cómo interpretar una pasada
 

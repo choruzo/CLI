@@ -1,0 +1,61 @@
+import { Command } from 'commander';
+import { commandDefinitions } from '../command-definitions.js';
+import { loadConfig } from '../../config/loader.js';
+import { recentReports } from '../../session/incident-archive.js';
+import { readIndex, recordResolution, resolutionFor } from '../../session/incident-knowledge.js';
+
+const list = new Command('list')
+  .description('List up to 40 recent local incident reports and operator-verified fixes')
+  .action(() => {
+    const cwd = process.cwd();
+    const config = loadConfig(cwd);
+    const reports = recentReports(cwd);
+    if (!reports.length) process.stdout.write('No hay informes locales disponibles.\n');
+    for (const report of reports) {
+      const index = readIndex(report);
+      const state = index
+        ? 'cerrado'
+        : report.text.includes('\n**Inconcluso**')
+          ? 'inconcluso'
+          : report.text.includes('\n**En investigación**')
+            ? 'abierto'
+            : 'sin índice';
+      process.stdout.write(
+        report.id + '  ' + state + '  .stratum/incidents/' + report.id + '.md\n',
+      );
+      for (const cause of index?.causes ?? []) {
+        const resolution = resolutionFor(cwd, config, report, cause.hypothesis);
+        process.stdout.write(
+          '  ' +
+            cause.hypothesis +
+            ' · ' +
+            (resolution
+              ? 'Solución declarada por el operador · ' +
+                resolution.solution +
+                '\n    Verificación · ' +
+                resolution.verification
+              : 'Sin solución registrada') +
+            '\n',
+        );
+      }
+    }
+  });
+
+const resolve = new Command('resolve')
+  .description('Record a fix already applied and checked by the operator. Local only.')
+  .argument('<id>', 'Incident id')
+  .option('--hypothesis <id>', 'Confirmed hypothesis (required if there is more than one)')
+  .requiredOption('--solution <text>', 'What you applied, without credentials')
+  .requiredOption('--verification <text>', 'What you checked after the change')
+  .action((id: string, input: { hypothesis?: string; solution: string; verification: string }) => {
+    try {
+      const stored = recordResolution(process.cwd(), loadConfig(), id, input);
+      process.stdout.write(
+        'Solución declarada por el operador para ' + stored.hypothesis + ' · ' + stored.path + '\n',
+      );
+    } catch (error) {
+      resolve.error(error instanceof Error ? error.message : String(error));
+    }
+  });
+
+export const incidentsCommand = commandDefinitions.incidents().addCommand(list).addCommand(resolve);

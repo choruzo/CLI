@@ -12,7 +12,7 @@ import {
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { StratumConfigSchema } from '../config/schema.js';
-import { incidentPath } from '../session/incident-report.js';
+import { incidentPath, renderIncident } from '../session/incident-report.js';
 import {
   applyIncidentPrompt,
   incidentPromptMessage,
@@ -65,6 +65,17 @@ beforeEach(() => {
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 describe('registro de incidentes (§12.27)', () => {
+  it('reanuda un informe 19.1 sin reinterpretar su formato ni impedir la escritura atómica', () => {
+    const row = JSON.parse(ledger.apply(symptom));
+    delete row.incident.analysisVersion;
+    writeFileSync(join(cwd, ledger.path!), renderIncident(row.incident, config));
+    const old = new IncidentLedger(cwd, config, checkpoint(JSON.stringify(row)));
+    old.apply(hypothesis);
+    old.apply({ action: 'defer', hypothesis: 'H1', text: 'Faltan datos' });
+    old.apply({ action: 'inconclusive', text: 'Sin causa demostrada' });
+    expect(report()).toContain('Inconcluso');
+    expect(report()).not.toContain('Revisión automática');
+  });
   it('las denegaciones se conservan al reanudar como limitaciones y nunca como E o errores en bruto', () => {
     ledger.apply(symptom, 'Investiga ssh:lab');
     ledger.failed(call, 'Permission denied. opaque-debug-data');
@@ -211,6 +222,13 @@ describe('registro de incidentes (§12.27)', () => {
     expect(() =>
       ledger.apply({ ...data, text: 'Falta de recursos del sistema (memoria, disco o inodos)' }),
     ).toThrow(/host resource/);
+    for (const explanation of [
+      'El fallo se debió a falta de memoria en el host o terminación OOM del proceso.',
+      'Presión de memoria RAM del servidor',
+      'Host memory pressure',
+      'Inodos del sistema agotados',
+    ])
+      expect(() => ledger.apply({ ...data, text: explanation })).toThrow(/host resource/);
     expect(report()).toBe(before);
     const text = 'El motor terminó el contenedor por falta de memoria';
     expect(() =>
@@ -379,6 +397,12 @@ describe('registro de incidentes (§12.27)', () => {
     expect(() => ledger.apply({ ...close, impact: '7 reinicios por OOMKilled' })).toThrow(
       /cumulative/,
     );
+    expect(() =>
+      ledger.apply({
+        ...close,
+        text: 'El proceso terminó por falta de memoria (OOMKilled, exit code 137), provocando 7 reinicios acumulados.',
+      }),
+    ).toThrow(/cumulative/);
     ledger.apply({ ...close, impact: '7 reinicios, solo se conoce el motivo del último.' });
     expect(report()).toContain('El contador indica el total');
   });

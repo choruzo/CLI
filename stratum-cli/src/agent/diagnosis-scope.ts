@@ -6,13 +6,18 @@ import { resolveEnvironment } from '../tools/environments.js';
 
 // Persistir solo restricciones literales. Nunca reaprovechar URLs de un
 // turno antiguo, ni otorgar autoridad a nombres copiados del log por el LLM.
+const resourceName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/);
 export const limitsSchema = z
   .object({
     postMortem: z.boolean().optional(),
+    ambiguousWorkload: z.literal(true).optional(),
+    noDelegation: z.literal(true).optional(),
+    history: z.enum(['compare', 'off']).optional(),
     workload: z
       .object({
         engine: z.enum(['kubernetes', 'docker', 'podman']),
-        name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/),
+        name: resourceName,
+        additional: z.array(resourceName).min(1).max(3).optional(),
         context: z
           .string()
           .regex(/^[A-Za-z0-9_][A-Za-z0-9_./:@-]{0,199}$/)
@@ -52,56 +57,122 @@ export interface DiagnosisScope extends DiagnosisLimits {
   spanish: boolean;
   remoteOnly: boolean;
   logPaths: string[];
+  /** Solo para hijos lanzados automáticamente. No se toma del modelo. */
+  lane?: 'sys_inspect' | 'log_query' | 'container_inspect' | 'k8s_inspect';
+  triageReads?: readonly string[];
+}
+
+export function workloadNames(w: DiagnosisLimits['workload']): string[] {
+  return w ? [w.name, ...(w.additional ?? [])] : [];
 }
 
 export function diagnosisLimits(request: string, config?: StratumConfig): DiagnosisLimits {
   const limits: DiagnosisLimits = {};
   if (requestsPostMortem(request)) limits.postMortem = true;
   const text = request.replace(/["'`«»]/g, '').trim();
+  if (
+    /\b(?:sin (?:consultar|usar|leer|buscar|comparar)|no (?:uses|consultes|leas|busques|compares)|do not (?:read|check|use)|sin|without)\s+(?:el |la |los |las |the )?(?:hist[óo]rico|historial|antecedentes|casos anteriores|incidentes anteriores|soluciones anteriores|history|previous (?:reports?|cases?|incidents?))\b/i.test(
+      text,
+    )
+  )
+    limits.history = 'off';
+  else if (
+    /\b(?:(?:soluci[oó]n(?:es)?|incidentes?|casos?|informes?) (?:previos?|previas?|anterior(?:es)?|conocid[oa]s?)|antecedentes|(?:previous|past|prior|known) (?:solutions?|fixes|incidents?|cases?))\b/i.test(
+      text,
+    )
+  )
+    limits.history = 'compare';
+  if (
+    /\b(?:sin (?:delegar|subagentes|paralelismo|usar subagentes)|no (?:delegues|uses subagentes|en paralelo)|no (?:delegation|subagents)|do not delegate|en serie|sequentially|secuencial(?:mente)?)\b/i.test(
+      text,
+    )
+  )
+    limits.noDelegation = true;
   const mentioned = [
     ...new Set(
       [...text.matchAll(/\bssh:([\w.-]{1,160})/gi)].map((m) => 'ssh:' + m[1]!.replace(/\.+$/, '')),
     ),
   ];
   if (mentioned.length === 1 && mentioned[0]!.length > 4) limits.remote = mentioned;
-  // Solo fijar un recurso cuando el usuario aporta un nombre concreto.
+  // Para varias cargas se exige un mismo motor y ámbito. Un segundo
+  // selector ambiguo no convierte la primera petición en un listado global.
   const named = [
     ...text.matchAll(
       /\b(?:(contenedor|container)\s+(docker|podman)|(docker|podman)\s+(?:container|contenedor)|(pod)(?:\s+(?:kubernetes|k8s))?)\s+([a-z0-9][\w.-]{0,252})/gi,
     ),
-  ];
-  if (named.length === 1) {
-    const m = named[0]!;
-    const name = m[5]!.replace(/\.+$/, '');
-    const engine = m[4] ? 'kubernetes' : (m[2] ?? m[3])!.toLowerCase();
-    const namespace =
-      engine === 'kubernetes'
-        ? /(?:\bnamespace|\bespacio de nombres|(?:^|\s)-n)(?:\s*[:=]\s*|\s+)([a-z0-9][a-z0-9-]{0,62})\b/i.exec(
-            text,
-          )?.[1]
-        : undefined;
-    // Los argumentos literales fijan una expectativa, nunca autorizan el
-    // cambio de contexto. «Contexto actual» deja que el lector lo descubra.
-    const context =
-      /(?:\bcontexto?\s*[:=]\s*|(?:^|\s)--context\s+)([A-Za-z0-9_][A-Za-z0-9_./:@-]{0,199})/i
-        .exec(text)?.[1]
-        ?.replace(/\.+$/, '');
+  ]
+    .map((m) => ({
+      name: m[5]!.replace(/\.+$/, ''),
+      engine: m[4] ? 'kubernetes' : (m[2] ?? m[3])!.toLowerCase(),
+    }))
+    .filter(
+      ({ name }) =>
+        !/^(?:al|actual|con|de|del|en|el|es|esta|est|falla|ha|in|is|it|la|local|no|que|se|sin|the|un|una|va|with|y)$/i.test(
+          name,
+        ),
+    );
+  // Solo enumeraciones literales. No expandir prefijos, rangos ni comodines.
+  const plural =
+    /\b(?:(?:contenedores|containers)\s+(docker|podman)|(docker|podman)\s+(?:containers|contenedores)|(pods)(?:\s+(?:kubernetes|k8s))?)\s+([a-z0-9][\w.-]{0,252}(?:\s*,\s*(?!(?:y|and)\s)[a-z0-9][\w.-]{0,252})*(?:(?:\s*,)?\s+(?:y|and)\s+|\s*,\s*)[a-z0-9][\w.-]{0,252})(?=$|[\s,;:?!])/gi;
+  for (const match of text.matchAll(plural)) {
+    const engine = match[3] ? 'kubernetes' : (match[1] ?? match[2])!.toLowerCase();
+    const items = match[4]!.replace(/\.+$/, '').split(/(?:\s*,)?\s+(?:y|and)\s+|\s*,\s*/i);
     if (
-      !/^(?:a|al|actual|con|de|del|en|el|es|esta|est|falla|ha|in|is|it|la|local|no|que|se|sin|the|un|una|va|with|y)$/i.test(
-        name,
+      items.some((x) =>
+        /^(?:y|and|el|los|la|las|un|una|del?|que|con|sin|en|in|the|luego|investiga|redacta|revisa|contrasta|distingue|comprueba|analiza|explica|please|check|compare|inspect|pod|container|contenedor)$/i.test(
+          x,
+        ),
       )
     ) {
+      limits.ambiguousWorkload = true;
+      return limits;
+    }
+    for (const name of items) named.push({ engine, name });
+  }
+  if (named.length) {
+    const { name, engine } = named[0]!;
+    const others = [...new Set(named.map((x) => x.name))].slice(1);
+    const namespaces =
+      engine === 'kubernetes'
+        ? new Set(
+            Array.from(
+              text.matchAll(
+                /(?:\bnamespace|\bespacio de nombres|(?:^|\s)-n)(?:\s*[:=]\s*|\s+)([a-z0-9][a-z0-9-]{0,62})\b/gi,
+              ),
+              (m) => m[1]!,
+            ),
+          )
+        : new Set<string>();
+    const contexts = new Set(
+      Array.from(
+        text.matchAll(
+          /(?:\bcontexto?\s*[:=]\s*|(?:^|\s)--context\s+)([A-Za-z0-9_][A-Za-z0-9_./:@-]{0,199})/gi,
+        ),
+        (m) => m[1]!.replace(/\.+$/, ''),
+      ),
+    );
+    if (
+      named.some((x) => x.engine !== engine) ||
+      namespaces.size > 1 ||
+      contexts.size > 1 ||
+      others.length > 3 ||
+      mentioned.length > 1
+    ) {
+      limits.ambiguousWorkload = true;
+    } else {
       const parsed = limitsSchema.shape.workload.safeParse({
         name,
+        ...(others.length ? { additional: others } : {}),
         engine,
-        context,
-        namespace,
+        context: [...contexts][0],
+        namespace: [...namespaces][0],
         includeHost:
           /\b(?:recursos del (?:host|servidor)|host resources|sys_inspect|service_status|log_query|gpu|vram|cpu del host)\b/i.test(
             text,
           ),
       });
       if (parsed.success) limits.workload = parsed.data;
+      else limits.ambiguousWorkload = true;
     }
   }
   if (config && !requestsLocalTarget(text) && !mentioned.length) {
@@ -195,7 +266,10 @@ export function diagnosisScope(
 }
 
 export function availableInDiagnosis(name: string, scope: DiagnosisScope): boolean {
-  if (name === 'net_probe') return scope.endpoints.length > 0;
+  if (scope.ambiguousWorkload) return name === 'diagnosis' || name === 'question';
+  if (scope.noDelegation && name === 'delegate_task') return false;
+  if (scope.lane) return name === scope.lane;
+  if (name === 'net_probe') return !scope.workload && scope.endpoints.length > 0;
   if (scope.remoteOnly && ['read_file', 'grep', 'glob', 'list_directory'].includes(name))
     return false;
   if (scope.workload) {
@@ -210,6 +284,10 @@ export function availableInDiagnosis(name: string, scope: DiagnosisScope): boole
 
 export function scopeGuide(scope: DiagnosisScope): string {
   const lines: string[] = [];
+  if (scope.ambiguousWorkload)
+    lines.push(
+      'No unique workload scope. Ask for one target, engine, context and namespace with up to four explicitly named workloads. Do not query any target yet.',
+    );
   if (scope.remoteOnly && !scope.logPaths.length)
     lines.push(
       'Remote investigation. Use log_query with source=system only. No alternative file paths were supplied. Use only a service mentioned by the operator or identified by a reading.',
@@ -223,9 +301,12 @@ export function scopeGuide(scope: DiagnosisScope): string {
   const w = scope.workload;
   if (w) {
     lines.push(
-      'Restrict every workload read to name="' +
-        w.name +
-        '". ' +
+      'Read only these explicitly named workloads: ' +
+        workloadNames(w).join(', ') +
+        '. ' +
+        (w.additional
+          ? 'Investigate every one. Use separate hypotheses per workload. Never attach a different workload to the same H. '
+          : '') +
         (w.context
           ? 'Require context="' + w.context + '" on resource reads. Never switch contexts. '
           : '') +
@@ -272,7 +353,7 @@ export function diagnosisVeto(call: ToolCallReady, scope: DiagnosisScope): strin
   if (!availableInDiagnosis(name, scope))
     return 'Outside the incident scope. Use the offered readers. Do not invent endpoints. Defer a check if its endpoint is unknown.';
   if (
-    scope.remoteOnly &&
+    (scope.remoteOnly || scope.lane) &&
     name === 'log_query' &&
     input.path !== undefined &&
     !scope.logPaths.includes(String(input.path))
@@ -291,11 +372,18 @@ export function diagnosisVeto(call: ToolCallReady, scope: DiagnosisScope): strin
       return 'Use engine=' + w.engine + ' only.';
     if (
       input.operation !== 'context' &&
-      (input.name !== w.name ||
+      (!workloadNames(w).includes(String(input.name)) ||
         (w.context && input.context !== w.context) ||
         (w.engine === 'kubernetes' && input.namespace !== w.namespace))
     )
       return 'Read only the named workload. ' + scopeGuide(scope);
+    if (
+      scope.lane &&
+      !(
+        name === 'container_inspect' ? ['inspect', 'logs'] : ['describe', 'events', 'logs']
+      ).includes(String(input.operation))
+    )
+      return 'This triage branch can only read the assigned workload state and logs or pod events.';
     if (
       name === 'k8s_inspect' &&
       !['context', 'pods', 'describe', 'events', 'logs'].includes(String(input.operation))

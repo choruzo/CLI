@@ -16,6 +16,7 @@ const commands = {
   mcp: () => import('./commands/mcp.js').then((m) => m.mcpCommand),
   logs: () => import('./commands/logs.js').then((m) => m.logsCommand),
   ssh: () => import('./commands/ssh.js').then((m) => m.sshCommand),
+  incidents: () => import('./commands/incidents.js').then((m) => m.incidentsCommand),
   agents: () => import('./commands/agents.js').then((m) => m.agentsCommand),
   auditor: () => import('./commands/auditor.js').then((m) => m.auditorCommand),
   eval: () => import('./commands/eval.js').then((m) => m.evalCommand),

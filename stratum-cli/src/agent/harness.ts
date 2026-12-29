@@ -58,6 +58,7 @@ import {
   isPlanComplete,
 } from './plan.js';
 import { DELEGATE_TASK_TOOL } from '../tools/agent/delegate.js';
+import { planTriage, triageProgress, type TriageBranch } from './incident-triage.js';
 import {
   QUESTION_TOOL,
   parseQuestionInput,
@@ -85,7 +86,7 @@ import { formatJobNotificationLine, formatJobNotifications } from '../tools/jobs
 import { SUPERSEDED_BY_STEERING, formatRuntimeUpdates, isRuntimeUpdatesMessage } from './inbox.js';
 import type { JobNotification } from '../jobs/types.js';
 import { TEST_EVIDENCE_TOOL } from '../tools/tdd.js';
-import { DIAGNOSIS_TOOL } from '../tools/infra/names.js';
+import { DIAGNOSIS_TOOL, isObservation } from '../tools/infra/names.js';
 import {
   applyIncidentPrompt,
   DIAGNOSIS_GUIDE,
@@ -1235,6 +1236,7 @@ export class ReactLoop {
       incidents?: IncidentLedger;
       /** Solo los hijos reciben el canal de lecturas originales del padre. */
       evidenceSink?: EvidenceSink;
+      failedReadSink?: import('./incident.js').FailedReadSink;
       /**
        * Skills de la sesión, descubiertas por `StratumAgent` (Hito 12). El loop
        * las pone en el `ToolContext` (`read_skill`) y las pasa a los subagentes.
@@ -1365,6 +1367,7 @@ export class ReactLoop {
     const incidentRequest = () =>
       (request ??= [...this.messages].reverse().find((m) => m.role === 'user')?.content ?? '');
     let bounds = opts?.diagnosisScope;
+    const triage = this.extras?.evidenceSink ? triageProgress(bounds) : undefined;
     const scope = () =>
       (bounds ??= diagnosisScope(
         incidentRequest(),
@@ -1518,6 +1521,63 @@ export class ReactLoop {
             yield { type: 'done', stopReason: signal.aborted ? 'cancelled' : 'error' };
             return;
           }
+          if (
+            mode === 'normal' &&
+            !signal.aborted &&
+            !inbox?.hasPendingUserMessages() &&
+            !pause?.pauseRequested
+          ) {
+            const branches = planTriage(
+              incidentRequest(),
+              scope(),
+              activeTargets(),
+              new Set(tools.map((t) => t.function.name)),
+              this.extras?.profiles,
+              this.config,
+              this.router?.providerName,
+              this.router?.model ?? this.model,
+            );
+            if (branches.length) {
+              const unpark = pauseUnit?.park();
+              try {
+                yield* this.runTriage(
+                  branches,
+                  {
+                    ...opts,
+                    readOnly: true,
+                    diagnosisTargets: activeTargets(),
+                    diagnosisScope: scope(),
+                  },
+                  signal,
+                  fmt,
+                );
+              } finally {
+                unpark?.();
+              }
+              if (signal.aborted) {
+                yield { type: 'done', stopReason: 'cancelled' };
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      // Si se pidió comparar soluciones, entregar la coincidencia una vez
+      // que exista una lectura actual. Los textos quedan en un resultado de
+      // herramienta y nunca forman parte de las instrucciones del sistema.
+      if (
+        canDiagnose &&
+        diagnosing &&
+        this.incidents.needsCaseHistory() &&
+        !signal.aborted &&
+        !pause?.pauseRequested &&
+        !inbox?.hasPendingUserMessages()
+      ) {
+        yield* this.recordRuntimeDiagnosis('history', '', signal, fmt);
+        if (signal.aborted) {
+          yield { type: 'done', stopReason: 'cancelled' };
+          return;
         }
       }
 
@@ -2138,6 +2198,7 @@ export class ReactLoop {
       let regularCalls: ToolCallReady[] = [];
       const updatePlanCalls: ToolCallReady[] = [];
       const delegateCalls: ToolCallReady[] = [];
+      const afterReads: ToolCallReady[] = [];
       let diagnosisBatch =
         !parseErrors.length && readyCalls.every((c) => c.name === DIAGNOSIS_TOOL);
       let closingBatch = false;
@@ -2180,6 +2241,20 @@ export class ReactLoop {
           continue;
         }
         if (call.name === DIAGNOSIS_TOOL) {
+          // Un modelo puede pedir la comparación junto con las mediciones.
+          // Solo diferir consultas puras, nunca reordenar una transición.
+          if (
+            canDiagnose &&
+            ['history', 'review'].includes(String(call.input.action)) &&
+            readyCalls.some((c) => isObservation(c.name) || c.name === DELEGATE_TASK_TOOL) &&
+            readyCalls.every(
+              (c) =>
+                c.name !== DIAGNOSIS_TOOL || ['history', 'review'].includes(String(c.input.action)),
+            )
+          ) {
+            afterReads.push(call);
+            continue;
+          }
           const outcome = canDiagnose
             ? this.diagnosisOutcome(call, signal, fmt, incidentRequest())
             : this.vetoOutcome(
@@ -2470,6 +2545,7 @@ export class ReactLoop {
                     agent?.kind === 'subagent' ? agent.profile : undefined,
                   )
                 : this.incidents.capture(originCall, res.result.output);
+              if (evidence) triage?.received(originCall, evidence);
             }
             const o = this.toolResultOutcome(
               res.callId,
@@ -2521,7 +2597,10 @@ export class ReactLoop {
           } else {
             if (diagnosing && !res.notRun && !signal.aborted && !res.result.blocked) {
               const call = regularCalls.find((c) => c.id === res.callId && c.name === res.toolName);
-              if (call) this.incidents.failed(call, res.result.error);
+              if (call) {
+                if (this.extras?.failedReadSink) this.extras.failedReadSink(call, res.result.error);
+                else this.incidents.failed(call, res.result.error);
+              }
             }
             const o = this.toolErrorOutcome(
               res.callId,
@@ -2581,7 +2660,7 @@ export class ReactLoop {
       // pausa mientras corrían sus tools, espera aquí antes de delegar o de
       // abrir un gate; y si en esa pausa (o en la del dispatcher) llegó
       // steering, no se empieza nada de ello.
-      const restOfBatch = [...delegateCalls, questionCall, presentPlanCall].filter(
+      const restOfBatch = [...delegateCalls, ...afterReads, questionCall, presentPlanCall].filter(
         (c): c is ToolCallReady => c != null,
       );
       if (restOfBatch.length > 0 && !batchSuperseded && pause?.pauseRequested && !signal.aborted) {
@@ -2619,6 +2698,12 @@ export class ReactLoop {
         }
       }
 
+      for (const call of afterReads) {
+        const outcome = this.diagnosisOutcome(call, signal, fmt, incidentRequest());
+        this.messages.push(outcome.message);
+        yield outcome.event;
+      }
+
       // §12.12 — cancelado mientras corrían las tools o los subagentes: no se
       // abre ningún gate más (preguntar o pedir aprobación después de un Ctrl+C
       // sería justo lo contrario de lo que pidió el usuario), pero las tool
@@ -2633,6 +2718,14 @@ export class ReactLoop {
         }
         loopLog.info('cancelled', { iter });
         yield { type: 'done', stopReason: 'cancelled' };
+        return;
+      }
+
+      // Solo un hijo de triaje automático termina al entregar las lecturas
+      // previstas. El padre sigue a cargo de contrastarlas y cerrar el caso.
+      const receipt = triage?.summary();
+      if (receipt && (!inbox || inbox.sealIfIdle(jobScope))) {
+        yield* this.finishDiagnosis(receipt);
         return;
       }
 
@@ -2785,22 +2878,73 @@ export class ReactLoop {
     yield { type: 'done', stopReason: 'max_iterations' };
   }
 
-  /**
-   * Orquesta los `delegate_task` de un turno (Hito 8C). Desde el Hito 15 la
-   * ejecución vive en `executeDelegations` (`agent/delegation.ts`), compartida
-   * con la invocación directa del usuario; aquí queda lo propio del loop:
-   * resolver los perfiles que pidió el modelo (los inválidos → `tool_error`) e
-   * inyectar los tool results en el ORDEN original de las tool calls (inject &
-   * recover, §12.3).
-   */
+  /** Triaje de una apertura explícita. Las delegaciones del runtime siguen
+   * el mismo contrato de eventos y mensajes que las propuestas por el modelo. */
+  private async *runTriage(
+    branches: TriageBranch[],
+    opts: RunOptions,
+    signal: AbortSignal,
+    fmt: 'xml' | 'json',
+  ): AsyncGenerator<AgentEvent> {
+    const calls = branches.map((b) => ({
+      id: 'call_' + randomUUID().replaceAll('-', ''),
+      name: DELEGATE_TASK_TOOL,
+      input: { profile: b.profile.name, task: b.task },
+    }));
+    this.messages.push({
+      role: 'assistant',
+      content: null,
+      tool_calls: calls.map((c) => ({
+        id: c.id,
+        type: 'function',
+        function: { name: c.name, arguments: JSON.stringify(c.input) },
+      })),
+    });
+    for (const { id, name, input } of calls) {
+      yield { type: 'tool_call_start', id, name, input_so_far: JSON.stringify(input) };
+      yield { type: 'tool_call_ready', id, name, input };
+    }
+    if (opts.inbox?.hasPendingUserMessages() && !signal.aborted) {
+      for (const call of calls) {
+        const o = this.vetoOutcome(opts.trace, call, 'steering', SUPERSEDED_BY_STEERING, fmt);
+        this.messages.push(o.message);
+        yield o.event;
+      }
+      return;
+    }
+    yield* this.runDelegations(calls, opts, signal, fmt, branches);
+  }
+
+  /** Resolver los perfiles pedidos por el modelo o las ramas de triaje ya
+   * acotadas. Emitir resultados en el orden de las llamadas (§12.3). */
   private async *runDelegations(
     delegateCalls: ToolCallReady[],
     opts: RunOptions | undefined,
     signal: AbortSignal,
     fmt: 'xml' | 'json',
+    branches?: TriageBranch[],
   ): AsyncGenerator<AgentEvent> {
     const jobs: DelegationJob[] = [];
-    for (const call of delegateCalls) {
+    const collected = new Map<string, string[]>();
+    for (const [index, call] of delegateCalls.entries()) {
+      const branch = branches?.[index];
+      if (branch) {
+        const ids: string[] = [];
+        collected.set(call.id, ids);
+        jobs.push({
+          callId: call.id,
+          profile: branch.profile,
+          taskText: branch.task,
+          subId: generateSubagentId(),
+          triageScope: branch.scope,
+          evidenceSink: (read, output, agent) => {
+            const id = this.incidents.capture(read, output, agent);
+            if (id) ids.push(id);
+            return id;
+          },
+        });
+        continue;
+      }
       const input = call.input as { task?: unknown; profile?: unknown; context?: unknown };
       const profileName =
         typeof input.profile === 'string' && input.profile
@@ -2846,12 +2990,20 @@ export class ReactLoop {
       diagnostics: this.extras?.diagnostics,
       plugins: this.extras?.plugins,
       evidenceSink: this.incidents.active ? this.incidents.capture.bind(this.incidents) : undefined,
+      failedReadSink: this.incidents.active
+        ? this.incidents.failed.bind(this.incidents)
+        : undefined,
     });
 
     for (const job of jobs) {
       const result = results.get(job.subId);
       if (!result) continue; // no debería ocurrir; defensivo.
-      const serialized = truncateToolOutput(serializeSubagentResult(result, job.profile.name));
+      const ids = collected.get(job.callId);
+      const serialized = truncateToolOutput(
+        ids
+          ? this.incidents.triageReceipt(ids, result.status)
+          : serializeSubagentResult(result, job.profile.name),
+      );
       const o = this.toolResultOutcome(
         job.callId,
         DELEGATE_TASK_TOOL,
@@ -2935,7 +3087,7 @@ export class ReactLoop {
   /** Igual que la delegación directa, --diagnose deja un par completo en
    * el historial y emite los eventos normales para la UI y la traza. */
   private async *recordRuntimeDiagnosis(
-    action: 'symptom' | 'inconclusive',
+    action: 'symptom' | 'inconclusive' | 'history',
     text: string,
     signal: AbortSignal,
     fmt: 'xml' | 'json',
@@ -2946,7 +3098,7 @@ export class ReactLoop {
     // el síntoma acotado y redactado, incluso si el alias aparece al final.
     const input = {
       action,
-      text: this.incidents.symptom(text),
+      ...(action === 'history' ? {} : { text: this.incidents.symptom(text) }),
       ...(action === 'inconclusive' ? this.incidents.accessConclusion() : {}),
     };
     const args = JSON.stringify(input);

@@ -107,6 +107,7 @@ export interface RunSubagentOptions {
   /** PL1 — plugins de la sesión: el hijo pasa por los mismos vetos que el padre. */
   plugins?: PluginHost;
   evidenceSink?: import('./incident.js').EvidenceSink;
+  failedReadSink?: import('./incident.js').FailedReadSink;
 }
 
 function pad2(n: number): string {
@@ -259,6 +260,7 @@ async function runSubagentWithin(
       diagnostics: opts.diagnostics,
       plugins: opts.plugins,
       evidenceSink: opts.evidenceSink,
+      failedReadSink: opts.failedReadSink,
       pluginAgent: { kind: 'subagent', profile: profile.name, id: task.id },
     },
   );

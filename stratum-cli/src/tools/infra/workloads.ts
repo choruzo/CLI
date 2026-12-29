@@ -244,6 +244,7 @@ function podContainer(value: Data, spec: Data) {
     exitCode: numeric(current.exitCode),
     lastReason: short(last.reason),
     lastExitCode: numeric(last.exitCode),
+    ...(typeof last.finishedAt === 'string' ? { lastFinishedAt: short(last.finishedAt, 40) } : {}),
   };
 }
 

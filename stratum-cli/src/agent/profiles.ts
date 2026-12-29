@@ -139,6 +139,12 @@ const TRIAGE_PROFILES = [
     'Check resource saturation, GPU when relevant, disk space and inodes, service or container state and the relevant log window.',
   ),
   triage(
+    'logdiag',
+    'Check the order, repetition and recovery of timestamped system events.',
+    ['log_query'],
+    'Distinguish event time from collection time. Report counts and gaps without inferring causality.',
+  ),
+  triage(
     'netdiag',
     'Check a service endpoint, DNS and TLS.',
     ['net_probe', 'sys_inspect', 'service_status'],
@@ -229,11 +235,15 @@ export class ProfileLoader {
    * del repo. Con un solo root se comporta como la versión anterior. Los roots
    * duplicados (p.ej. cwd === worktreeRoot) se cargan una sola vez.
    */
-  constructor(projectRoots: string | string[], packages: readonly string[] = []) {
+  constructor(
+    projectRoots: string | string[],
+    packages: readonly string[] = [],
+    globalRoot = homedir(),
+  ) {
     const roots = Array.isArray(projectRoots) ? projectRoots : [projectRoots];
     const dirs: Array<{ dir: string; scope: ProfileSource['scope'] }> = [
       ...packages.map((root) => ({ dir: join(root, 'agents'), scope: 'plugin' as const })),
-      { dir: join(homedir(), '.stratum', 'agents'), scope: 'global' },
+      { dir: join(globalRoot, '.stratum', 'agents'), scope: 'global' },
       ...roots.map((r) => ({ dir: join(r, '.stratum', 'agents'), scope: 'project' as const })),
     ];
     const seen = new Set<string>();

@@ -49,7 +49,7 @@ const logSchema = z
       .min(0)
       .max(5)
       .optional()
-      .describe('Include .1 through .N, default 1.'),
+      .describe('Files with path only. Include .1 through .N, default 1. Omit for system logs.'),
   })
   .strict()
   .superRefine((p, ctx) => {

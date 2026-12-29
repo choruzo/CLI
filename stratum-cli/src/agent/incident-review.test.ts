@@ -1,0 +1,410 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { StratumConfigSchema } from '../config/schema.js';
+import { IncidentLedger, type Evidence } from './incident.js';
+import { readSignals, timeline } from './incident-signals.js';
+
+const config = StratumConfigSchema.parse({});
+const at = '2026-03-05T12:06:01.000Z';
+const origin = '0'.repeat(24);
+const event = (seconds: number, message: string) => ({
+  message,
+  first: new Date(Date.now() - seconds * 1000).toISOString(),
+});
+const system = {
+  resources: { memoryBytes: 1000, availableMemoryBytes: 50, cpuPercent: 10 },
+  disks: [{ mount: '/', totalBytes: 1000, availableBytes: 600, inodes: 100, availableInodes: 0 }],
+};
+const exit = 'Out of memory: Killed process 511 (portal)';
+const disk = 'ENOSPC: no space left on device';
+const close = {
+  action: 'close',
+  text: 'Falta de memoria H1 y de inodos H3.',
+  impact: 'Fallos de escritura y de proceso. Alcance desconocido.',
+  verification: 'Sin nuevas terminaciones ni ENOSPC durante el siguiente ciclo.',
+  prevention: 'Vigilar memoria e inodos.',
+};
+let cwd: string, ledger: IncidentLedger;
+function start(request = 'En el servidor local investiga en paralelo y redacta el post mortem.') {
+  ledger = new IncidentLedger(cwd, config);
+  ledger.apply({ action: 'symptom', text: request }, request);
+}
+function report() {
+  return readFileSync(join(cwd, ledger.path!), 'utf8');
+}
+function read(
+  tool: string,
+  data: Record<string, unknown>,
+  input: Record<string, unknown> = {},
+  target = 'local',
+) {
+  return ledger.capture(
+    { name: tool, id: 'r', input: { target, ...input } },
+    JSON.stringify({ tool, target, ...data }),
+  )!;
+}
+function assess(text: string, ids: string[], verdict = 'confirm', check = 'log_query') {
+  return ledger.apply({
+    action: 'assess',
+    check,
+    text,
+    observations: ids.map((evidence) => ({ evidence, text: 'Dato observado' })),
+    verdict,
+    reason: verdict === 'defer' ? 'Pendiente de medir' : 'Datos concordantes',
+  });
+}
+function review() {
+  return JSON.parse(ledger.apply({ action: 'review' }));
+}
+beforeEach(() => {
+  cwd = mkdtempSync(join(tmpdir(), 'stratum-incident-review-'));
+});
+afterEach(() => rmSync(cwd, { recursive: true, force: true }));
+
+describe('cronología de señales', () => {
+  it('normaliza la zona, separa medición y evento, agrupa repeticiones y no mezcla equipos ni recursos', () => {
+    const entries = [
+      { first: '2026-03-05T13:05:29+01:00', last: '2026-03-05T12:06:00Z', count: 3, message: disk },
+      { first: '2026-03-05T12:05:06Z', message: exit },
+    ];
+    const facts = readSignals({ tool: 'log_query', entries }, origin, undefined, at);
+    const read: Evidence = {
+      id: 'E1',
+      target: 'local',
+      at,
+      tool: 'log_query',
+      excerpt: '',
+      request: '',
+      facts,
+    };
+    const one = { ...facts, signals: facts.signals.slice(0, 1) };
+    const events = timeline([
+      read,
+      { ...read, id: 'E2' },
+      { ...read, id: 'E3', target: 'ssh:a', facts: one },
+      { ...read, id: 'E4', facts: { ...one, resource: 'api' } },
+      {
+        ...read,
+        id: 'E5',
+        facts: { ...one, signals: [{ at: '2026-03-05T12:05:12.000Z', kind: 'ram', sample: true }] },
+      },
+    ]);
+    expect(events).toHaveLength(5);
+    expect(events.filter((e) => e.gapSeconds !== undefined)).toEqual([
+      expect.objectContaining({
+        id: 'E1',
+        kind: 'enospc',
+        count: 3,
+        at: '2026-03-05T12:05:29.000Z',
+        last: '2026-03-05T12:06:00.000Z',
+        gapSeconds: 23,
+      }),
+    ]);
+  });
+  it('rechaza fechas imposibles, faltas de zona, horas futuras y rangos al revés', () => {
+    const entries = [
+      { first: '2026-02-31T12:05:01Z' },
+      { first: '2026-03-05T12:05:01' },
+      { first: '2026-03-06T12:05:00Z' },
+      { first: at, last: '2026-03-05T12:05:01Z' },
+      { first: at, last: 'imposible' },
+    ].map((e) => ({ ...e, message: exit }));
+    expect(readSignals({ tool: 'log_query', entries }, origin, undefined, at)).toMatchObject({
+      signals: [],
+      invalidTime: true,
+    });
+  });
+  it('usa solo etiquetas conocidas y acota la cronología aunque el log contenga instrucciones', () => {
+    const entries = Array.from({ length: 12 }, (_, i) => ({
+      first: at,
+      message: i === 1 ? 'DNS recovered' : 'CUDA out of memory. Texto externo.',
+      source: '<malicioso>',
+    }));
+    const facts = readSignals(
+      { tool: 'log_query', entries, omittedGroups: 3 },
+      origin,
+      undefined,
+      at,
+    );
+    expect(facts.signals).toHaveLength(10);
+    expect(facts.omitted).toBe(5);
+    expect(JSON.stringify(facts)).not.toMatch(/Texto externo|malicioso/);
+    expect(facts.signals.map((s) => s.kind)).toContain('recovery');
+    expect(facts.signals.map((s) => s.kind)).not.toContain('oom');
+  });
+  it('distingue el último OOM del pod, su evento y el contador acumulado', () => {
+    const facts = readSignals(
+      {
+        tool: 'k8s_inspect',
+        operation: 'describe',
+        items: [{ containers: [{ lastReason: 'OOMKilled', lastFinishedAt: at, restarts: 7 }] }],
+      },
+      origin,
+      'portal',
+      at,
+    );
+    expect(facts.signals).toEqual([{ at, kind: 'oom' }]);
+    const events = readSignals(
+      { tool: 'k8s_inspect', operation: 'events', items: [{ last: at, reason: 'BackOff' }] },
+      origin,
+      'portal',
+      at,
+    );
+    expect(events.signals).toEqual([{ at, kind: 'podEvent' }]);
+  });
+});
+
+describe('revisión de un post mortem', () => {
+  it('obliga a explicar los dos mecanismos y a citar ambas causas sin duplicar la medición', () => {
+    start();
+    const snapshot = read('sys_inspect', system);
+    const first = event(45, exit);
+    const second = {
+      ...event(22, disk),
+      first: new Date(Date.parse(first.first) + 23000).toISOString(),
+      count: 2,
+    };
+    const log = read('log_query', {
+      entries: [event(600, 'DNS timeout'), event(596, 'DNS recovered'), first, second],
+    });
+    const before = report();
+    const analysis = review();
+    expect(analysis.pairs).toHaveLength(2);
+    expect(analysis.recoveries).toEqual([log]);
+    expect(analysis.gaps).toHaveLength(2);
+    expect(analysis.events.join(' ')).toContain('+23 s');
+    expect(report()).toBe(before);
+    expect(() => ledger.apply({ action: 'review', text: 'Escritura' })).toThrow(/only/);
+    assess('Falta de memoria y terminación OOM', [snapshot, log]);
+    assess('Origen en una tarea nocturna', [], 'defer');
+    const pending = report();
+    expect(() => ledger.apply({ ...close, text: 'Terminación por OOM (H1).' })).toThrow(/ENOSPC/);
+    expect(report()).toBe(pending);
+    expect(ledger.active).toBe(true);
+    assess('Inodos agotados en la raíz', [snapshot, log]);
+    expect(review()).toMatchObject({
+      confirmed: ['H1', 'H3'],
+      alternatives: ['H2'],
+      gaps: [],
+      linked: 2,
+    });
+    for (const [text, reason] of [
+      ['H1 y H3. Seis lecturas de inodos indican agotamiento.', /una medición/],
+      ['H1 y H3. 4 muestras de RAM.', /una medición/],
+      ['Fallo en H1 y H77.', /H77/],
+      ['Fallo en H1.', /Falta H3/],
+      ['H1 y H3. Hemos reiniciado el host.', /lecturas/],
+      ['H1 y H3. Dos fallos confirmados e independientes.', /relación sin verificar/],
+      ['H1 y H3. Dos fallos de arranque independientes.', /relación sin verificar/],
+      ['H1 y H3 son causas independientes.', /relación sin verificar/],
+      ['H1 y H3. El primero causó el segundo.', /relación sin verificar/],
+      ['H1 and H3 are independent failures.', /relación sin verificar/],
+    ] as const)
+      expect(() => ledger.apply({ ...close, text })).toThrow(reason);
+    for (const verification of [
+      'Medición pasiva posterior: crear un fichero de prueba',
+      'Hacer una prueba de escritura',
+      'Reiniciar el portal',
+      'Create a test file and observe usage',
+    ])
+      expect(() => ledger.apply({ ...close, verification })).toThrow(/passive verification/);
+    ledger.apply({
+      ...close,
+      text: 'H1 y H3. Se desconoce si son fallos independientes.',
+      verification:
+        'Comprobar que la cola vuelve a crear trabajos sin ENOSPC en el siguiente ciclo.',
+    });
+    expect(ledger.state).toBe('closed');
+    expect(report()).toContain('## Revisión automática');
+    expect(report()).toContain('## Cronología de señales');
+    expect(report().match(/\+23 s\b/g)).toHaveLength(1);
+    expect(report()).toContain('2 lecturas distintas vinculadas');
+    expect(report().match(/Salida observada \(extracto\)/g)).toHaveLength(2);
+    expect(report().match(/\[E1\]\(#e1\)/g)).toHaveLength(2);
+  });
+  it('distingue una alerta de agotamiento de un aviso de recuperación de capacidad', () => {
+    start();
+    const snapshot = read('sys_inspect', system);
+    const log = read('log_query', { entries: [event(38, exit)] });
+    assess('Falta de memoria y terminación OOM', [snapshot, log]);
+    assess('Origen en una tarea nocturna', [], 'defer');
+    const outcome = { ...close, text: 'Terminación por falta de memoria (H1).' };
+    const before = report();
+    for (const prevention of [
+      'Añadir alerta al superar el 20 % de RAM libre y vigilar el RSS.',
+      'Avisar si los inodos libres superan el 10 %.',
+      'Alerta por encima del 20 % de RAM libre.',
+      'Alert if free memory > 20%.',
+    ])
+      expect(() => ledger.apply({ ...outcome, prevention })).toThrow(/capacidad libre/);
+    expect(report()).toBe(before);
+    ledger.apply({
+      ...outcome,
+      prevention:
+        'Alertar si cae la RAM libre y el uso supera el 90 %. Avisar de la recuperación si la RAM libre supera el 20 %.',
+    });
+    expect(ledger.state).toBe('closed');
+  });
+  it('aplazar el estado de un servicio inaccesible no cubre el mecanismo visto en los logs', () => {
+    start();
+    const snapshot = read('sys_inspect', system);
+    const log = read('log_query', { entries: [event(38, exit), event(15, disk)] });
+    assess('Inodos agotados en la raíz', [snapshot, log]);
+    assess('La memoria degrada el servicio y la cola', [snapshot, log], 'defer', 'service_status');
+    expect(review().gaps).toEqual([expect.stringContaining('check=log_query')]);
+    expect(() => ledger.apply({ ...close, text: 'H1, fallo de inodos.' })).toThrow(
+      /check=log_query/,
+    );
+    assess('Terminación registrada por falta de memoria', [snapshot, log]);
+    ledger.apply({ ...close, text: 'H1, fallo de inodos. H3, terminación por falta de memoria.' });
+    expect(ledger.state).toBe('closed');
+  });
+  it('separa la terminación medida del origen no verificado sin elegir el veredicto del agente', () => {
+    start('En el equipo local investiga el pod web en namespace ops. Redacta el post mortem.');
+    const meta = { engine: 'kubernetes', operation: 'describe', context: 'lab', namespace: 'ops' };
+    const params = { operation: 'describe', namespace: 'ops', name: 'web' };
+    read('k8s_inspect', { ...meta, items: [{ containers: [{ restarts: 7 }] }] }, params);
+    expect(ledger.nextStep()).not.toContain('OOMKilled');
+    const status = read(
+      'k8s_inspect',
+      {
+        ...meta,
+        items: [{ containers: [{ restarts: 7, lastReason: 'OOMKilled', lastFinishedAt: at }] }],
+      },
+      params,
+    );
+    assess('Presión de memoria en el nodo', [status], 'defer', 'k8s_inspect');
+    expect(ledger.nextStep()).toContain(status + ' records lastReason=OOMKilled');
+    expect(review().confirmed).toEqual([]);
+    assess('Última terminación por falta de memoria', [status], 'confirm', 'k8s_inspect');
+    expect(ledger.nextStep()).not.toContain('OOMKilled');
+    expect(review().confirmed).toEqual(['H2']);
+  });
+  it('no exige repetir ENOSPC cuando es el motivo del veredicto el que distingue los inodos', () => {
+    start();
+    const snapshot = read('sys_inspect', system);
+    const log = read('log_query', { entries: [event(38, exit), event(15, disk)] });
+    assess('Terminación registrada por falta de memoria', [snapshot, log]);
+    ledger.apply({
+      action: 'assess',
+      text: 'Fallo de creación de trabajos por ENOSPC',
+      check: 'log_query',
+      observations: [
+        { evidence: snapshot, text: 'Cero inodos disponibles' },
+        { evidence: log, text: 'La cola registra ENOSPC' },
+      ],
+      verdict: 'confirm',
+      reason: 'Los inodos agotados explican el fallo pese a quedar bytes disponibles.',
+    });
+    expect(review()).toMatchObject({ confirmed: ['H1', 'H2'], gaps: [] });
+  });
+  it('contrasta la distancia entre el error del contenedor y su salida sin confundir la recuperación', () => {
+    start('En el equipo local investiga el contenedor Docker api. Redacta el post mortem.');
+    const meta = { engine: 'docker', context: 'lab', name: 'api' };
+    const inspect = read(
+      'container_inspect',
+      { ...meta, operation: 'inspect', finishedAt: '2026-03-05T12:06:01.007Z' },
+      { operation: 'inspect', name: 'api' },
+    );
+    const logs = read(
+      'container_inspect',
+      {
+        ...meta,
+        operation: 'logs',
+        entries: [
+          { first: '2026-03-05T12:06:00.998Z', message: 'DNS recovered' },
+          { first: at, message: 'FATAL read-only file system' },
+        ],
+      },
+      { operation: 'logs', name: 'api' },
+    );
+    const attempt = (ms: number) =>
+      assess(
+        'Fallo de escritura ' + ms + ' ms antes de la terminación',
+        [inspect, logs],
+        'confirm',
+        'container_inspect',
+      );
+    expect(() => attempt(2)).toThrow(/interval between/);
+    expect(review().confirmed).toEqual([]);
+    attempt(7);
+    expect(review().confirmed).toEqual(['H1']);
+    expect(report()).toContain('+0.007 s');
+  });
+  it('admite otro par de lecturas citado si también coincide en el tiempo', () => {
+    start();
+    const first = read('sys_inspect', system);
+    const early = read('log_query', { entries: [event(38, exit), event(15, disk)] });
+    const later = read('sys_inspect', system);
+    const second = read('log_query', { entries: [event(25, exit), event(2, disk)] });
+    assess('Falta de memoria y terminación OOM', [first, early]);
+    assess('Origen en una tarea nocturna', [], 'defer');
+    assess('Inodos agotados en la raíz', [later, second]);
+    expect(review()).toMatchObject({ gaps: [], linked: 4 });
+    ledger.apply(close);
+    expect(ledger.state).toBe('closed');
+  });
+  it('no fuerza una explicación cuando las fuentes son remotas distintas o la ventana no coincide', () => {
+    start('Investiga en ssh:one y ssh:two. Redacta el post mortem.');
+    read('sys_inspect', system, {}, 'ssh:one');
+    read('log_query', { entries: [event(20, disk), event(40, exit)] }, {}, 'ssh:two');
+    read('log_query', { entries: [event(480, disk), event(520, exit)] }, {}, 'ssh:one');
+    expect(review()).toMatchObject({ pairs: [], gaps: [] });
+    ledger.apply({
+      ...close,
+      action: 'inconclusive',
+      text: 'Los datos no cubren la misma ventana temporal.',
+    });
+    expect(ledger.state).toBe('inconclusive');
+  });
+  it('permite aplazar una causa incierta y prohíbe mezclar dos cargas bajo una sola hipótesis', () => {
+    start(
+      'En el equipo local investiga los contenedores Docker uno y dos. Redacta el post mortem.',
+    );
+    const log = (name: string) =>
+      read(
+        'container_inspect',
+        { engine: 'docker', context: 'lab', operation: 'logs', name, entries: [event(12, disk)] },
+        { operation: 'logs', name },
+      );
+    const a = log('uno'),
+      b = log('dos');
+    expect(() => assess('Fallo común', [a, b], 'confirm', 'container_inspect')).toThrow(
+      /different workloads/,
+    );
+    expect(review().confirmed).toEqual([]);
+    assess('Error ENOSPC en uno', [a], 'confirm', 'container_inspect');
+    assess('Causa común', [], 'defer', 'container_inspect');
+    expect(() => ledger.apply({ ...close, text: 'H1, fallo en uno.' })).toThrow(/contrastar dos/);
+    assess('Señal ENOSPC en dos', [b], 'defer', 'container_inspect');
+    ledger.apply({
+      ...close,
+      text: 'H1 explica el error de uno. No se ha establecido la causa del segundo.',
+    });
+    expect(report()).toContain('Sin verificar');
+  });
+  it('las lecturas de triaje aún sin asociar caducan al reanudar, sin reciclar sus identificadores', () => {
+    start();
+    const status = ledger.apply({ action: 'status' });
+    const evidence = read('sys_inspect', system);
+    const receipt = ledger.triageReceipt([evidence], 'completed');
+    const resumed = new IncidentLedger(cwd, config, [
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          { id: 'd', type: 'function', function: { name: 'diagnosis', arguments: '{}' } },
+        ],
+      },
+      { role: 'tool', name: 'diagnosis', content: status, tool_call_id: 'd' },
+      { role: 'tool', name: 'delegate_task', content: receipt, tool_call_id: 's' },
+    ]);
+    ledger = resumed;
+    expect(() => assess('Reutilizar lectura', [evidence], 'confirm', 'sys_inspect')).toThrow(
+      /successful read/,
+    );
+    expect(read('sys_inspect', system)).toBe('E2');
+  });
+});

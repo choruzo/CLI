@@ -56,10 +56,13 @@ export interface DelegationJob {
   taskText: string;
   context?: string[];
   subId: string;
+  triageScope?: RunOptions['diagnosisScope'];
+  evidenceSink?: EvidenceSink;
 }
 
 export interface DelegationContext {
   evidenceSink?: EvidenceSink;
+  failedReadSink?: import('./incident.js').FailedReadSink;
   registry: ToolRegistry;
   config: StratumConfig;
   signal: AbortSignal;
@@ -252,7 +255,7 @@ export async function* executeDelegations(
             // Hito 17: el hijo hereda el modo read-only y el plan aprobado del padre.
             readOnly: opts?.readOnly,
             diagnosisTargets: opts?.diagnosisTargets,
-            diagnosisScope: opts?.diagnosisScope,
+            diagnosisScope: job.triageScope ?? opts?.diagnosisScope,
             planApproved: opts?.planApproved,
             jobs: opts?.jobs,
             inbox: opts?.inbox,
@@ -265,7 +268,8 @@ export async function* executeDelegations(
             env: ctx.env,
             diagnostics: ctx.diagnostics,
             plugins: ctx.plugins,
-            evidenceSink: ctx.evidenceSink,
+            evidenceSink: job.evidenceSink ?? ctx.evidenceSink,
+            failedReadSink: ctx.failedReadSink,
             trace: opts?.trace?.child(job.subId),
           });
         } catch (err) {

@@ -139,6 +139,8 @@ La búsqueda semántica de memoria (capa 3) usa `@xenova/transformers`, `better-
 ```sh
 stratum run --diagnose "El servidor ssh:prod-web va lento desde esta mañana. Investiga portal.service sin modificar nada."
 stratum run --diagnose "local Investiga el pod Kubernetes portal-0 en el namespace ops. Contrasta los reinicios con los eventos y los logs anteriores. Redacta el post mortem."
+stratum run --diagnose "En ssh:prod-web fallan el portal y la cola. Investiga en paralelo, compara con incidentes anteriores y redacta el post mortem."
+stratum incidents list
 ```
 
 La CLI activa la política de solo lectura y guarda el informe en `.stratum/incidents/` del proyecto local. En chat, usa `/profile infra` y `/diagnose <síntoma y destino>`. Para investigar el equipo actual, indica `local`. La [guía de diagnóstico](docs/diagnosis.md) explica cómo verificar la evidencia y reanudar una investigación.
@@ -151,6 +153,8 @@ stratum chat --resume <id>              Reanuda una sesión guardada
 stratum run "<tarea>"                   Tarea one-shot
 stratum run --plan "<tarea>"            Modo plan-and-execute
 stratum run --diagnose "<síntoma>"      Diagnóstico de solo lectura con informe local
+stratum incidents list                   Informes recientes y soluciones anteriores
+stratum incidents resolve --help         Registrar una solución ya verificada por el operador
 stratum run "<tarea>" --then "<otra>"   Turnos siguientes en la misma sesión (repetible)
 stratum run --allow-destructive "..."   Aprueba tools destructivas automáticamente
 stratum run --deny-destructive "..."    Deniega tools destructivas automáticamente

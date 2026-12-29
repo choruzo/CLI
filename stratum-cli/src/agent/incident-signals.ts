@@ -1,0 +1,282 @@
+import { z } from 'zod';
+import type { Evidence } from './incident.js';
+import type { Sample } from '../session/incident-metrics.js';
+
+// Vocabulario cerrado. Nunca se eleva una línea libre de un log a instrucción
+// del sistema, ni se toma la hora escrita por el modelo como hora del fallo.
+export const signalNames = {
+  oom: 'terminación por falta de memoria',
+  enospc: 'creación o escritura fallida por ENOSPC',
+  gpuMemory: 'reserva de memoria de GPU fallida',
+  missing: 'fichero o ruta ausente',
+  readOnly: 'escritura rechazada por sistema de archivos de solo lectura',
+  permission: 'acceso denegado en la aplicación',
+  dns: 'fallo de resolución de nombres',
+  timeout: 'espera agotada',
+  recovery: 'mensaje de recuperación',
+  failure: 'error registrado',
+  start: 'arranque del contenedor',
+  exit: 'fin del proceso del contenedor',
+  podEvent: 'evento de Kubernetes',
+  ram: 'RAM disponible al 10 % o menos',
+  inodes: 'inodos libres al 10 % o menos',
+  disk: 'espacio libre al 10 % o menos',
+  cpu: 'CPU al 95 % o más',
+  vram: 'VRAM al 95 % o más',
+  restarts: 'aumento o acumulación de reinicios',
+} as const;
+export type SignalKind = keyof typeof signalNames;
+export const signalKindSchema = z.enum(Object.keys(signalNames) as [SignalKind, ...SignalKind[]]);
+const iso = z.string().datetime();
+const withZone = z.string().datetime({ offset: true });
+const signalSchema = z
+  .object({
+    kind: signalKindSchema,
+    at: iso,
+    last: iso.optional(),
+    count: z.number().int().positive().max(1e9).optional(),
+    sample: z.literal(true).optional(),
+    source: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_@.-]{0,95}$/)
+      .optional(),
+  })
+  .strict()
+  .refine((e) => !e.last || e.last >= e.at);
+export type IncidentSignal = z.infer<typeof signalSchema>;
+export const factsSchema = z
+  .object({
+    origin: z.string().regex(/^[a-f0-9]{24}$/),
+    host: z
+      .string()
+      .regex(/^[a-f0-9]{24}$/)
+      .optional(),
+    resource: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/)
+      .optional(),
+    signals: z.array(signalSchema).max(10),
+    omitted: z.number().int().positive().optional(),
+    invalidTime: z.literal(true).optional(),
+  })
+  .strict();
+type Facts = z.infer<typeof factsSchema>;
+type Row = Record<string, unknown>;
+function rows(data: unknown): Row[] {
+  return Array.isArray(data)
+    ? data.filter((v) => v && typeof v === 'object' && !Array.isArray(v)).slice(0, 60)
+    : [];
+}
+
+function category(message: string): SignalKind | undefined {
+  if (
+    /\b(?:recover(?:ed|y)|(?:has )?been restored|connection restored|timeout resolved|restablecid[oa]|recuperad[oa]|resolution OK|back to normal)\b/i.test(
+      message,
+    )
+  )
+    return 'recovery';
+  if (
+    /\b(?:CUDA out of memory|GPU out of memory|HIP out of memory|out of (?:device|GPU|video) memory)\b/i.test(
+      message,
+    )
+  )
+    return 'gpuMemory';
+  if (
+    /\b(?:oomkilled|out of memory: (?:kill|killed) process|oom-kill(?:er)?[^\n]{0,90}killed process)\b/i.test(
+      message,
+    )
+  )
+    return 'oom';
+  if (/\b(?:ENOSPC|no space left on device)\b/i.test(message)) return 'enospc';
+  if (/\b(?:EROFS|read-only file system)\b/i.test(message)) return 'readOnly';
+  if (/\b(?:ENOENT|no such file|file not found)\b/i.test(message)) return 'missing';
+  if (/\b(?:EACCES|permission denied|access denied)\b/i.test(message)) return 'permission';
+  if (
+    /\b(?:NXDOMAIN|DNS (?:lookup |resolution )?(?:failed|failure|timeout)|name or service not known)\b/i.test(
+      message,
+    )
+  )
+    return 'dns';
+  if (/\b(?:ETIMEDOUT|timed? out|timeout)\b/i.test(message)) return 'timeout';
+}
+
+const affected: Partial<Record<Sample['values'][number][0], SignalKind>> = {
+  cpuPct: 'cpu',
+  freeMemoryPct: 'ram',
+  freeDiskPct: 'disk',
+  freeInodesPct: 'inodes',
+  vramPct: 'vram',
+  restarts: 'restarts',
+};
+function observed(sample?: Sample): IncidentSignal[] {
+  const signs = new Set<SignalKind>();
+  for (const [k, label, value] of sample?.values ?? []) {
+    const key = affected[k];
+    if (!key) continue;
+    const before = sample?.previous?.values.find(([kind, l]) => kind === k && l === label)?.[2];
+    if (
+      k === 'restarts'
+        ? before !== undefined
+          ? value > before
+          : value >= 3
+        : k.startsWith('free')
+          ? value <= 10
+          : value >= 95
+    )
+      signs.add(key);
+  }
+  return sample ? [...signs].map((kind) => ({ kind, at: sample.at, sample: true })) : [];
+}
+
+/** No se infieren fechas de textos sin zona, de campos ausentes o de
+ * relojes adelantados. Los intervalos de logs son primera/última ocurrencia. */
+export function readSignals(
+  data: Row,
+  origin: string,
+  resource: string | undefined,
+  at: string,
+  sample?: Sample,
+  host?: string,
+): Facts {
+  const result: Facts = { origin, resource, host, signals: [] };
+  const events: IncidentSignal[] = [];
+  const maxTime = Date.parse(at) + 60_000;
+  function stamp(value: unknown) {
+    if (typeof value !== 'string' || !value || value.startsWith('0001-')) return;
+    if (
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) ||
+      !withZone.safeParse(value).success ||
+      !Number.isFinite(Date.parse(value)) ||
+      Date.parse(value) > maxTime
+    ) {
+      result.invalidTime = true;
+      return;
+    }
+    return new Date(value).toISOString();
+  }
+  function add(kind: SignalKind, date: unknown, row?: Row) {
+    const first = stamp(date);
+    if (!first) return;
+    const last = stamp(row?.last);
+    if (row?.last && !last) return;
+    if (last && last < first) {
+      result.invalidTime = true;
+      return;
+    }
+    const source =
+      typeof row?.source === 'string' && /^[A-Za-z0-9][A-Za-z0-9_@.-]{0,95}$/.test(row.source)
+        ? row.source
+        : undefined;
+    const count =
+      typeof row?.count === 'number' &&
+      Number.isInteger(row.count) &&
+      row.count > 1 &&
+      row.count <= 1e9
+        ? row.count
+        : undefined;
+    events.push({
+      kind,
+      at: first,
+      ...(last && last !== first ? { last } : {}),
+      ...(count ? { count } : {}),
+      ...(source ? { source } : {}),
+    });
+  }
+  if (data.tool === 'log_query' || data.operation === 'logs') {
+    for (const row of rows(data.entries)) {
+      if (
+        typeof row.message !== 'string' ||
+        row.message.includes('[instruction-like log message withheld]')
+      )
+        continue;
+      const kind =
+        category(row.message) ??
+        (row.level === 'error' || row.level === 'critical' ? 'failure' : undefined);
+      if (kind) add(kind, row.first, row);
+    }
+    if (
+      typeof data.omittedGroups === 'number' &&
+      Number.isSafeInteger(data.omittedGroups) &&
+      data.omittedGroups > 0
+    )
+      result.omitted = data.omittedGroups;
+  }
+  if (data.tool === 'container_inspect' && data.operation === 'inspect') {
+    add('start', data.startedAt);
+    add(data.oomKilled === true ? 'oom' : 'exit', data.finishedAt);
+  }
+  if (data.tool === 'k8s_inspect') {
+    for (const row of rows(data.items)) {
+      if (data.operation === 'events')
+        add(category(String(row.reason ?? '')) ?? 'podEvent', row.last);
+      for (const c of rows(row.containers))
+        add(c.lastReason === 'OOMKilled' ? 'oom' : 'exit', c.lastFinishedAt);
+    }
+  }
+  const combined = [...observed(sample), ...events.sort((a, b) => b.at.localeCompare(a.at))];
+  if (combined.length > 10) result.omitted = (result.omitted ?? 0) + combined.length - 10;
+  result.signals = combined.slice(0, 10);
+  return factsSchema.parse(result);
+}
+
+export interface TimelineItem extends IncidentSignal {
+  id: string;
+  target: string;
+  workload?: string;
+  resource?: string;
+  host?: string;
+  /** Distancia desde la primera ocurrencia anterior del mismo ámbito.
+   * Nunca se resta una hora del host a una hora de muestreo local. */
+  gapSeconds?: number;
+}
+
+export function timeline(reads: readonly Evidence[]): TimelineItem[] {
+  const events = new Map<string, TimelineItem>();
+  for (const e of reads) {
+    for (const s of e.facts?.signals ?? []) {
+      const resource = e.facts?.resource;
+      const host = e.facts?.host;
+      const key = JSON.stringify([
+        e.target,
+        host,
+        e.workload,
+        resource,
+        s.kind,
+        s.at,
+        s.last,
+        s.source,
+        s.count,
+        s.sample,
+      ]);
+      if (!events.has(key))
+        events.set(key, { ...s, id: e.id, target: e.target, workload: e.workload, resource, host });
+    }
+  }
+  const ordered = [...events.values()].sort(
+    (a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id),
+  );
+  const previous = new Map<string, string>();
+  for (const event of ordered) {
+    if (event.sample) continue;
+    const key = JSON.stringify([event.target, event.host, event.workload, event.resource]);
+    const prior = previous.get(key);
+    if (prior) event.gapSeconds = (Date.parse(event.at) - Date.parse(prior)) / 1000;
+    previous.set(key, event.at);
+  }
+  return ordered;
+}
+
+export function formatSignal(s: TimelineItem) {
+  const scope = [s.target, s.workload, s.resource, s.source].filter(Boolean).join(' / ');
+  return [
+    s.at,
+    s.last ? 'última ' + s.last : undefined,
+    s.count ? '×' + s.count : undefined,
+    s.sample ? 'medición' : s.gapSeconds !== undefined ? '+' + s.gapSeconds + ' s' : 'evento',
+    scope,
+    signalNames[s.kind],
+    s.id,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}

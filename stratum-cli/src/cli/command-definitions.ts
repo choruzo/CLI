@@ -103,6 +103,10 @@ export const commandDefinitions = {
     new Command('mcp').description('Manage MCP (Model Context Protocol) server connections'),
   logs: () => new Command('logs').description('Inspect the Stratum log file (path, tail)'),
   ssh: () => new Command('ssh').description('Manage the SSH host inventory and their host keys'),
+  incidents: () =>
+    new Command('incidents').description(
+      'Consult local incident reports and record verified fixes',
+    ),
   agents: () =>
     new Command('agents').description(
       'Inspect agent profiles from ~/.stratum/agents and <project>/.stratum/agents',

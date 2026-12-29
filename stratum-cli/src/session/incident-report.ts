@@ -13,6 +13,10 @@ import type { Incident, IncidentEntry } from '../agent/incident.js';
 import { redactText } from '../security/redact-output.js';
 import { findings, highlights, historyFooter } from './incident-metrics.js';
 import { caveats } from '../agent/incident-facts.js';
+import { reviewLines } from '../agent/incident-review.js';
+import { signalNames } from '../agent/incident-signals.js';
+import { causeFooter } from './incident-knowledge.js';
+import { workloadNames } from '../agent/diagnosis-scope.js';
 
 const labels: Record<IncidentEntry['action'], string> = {
   symptom: 'Síntoma',
@@ -50,7 +54,9 @@ export function postMortemSummary(incident: Incident, config: StratumConfig): st
   const last = incident.entries.at(-1)!;
   const closed = last.action === 'close';
   const w = incident.limits?.workload;
-  const location = [...(incident.targets ?? []), w?.namespace, w?.name].filter(Boolean).join(' / ');
+  const location = [...(incident.targets ?? []), w?.namespace, workloadNames(w).join(', ')]
+    .filter(Boolean)
+    .join(' / ');
   const reads = new Map(
     incident.entries.flatMap((e) => (e.evidence ? [[e.evidence.id, e.evidence] as const] : [])),
   );
@@ -64,6 +70,18 @@ export function postMortemSummary(incident: Incident, config: StratumConfig): st
       (location ? ' · ' + prose(location) : '') +
       '**',
     prose(last.text),
+    ...(incident.related?.length
+      ? [
+          '**Antecedentes** · ' +
+            incident.related
+              .map(
+                (r) =>
+                  r.id + (r.hasResolution ? ' (solución previa declarada por el operador)' : ''),
+              )
+              .join(', ') +
+            '. Requieren verificación en el caso actual.',
+        ]
+      : []),
     ...[...new Set(measurements)].slice(0, 4).map(prose),
     ...[...limits].map(prose),
     ...(last.impact ? ['**Impacto** · ' + prose(last.impact)] : []),
@@ -148,6 +166,38 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
       lines.push('  - Motivo · ' + prose(entry.text));
   }
   if (postMortem) {
+    if (incident.analysisVersion) lines.push('', ...reviewLines(incident));
+    if (incident.related?.length) {
+      lines.push(
+        '',
+        '## Antecedentes locales',
+        '',
+        'Coincidencias del mismo ámbito. No prueban la causa del incidente actual.',
+        '',
+      );
+      for (const r of incident.related)
+        lines.push(
+          '- ' +
+            r.evidence +
+            ' · ' +
+            signalNames[r.kind] +
+            ' · [' +
+            r.id +
+            '](./' +
+            r.id +
+            '.md) · ' +
+            r.at +
+            ' · ' +
+            r.hypothesis +
+            (r.hasResolution
+              ? ' · [Solución anterior declarada por el operador](./' +
+                r.id +
+                '.' +
+                r.hypothesis +
+                '.resolution.json)'
+              : ' · Sin solución registrada'),
+        );
+    }
     lines.push('', '## Mediciones y cambios', '');
     let hasSamples = false;
     for (const [id, read] of reads) {
@@ -231,6 +281,22 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
   for (const [index, entry] of events.entries()) {
     if (!index) continue;
     const evidence = entry.evidence;
+    if (incident.analysisVersion) {
+      const ref = evidence ? ' · [' + evidence.id + '](#' + evidence.id.toLowerCase() + ')' : '';
+      lines.push(
+        '- ' +
+          entry.at +
+          ' · **' +
+          labels[entry.action] +
+          (entry.hypothesis ? ' · ' + entry.hypothesis : '') +
+          '**' +
+          ref +
+          (entry.check ? ' · `' + entry.check + '`' : '') +
+          ' — ' +
+          prose(entry.text),
+      );
+      continue;
+    }
     const ids = [entry.hypothesis, evidence?.id].filter(Boolean).join(' · ');
     lines.push(`### ${index}. ${labels[entry.action]}${ids ? ' · ' + ids : ''}`, '', entry.at, '');
     if (entry.check) lines.push('Comprobación prevista · `' + entry.check + '`', '');
@@ -252,6 +318,34 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
     }
     lines.push(prose(entry.text), '');
   }
+  // Varias hipótesis pueden citar la misma E. El anexo contiene un único
+  // extracto por lectura, incluso cuando se contrastan mecanismos distintos.
+  if (incident.analysisVersion) {
+    lines.push('');
+    if (reads.size) lines.push('## Evidencias originales', '');
+    for (const [id, evidence] of reads) {
+      lines.push(
+        '### ' + id,
+        '',
+        '`' +
+          evidence.tool +
+          '` · ' +
+          prose(evidence.target) +
+          ' · ' +
+          evidence.at +
+          (evidence.agent ? ' · ' + prose(evidence.agent) : ''),
+        '',
+        'Consulta',
+        '',
+        literal(evidence.request),
+        '',
+        'Salida observada (extracto)',
+        '',
+        literal(evidence.excerpt),
+        '',
+      );
+    }
+  }
   lines.push(
     '## Alcance',
     '',
@@ -259,8 +353,11 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
     '',
   );
   if (postMortem && (closed || inconclusive)) {
+    const index = causeFooter(incident);
+    if (index) lines.push(index);
     const footer = historyFooter(incident);
     if (footer) lines.push(footer, '');
+    else if (index) lines.push('');
   }
   return redactText(lines.join('\n'), config);
 }

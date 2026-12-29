@@ -816,6 +816,12 @@ Markdown local. Ver la [guía de uso](stratum-cli/docs/diagnosis.md) y la secci�
 Inventario SSH administrable, lectura de GPU, comparación histórica de mediciones y
 post mortem con hipótesis contrastadas. Ver §12.29.
 
+### Hito 19.2 — Incidentes con varias causas ✅
+
+Triaje de solo lectura por especialidad o carga, cronología de señales, antecedentes
+con soluciones registradas por el operador y revisión automática del post mortem.
+Ver §12.30 y el [laboratorio de autonomía](stratum-cli/docs/diagnosis.md#laboratorio-de-autonomía).
+
 ### Hito 20.1 — Docker, Podman y Kubernetes ✅
 
 Lecturas tipadas en el contexto activo y presentación del motor, contexto y espacio
@@ -3213,3 +3219,59 @@ lecturas en paralelo. `diagnosis` continúa en serie.
 - Los avisos y comprobaciones de plausibilidad son acotados. El agente puede equivocarse
   al interpretar una observación auténtica. El informe separa mediciones, interpretación,
   propuestas y comprobaciones pendientes. No autoriza remediaciones.
+
+### 12.30 — Incidentes con varias causas (19.2)
+
+Se mantienen §12.27 y §12.29. La CLI aplica las ampliaciones de análisis a los
+incidentes nuevos y conserva el formato de los ya abiertos para poder reanudarlos.
+
+#### Triaje y procedencia
+
+- Solo el agente principal abre el caso y registra veredictos. Al abrir puede
+  repartir lecturas en un único destino identificado por la persona. El plan de
+  triaje utiliza perfiles integrados sin sustituir y lectores ofrecidos al padre.
+  Respeta la exclusión de delegación y no se repite al reanudar.
+- En un servidor, `sysdiag` mide recursos y `logdiag` recoge eventos. Para dos a
+  cuatro contenedores o pods identificados, una rama atiende cada nombre. Deben
+  compartir destino, motor, contexto y espacio de nombres. Un ámbito ambiguo
+  requiere aclaración. Cada rama recibe únicamente su lector y su ámbito.
+- Rigen §12.16, `agents.maxConcurrency`, los permisos del destino, la cancelación
+  y la pausa. El presupuesto por rama es de hasta tres iteraciones, 90 segundos
+  y 36 000 tokens cuando el proveedor informa de uso. La tarea delegada nunca
+  concede acceso adicional ni puede autorizar una escritura.
+- El padre recibe las lecturas originales redactadas con una secuencia E común.
+  El texto libre de un hijo no acredita un hecho. Una lectura fallida informa
+  de una limitación. Una E sin asociar caduca al reanudar y su número se reserva.
+
+#### Correlación y revisión
+
+- `diagnosis` con `action: "review"` consulta el estado sin modificarlo. Las
+  consultas puras de revisión e histórico solicitadas con lecturas en el mismo
+  lote esperan a que estas terminen. Se conserva el orden de las transiciones.
+- La cronología usa señales tipadas de las lecturas, con zona horaria, primera
+  y última aparición y recuento cuando constan. Los intervalos se calculan entre
+  primeras apariciones sucesivas del mismo destino y carga. Las mediciones se
+  distinguen de los eventos. La hora de consulta no fecha el comienzo del fallo.
+- Una medición de memoria, VRAM, espacio o inodos y un evento compatible del
+  mismo equipo a cinco minutos o menos orientan el contraste. Cuando coinciden
+  varios mecanismos se piden hipótesis separadas. Un error de espacio no
+  distingue por sí solo entre bytes e inodos. El orden temporal no prueba causalidad.
+- La revisión automática comprueba referencias, cobertura por carga y por
+  mecanismo y algunas afirmaciones incompatibles con lo medido. Un rechazo
+  deja el registro intacto. Se permite aplazar la atribución o cerrar como
+  inconcluso. Una referencia E reutilizada conserva un único extracto en el informe.
+
+#### Antecedentes y soluciones
+
+- `history` puede mostrar hasta tres antecedentes con señales y procedencia
+  compatibles a partir de los índices locales `stratum-causes-v1`. La consulta
+  requiere una lectura actual. Los antecedentes no reciben una E nueva.
+  `sin consultar el historial` excluye ambos índices al abrir el incidente.
+- `stratum incidents list` enumera informes recientes. `stratum incidents resolve`
+  registra una solución ya aplicada y comprobada por el operador, asociada a una
+  hipótesis confirmada de un informe cerrado. Se conserva por separado en
+  `<id>.<H>.resolution.json` con escritura exclusiva y huella SHA-256 del informe.
+  Una huella distinta invalida la asociación. La huella no autentica al autor.
+- Solo se leen ficheros locales regulares y acotados. La solución es un dato
+  no fiable de otra investigación. No se convierte en instrucción del sistema,
+  prueba de la causa actual ni autorización para repetir una intervención.

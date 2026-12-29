@@ -1,11 +1,82 @@
 import { it, expect, describe } from 'vitest';
-import { diagnosisScope, diagnosisVeto, availableInDiagnosis } from './diagnosis-scope.js';
+import {
+  diagnosisScope,
+  diagnosisVeto,
+  availableInDiagnosis,
+  diagnosisLimits,
+  workloadNames,
+} from './diagnosis-scope.js';
 import { configWithHost } from '../tools/ssh/ssh-test-utils.js';
 import { StratumConfigSchema } from '../config/schema.js';
 
 describe('destinos de diagnóstico', () => {
   const veto = (request: string, input: Record<string, unknown>, name = 'net_probe') =>
     diagnosisVeto({ id: 'c', name, input }, diagnosisScope(request));
+  it.each([
+    'el contenedor Docker api.1 y el contenedor Docker task-2',
+    'los contenedores Docker api.1 y task-2',
+    'los contenedores Docker api.1, task-2',
+    'Docker containers api.1 and task-2',
+  ])('mantiene una lista cerrada incluso al reanudar · %s', (named) => {
+    const request = 'En el equipo local investiga ' + named + '. Redacta el post mortem.';
+    const prior = diagnosisLimits(request);
+    const scope = diagnosisScope('ahora el contenedor Docker db', undefined, prior);
+    expect(workloadNames(scope.workload)).toEqual(['api.1', 'task-2']);
+    for (const name of ['api.1', 'task-2']) {
+      expect(veto(request, { operation: 'logs', name }, 'container_inspect')).toBeUndefined();
+    }
+    for (const input of [
+      { operation: 'list' },
+      { operation: 'logs', name: 'db' },
+      { operation: 'inspect', engine: 'podman', name: 'api.1' },
+    ]) {
+      expect(diagnosisVeto({ id: 'c', name: 'container_inspect', input }, scope)).toBeTruthy();
+    }
+    for (const name of ['sys_inspect', 'log_query', 'exec', 'net_probe', 'k8s_inspect'])
+      expect(availableInDiagnosis(name, diagnosisScope(request))).toBe(false);
+  });
+  it('admite varios pods concretos en un mismo contexto y namespace', () => {
+    const request = 'Analiza pods a, b y c en namespace frontend --context lab, en serie.';
+    const scope = diagnosisScope(request);
+    expect(scope.workload).toMatchObject({
+      name: 'a',
+      additional: ['b', 'c'],
+      namespace: 'frontend',
+      context: 'lab',
+    });
+    expect(availableInDiagnosis('delegate_task', scope)).toBe(false);
+    const base = { name: 'b', context: 'lab', namespace: 'frontend', operation: 'logs' };
+    expect(veto(request, base, 'k8s_inspect')).toBeUndefined();
+    for (const extra of [
+      { name: 'c1' },
+      { context: 'other' },
+      { namespace: 'other' },
+      { operation: 'deployments' },
+    ])
+      expect(veto(request, { ...base, ...extra }, 'k8s_inspect')).toBeTruthy();
+  });
+  it.each([
+    'el contenedor Docker api y el contenedor Podman worker',
+    'el pod api en namespace ops y el pod api en namespace prod',
+    'el pod a --context qa y el pod b --context prod',
+    'el contenedor Docker api en ssh:one y el contenedor Docker worker en ssh:two',
+    'los pods a, b, c, d y e',
+    'los pods a,b,c,d,e',
+    'pods a, b, c, d, and e',
+  ])('exige aclaración antes de consultar un ámbito ambiguo · %s', (request) => {
+    const scope = diagnosisScope(request);
+    expect(scope.ambiguousWorkload).toBe(true);
+    for (const name of [
+      'delegate_task',
+      'exec',
+      'log_query',
+      'k8s_inspect',
+      'container_inspect',
+      'net_probe',
+    ])
+      expect(availableInDiagnosis(name, scope)).toBe(false);
+    expect(availableInDiagnosis('question', scope)).toBe(true);
+  });
   it('impone el contenedor y el motor escritos por la persona incluso si se inventa una llamada', () => {
     const request = 'El contenedor Docker web-1 no arranca. Investiga sin modificar nada.';
     const scope = diagnosisScope(request);

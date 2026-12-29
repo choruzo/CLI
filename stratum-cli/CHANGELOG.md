@@ -10,6 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 ### Añadido
 
+- **[Incidentes con varias causas (19.2)](docs/diagnosis.md#investigar-varios-fallos).** El diagnóstico reparte lecturas entre subagentes, ordena las señales por hora y revisa el post mortem antes de cerrarlo. `stratum incidents list` y `stratum incidents resolve` permiten consultar informes y registrar soluciones comprobadas por el operador. El laboratorio incluye dos contenedores con fallos distintos, un servidor con dos averías y un caso de recaída.
 - **Diagnóstico autónomo (19.1).** Inventario global con `ssh add`, `ssh remove`, `ssh list --offline` y `ssh list --os`. `sys_inspect` admite GPU. `diagnosis` agrupa comprobaciones, compara mediciones del mismo recurso y genera un post mortem con impacto, límites, verificación y prevención.
 - **Contenedores y Kubernetes (20.1).** `container_inspect` para Docker y Podman y `k8s_inspect` para el contexto activo de Kubernetes. Lecturas acotadas, controles de destino y contexto visible en `/env` y la barra de estado.
 - **Observación de infraestructura (Hito 18).** `sys_inspect`, `service_status`, `log_query` y `net_probe` consultan el equipo local o un destino SSH del inventario. Devuelven datos estructurados y respetan las políticas de entorno, auditoría y solo lectura.

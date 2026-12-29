@@ -43,13 +43,51 @@ export function onlyContext(e: Evidence): boolean {
   );
 }
 
+/** La comprobación posterior debe poder hacerse con las mismas lecturas.
+ * Observar una escritura de la aplicación es distinto de hacerla como prueba. */
+export function activeVerification(value: string) {
+  const text = value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  return (
+    /(?:^|[.;:,\n]\s*|\b(?:y|and|despues de|tras|probar a|intentar|para ello)\s+)(?:reinici(?:ar|a)|relanz(?:ar|a)|det(?:ener|en)|elimin(?:ar|a)|borr(?:ar|a)|reboot|restart|delete|relaunch|touch|crea(?:r)?|escrib(?:ir|e)|modifica(?:r)?|create|write|trigger)\b/.test(
+      text,
+    ) ||
+    /\b(?:prueba de escritura|write test|test write|(?:crear|escribir|create|write) (?:un |una |a )?(?:fichero|archivo|file|test file) (?:de prueba|temporal|para verificar|to test))\b/.test(
+      text,
+    )
+  );
+}
+
 const hostCapacity =
-  /\b(?:(?:falta|agotamiento|problemas?|escasez) de recursos|recursos del (?:host|sistema|servidor)|(?:host|system) resources?|resource (?:shortage|exhaustion))\b/i;
+  /\b(?:(?:falta|agotamiento|problemas?|escasez) de recursos|(?:recursos|memoria(?: RAM)?|RAM|CPU|disco|inodos?) (?:del|en el) (?:host|sistema|servidor)|(?:host|system|server) (?:resources?|memory|RAM|CPU|disk|inodes?)|resource (?:shortage|exhaustion))\b/i;
 const missingHostData =
   'Container state and logs cannot rule out host resource pressure. Limit the alternative to an OOM kill of this container if inspect reports oomKilled=false. Leave host capacity unverified.';
 
 function containerOnly(reads: Evidence[]): boolean {
   return reads.length > 0 && reads.every((e) => e.tool === 'container_inspect');
+}
+
+// Comparar solo un error inequívoco y la salida del mismo contenedor.
+// Las fechas en la cronología se normalizan a milisegundos. Para datos
+// agrupados, incompletos o de más de una ejecución no hay un intervalo único.
+function exitTimingConflict(reads: Evidence[], text: string) {
+  const stated =
+    /\b(\d+(?:[.,]\d+)?)\s*(?:ms|milisegundos?|milliseconds?)\s+(?:antes (?:de la |del )?(?:terminaci[oó]n|salida|fin del proceso)|before (?:the )?(?:exit|termination))\b/gi;
+  if (!containerOnly(reads) || !/milisegundo|millisecond|\d\s*ms\b/i.test(text)) return false;
+  const origin = reads[0]?.facts?.origin;
+  if (
+    !origin ||
+    reads.some((e) => e.facts?.origin !== origin || e.facts.omitted || e.facts.invalidTime)
+  )
+    return false;
+  const signals = reads.flatMap((e) => e.facts!.signals);
+  const ends = signals.filter((s) => s.kind === 'exit');
+  const errors = signals.filter((s) =>
+    ['failure', 'enospc', 'readOnly', 'missing', 'permission', 'gpuMemory'].includes(s.kind),
+  );
+  if (ends.length !== 1 || errors.length !== 1 || errors[0]!.last || errors[0]!.count) return false;
+  const ms = Date.parse(ends[0]!.at) - Date.parse(errors[0]!.at);
+  if (ms < 0) return false;
+  return [...text.matchAll(stated)].some((m) => Math.abs(Number(m[1]!.replace(',', '.')) - ms) > 1);
 }
 
 function rulesOutHostCapacity(text: string): boolean {
@@ -112,14 +150,14 @@ function contradictsCapacity(reads: Evidence[], text: string): string | undefine
   }
 }
 
+export function lastPodOom(e: Evidence): boolean {
+  return e.tool === 'k8s_inspect' && /"lastReason":"OOMKilled"/.test(e.excerpt);
+}
+
 /** El estado de un pod y el motivo de su última terminación no miden el uso
  * del nodo ni de su cgroup. Tampoco permiten descartar uno de los dos. */
 export function unverifiedMemorySource(reads: Evidence[], claim: string): string | undefined {
-  if (
-    !reads.some((e) => e.tool === 'k8s_inspect' && /"lastReason":"OOMKilled"/.test(e.excerpt)) ||
-    reads.some((e) => e.tool !== 'k8s_inspect')
-  )
-    return;
+  if (!reads.some(lastPodOom) || reads.some((e) => e.tool !== 'k8s_inspect')) return;
   for (const part of claim.split(/[.!?;\n]+/)) {
     const text = part.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     if (
@@ -144,9 +182,7 @@ export function unsupportedInference(reads: Evidence[], text: string): string | 
   const capacity = contradictsCapacity(reads, text);
   if (capacity) return capacity;
   const log = reads.some((e) => e.tool === 'log_query' && caveats(e).length > 0);
-  const killed = reads.some(
-    (e) => e.tool === 'k8s_inspect' && /"lastReason":"OOMKilled"/.test(e.excerpt),
-  );
+  const killed = reads.some(lastPodOom);
   const repeatedOomEvent = reads.some(
     (e) =>
       e.tool === 'k8s_inspect' &&
@@ -159,6 +195,8 @@ export function unsupportedInference(reads: Evidence[], text: string): string | 
       (e) => e.tool === 'k8s_inspect' && !/"operation":"(?:deployments|services)"/.test(e.excerpt),
     );
   if (containerOnly(reads) && rulesOutHostCapacity(text)) return missingHostData;
+  if (exitTimingConflict(reads, text))
+    return 'The stated interval between the log error and container exit disagrees with the timestamps. Omit the estimate. The CLI computes the timeline from the readings.';
   if (!log && !killed && !singlePod) return;
   for (const sentence of text.split(/[.!?\n]+/)) {
     const clause = sentence.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -189,9 +227,12 @@ export function unsupportedInference(reads: Evidence[], text: string): string | 
     if (
       killed &&
       !repeatedOomEvent &&
-      /\b(?:oom(?:killed)? (?:al menos |at least )?(?:[2-9]|\d{2,}) (?:veces|times)|(?:[2-9]|\d{2,}|todos los|all) (?:reinicios|restarts|terminaciones) (?:por|debido a|due to|from) (?:oom(?:killed)?|falta de memoria|memory pressure)|(?:[2-9]|\d{2,}) oom(?:killed| kills?))\b/.test(
+      (/\b(?:oom(?:killed)? (?:al menos |at least )?(?:[2-9]|\d{2,}) (?:veces|times)|(?:[2-9]|\d{2,}|todos los|all) (?:reinicios|restarts|terminaciones) (?:por|debido a|due to|from) (?:oom(?:killed)?|falta de memoria|memory pressure)|(?:[2-9]|\d{2,}) oom(?:killed| kills?))\b/.test(
         clause,
-      )
+      ) ||
+        /\b(?:oom(?:killed)?|memoria|memory)\b.{0,130}\b(?:provoc\w*|caus\w*|explic\w*|origin\w*|gener\w*|trigger\w*|resulting in|led to)\s+(?:los |the )?(?:[2-9]|\d{2,}|todos los|all|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(?:reinicios|restarts|terminaciones)\b/.test(
+          clause,
+        ))
     )
       return 'The restart count is cumulative. Only the last termination is known to be OOMKilled. Report the total separately and leave earlier causes unknown.';
     if (

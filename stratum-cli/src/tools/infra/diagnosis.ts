@@ -25,6 +25,7 @@ export const diagnosisSchema = z
       'inconclusive',
       'status',
       'history',
+      'review',
       'assess',
     ]),
     text: z
@@ -34,7 +35,7 @@ export const diagnosisSchema = z
       .max(700)
       .optional()
       .describe(
-        'Required except for status/history or assessing an existing H. Symptom, hypothesis, interpretation, verdict reason, proposal or conclusion.',
+        'Required except for status/history/review or assessing an existing H. Symptom, hypothesis, interpretation, verdict reason, proposal or conclusion.',
       ),
     check: z
       .enum(EVIDENCE_TOOLS)
@@ -114,7 +115,7 @@ export type DiagnosisInput = z.infer<typeof diagnosisSchema>;
 export const diagnosisTool: ToolDefinition = {
   name: DIAGNOSIS_TOOL,
   description:
-    'Track a read-only incident. symptom opens it once. After reads, assess a new hypothesis in one call (text, check, observations, verdict, reason). Or use hypothesis → observe → confirm/refute/defer for pending tests. remediation proposes only. history compares metrics. status shows the record. Finish with close or inconclusive and post mortem fields.',
+    'Track a read-only incident. symptom opens it once. After reads, assess a new hypothesis in one call (text, check, observations, verdict, reason). Or use hypothesis → observe → confirm/refute/defer. remediation proposes only. history compares prior cases. review checks timeline, causes and gaps. status shows the record. Finish with close or inconclusive and post mortem fields.',
   schema: diagnosisSchema,
   serialized: true,
   async execute() {

@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { StratumAgent } from './core.js';
 import { ReactLoop } from './harness.js';
+import { RuntimeInbox } from './inbox.js';
 import { ProfileLoader } from './profiles.js';
 import { IncidentLedger, restoreIncident } from './incident.js';
+import { recordResolution } from '../session/incident-knowledge.js';
 import { ToolRegistry } from '../tools/registry.js';
 import { registerBuiltinTools } from '../tools/index.js';
 import { createSessionEnv } from '../runtime/session-env.js';
@@ -107,7 +109,7 @@ function setup(rounds: OpenAIStreamChunk[][], plugins?: PluginHost) {
   const loop = new ReactLoop(provider, registry, messages, config, 'mock', 64000, undefined, {
     incidents,
     env: env(),
-    profiles: new ProfileLoader(cwd),
+    profiles: new ProfileLoader(cwd, [], cwd),
     plugins,
   });
   return {
@@ -155,6 +157,74 @@ afterEach(async () => {
 });
 
 describe('diagnosis en el harness', () => {
+  it.each(['en el lote', 'implícita', 'anticipada', 'excluida'])(
+    'compara soluciones una sola vez tras medir, consulta %s',
+    async (variant) => {
+      const old = new IncidentLedger(cwd, config);
+      old.apply({ action: 'symptom', text: 'Fallo anterior' }, 'Investiga en el servidor local.');
+      const output = JSON.stringify({
+        tool: 'log_query',
+        target: 'local',
+        entries: [
+          { message: 'Out of memory: Killed process 200', first: new Date().toISOString() },
+        ],
+      });
+      const evidence = old.capture({ id: 's', name: 'log_query', input: {} }, output);
+      old.apply({
+        action: 'assess',
+        text: 'Fallo de memoria',
+        check: 'log_query',
+        observations: [{ evidence, text: 'OOM registrado' }],
+        verdict: 'confirm',
+        reason: 'Proceso terminado',
+      });
+      const past = JSON.parse(old.apply({ action: 'close', text: 'Memoria' })).incident;
+      recordResolution(cwd, config, past.id, {
+        solution: 'Anotación histórica privada',
+        verification: 'Sin alertas en 24 horas',
+      });
+      registry.register({
+        name: 'log_query',
+        description: 'spy',
+        schema: z.object({}),
+        execute: async () => ({ ok: true, output }),
+      });
+      const read = makeToolCallRound('l', 'log_query', {});
+      const early = variant === 'anticipada' ? [diagnosis('hist', 'history')] : [];
+      const round =
+        variant === 'en el lote'
+          ? batch(
+              ['hist', 'diagnosis', { action: 'history' }],
+              ['review', 'diagnosis', { action: 'review' }],
+              ['l', 'log_query', {}],
+            )
+          : read;
+      const { loop, messages, provider } = setup([...early, round, end, text]);
+      const request =
+        'En el servidor local investiga el fallo. ' +
+        (variant === 'excluida'
+          ? 'Sin consultar el historial.'
+          : variant === 'implícita'
+            ? 'Contrasta con las soluciones anteriores.'
+            : '');
+      await collect(loop.run({ diagnose: request }));
+      const withNote = messages.filter(
+        (m) =>
+          m.role === 'tool' &&
+          m.name === 'diagnosis' &&
+          m.content?.includes('Anotación histórica privada'),
+      );
+      expect(withNote).toHaveLength(variant === 'excluida' ? 0 : 1);
+      expect(provider.systems.join(' ')).not.toContain('Anotación histórica privada');
+      if (variant === 'en el lote') {
+        const m = messages.find((m) => m.tool_call_id === 'review');
+        expect(JSON.parse(m!.content!).events[0]).toContain('E1');
+        expect(messages.findIndex((m) => m.tool_call_id === 'l')).toBeLessThan(
+          messages.indexOf(withNote[0]!),
+        );
+      }
+    },
+  );
   it('tras dos rondas rechazadas por falta de acceso, entrega un cierre automático sin convertir el SO en evidencia', async () => {
     const execute = vi.fn(async (args: unknown) =>
       (args as { sections: string[] }).sections.includes('platform')
@@ -749,9 +819,177 @@ describe('diagnosis en el harness', () => {
     expect(second.getIncident()).toEqual({ ...first.getIncident(), status: 'inconclusive' });
   });
 
-  it('los cuatro perfiles integrados tienen presupuestos cortos y solo observan', () => {
+  it.each([1, 2])(
+    'triaje inicial con máximo %i, lecturas originales y límites por rama',
+    async (maxConcurrency) => {
+      config.agents.maxConcurrency = maxConcurrency;
+      const execute = vi.fn(async () => ({ ok: true as const, output: '{"fact":"lectura real"}' }));
+      for (const name of ['sys_inspect', 'log_query'])
+        registry.register({
+          name,
+          description: 'spy',
+          schema: z.object({ target: z.string().optional(), path: z.string().optional() }),
+          execute,
+        });
+      const { loop, messages, provider } = setup([end, text]);
+      const children: Recorder[] = [];
+      const events = await collect(
+        loop.run({
+          diagnose: 'En el servidor local investiga en paralelo la lentitud.',
+          makeSubagentRouter: (profile) => {
+            const lane = profile.name === 'sysdiag' ? 'sys_inspect' : 'log_query';
+            const other = lane === 'sys_inspect' ? 'log_query' : 'sys_inspect';
+            expect(profile.allowedTools).toEqual([lane]);
+            const child = new Recorder([
+              batch(
+                ['outside', lane, { target: 'ssh:other' }],
+                ['other', other, { target: 'local' }],
+                ['ok', lane, { target: 'local' }],
+                ['poison', 'diagnosis', symptomInput],
+                ['write', 'write_file', { path: 'forbidden', content: 'x' }],
+              ),
+              makeTextRound('Conclusión inventada del hijo'),
+            ]);
+            children.push(child);
+            return router(child);
+          },
+        }),
+      );
+      let active = 0,
+        peak = 0;
+      for (const ev of events) {
+        if (ev.type === 'subagent_started') peak = Math.max(peak, ++active);
+        if (ev.type === 'subagent_completed') active--;
+      }
+      expect(peak).toBe(maxConcurrency);
+      expect(active).toBe(0);
+      expect(children).toHaveLength(2);
+      for (const c of children) {
+        expect(c.offered[0]).toHaveLength(1);
+        expect(c.callCount).toBe(1);
+      }
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(existsSync(join(cwd, 'forbidden'))).toBe(false);
+      expect(
+        events.filter((e) => e.type === 'subagent_event' && e.event.type === 'tool_error'),
+      ).toHaveLength(8);
+      const receipts = messages
+        .filter((m) => m.role === 'tool' && m.name === 'delegate_task')
+        .map((m) => JSON.parse(m.content!));
+      expect(receipts.map((r) => r.reads[0].tool)).toEqual(['sys_inspect', 'log_query']);
+      expect(
+        receipts
+          .flatMap((r) => r.reads)
+          .map((r) => r.id)
+          .sort(),
+      ).toEqual(['E1', 'E2']);
+      expect(JSON.stringify(receipts)).toContain('lectura real');
+      expect(JSON.stringify(messages)).not.toContain('Conclusión inventada');
+      expect(provider.systems[0]).toContain('(sysdiag)');
+      expect(provider.systems[0]).toContain('(logdiag)');
+      expect(restoreIncident(messages)?.entries.map((e) => e.action)).toEqual([
+        'symptom',
+        'inconclusive',
+      ]);
+    },
+  );
+
+  it('el padre conserva un fallo de lectura del hijo aunque otro sí obtuvo datos', async () => {
+    config.agents.maxConcurrency = 2;
+    registry.register({
+      name: 'sys_inspect',
+      description: 'spy',
+      schema: z.object({}),
+      execute: async () => ({ ok: true, output: '{}' }),
+    });
+    registry.register({
+      name: 'log_query',
+      description: 'spy',
+      schema: z.object({}),
+      execute: async () => ({
+        ok: false,
+        error: 'Permission denied opaque-debug-data',
+        recoverable: true,
+      }),
+    });
+    const { loop, messages, report } = setup([end, text]);
+    await collect(
+      loop.run({
+        diagnose: 'Investiga en paralelo este servidor local.',
+        makeSubagentRouter: (p) =>
+          router(new Recorder([makeToolCallRound('read', p.allowedTools![0]!, {}), text])),
+      }),
+    );
+    expect(restoreIncident(messages)?.failedReads).toEqual([
+      expect.objectContaining({ tool: 'log_query', reason: 'permission' }),
+    ]);
+    expect(report()).toContain('acceso denegado');
+    expect(report()).not.toContain('opaque-debug-data');
+  });
+
+  it('un aviso mientras se anuncia el lote veta el triaje antes de la primera lectura', async () => {
+    const inbox = new RuntimeInbox();
+    inbox.beginTurn();
+    const make = vi.fn(() => router(new Recorder([text])));
+    const { loop, messages } = setup([end, text]);
+    const events: AgentEvent[] = [];
+    for await (const ev of loop.run({
+      diagnose: 'Investiga en paralelo el servidor local.',
+      inbox,
+      makeSubagentRouter: make,
+    })) {
+      events.push(ev);
+      if (
+        ev.type === 'tool_call_ready' &&
+        ev.name === 'delegate_task' &&
+        !inbox.hasPendingUserMessages()
+      )
+        inbox.enqueueUserMessage('Detén las comprobaciones y cierra sin conclusión.');
+    }
+    expect(make).not.toHaveBeenCalled();
+    expect(events.filter((e) => e.type === 'tool_error' && e.blocked === 'steering')).toHaveLength(
+      2,
+    );
+    expect(restoreIncident(messages)?.entries.at(-1)?.action).toBe('inconclusive');
+  });
+  it('si el modelo abandona el post mortem, identifica el cierre incompleto y no inventa impacto', async () => {
+    const { loop, messages, report } = setup([text]);
+    await collect(
+      loop.run({ diagnose: 'Investiga el fallo del servidor local. Redacta el post mortem.' }),
+    );
+    expect(restoreIncident(messages)?.entries.at(-1)).toMatchObject({
+      action: 'inconclusive',
+      text: expect.stringContaining('Cierre automático'),
+      impact: expect.stringContaining('pendiente'),
+      verification: expect.any(String),
+      prevention: expect.any(String),
+    });
+    expect(report()).not.toContain('Causa probable · H1');
+  });
+  it('al cancelar y reanudar no lanza un segundo triaje ni reutiliza las E pendientes', async () => {
+    const abort = new AbortController();
+    const { loop, messages, provider } = setup([end, text]);
+    const make = vi.fn(() => router(new Recorder([text])));
+    const events: AgentEvent[] = [];
+    const diagnose = 'En el servidor local investiga en paralelo el fallo.';
+    for await (const ev of loop.run({ diagnose, signal: abort.signal, makeSubagentRouter: make })) {
+      events.push(ev);
+      if (ev.type === 'tool_call_ready' && ev.name === 'delegate_task') abort.abort();
+    }
+    expect(events.at(-1)).toMatchObject({ type: 'done', stopReason: 'cancelled' });
+    expect(provider.callCount).toBe(0);
+    expect(make).not.toHaveBeenCalled();
+    expect(messages.filter((m) => m.role === 'tool' && m.name === 'delegate_task')).toHaveLength(2);
+    expect(restoreIncident(messages)?.entries).toHaveLength(1);
+    const resumed = await collect(loop.run({ diagnose, makeSubagentRouter: make }));
+    expect(resumed.some((e) => e.type === 'subagent_started')).toBe(false);
+    expect(make).not.toHaveBeenCalled();
+    expect(restoreIncident(messages)?.entries.at(-1)?.action).toBe('inconclusive');
+  });
+
+  it('los perfiles integrados de triaje tienen presupuestos cortos y solo observan', () => {
     const profiles = new ProfileLoader(cwd);
-    for (const name of ['sysdiag', 'netdiag', 'k8s', 'cloud-audit']) {
+    for (const name of ['sysdiag', 'logdiag', 'netdiag', 'k8s', 'cloud-audit']) {
       const p = profiles.resolve(name)!;
       expect(p.readOnly).toBe(true);
       expect(p.budget.maxIterations).toBeLessThan(10);

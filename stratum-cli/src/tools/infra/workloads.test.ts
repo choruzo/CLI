@@ -227,7 +227,13 @@ describe('lecturas de cargas', () => {
                   ready: false,
                   restartCount: 4,
                   state: { waiting: { reason: 'CrashLoopBackOff' } },
-                  lastState: { terminated: { reason: 'OOMKilled', exitCode: 137 } },
+                  lastState: {
+                    terminated: {
+                      reason: 'OOMKilled',
+                      exitCode: 137,
+                      finishedAt: '2026-03-05T12:06:01Z',
+                    },
+                  },
                 },
               ],
             },
@@ -260,6 +266,7 @@ describe('lecturas de cargas', () => {
               reason: 'CrashLoopBackOff',
               lastReason: 'OOMKilled',
               lastExitCode: 137,
+              lastFinishedAt: '2026-03-05T12:06:01Z',
             });
           if (op === 'events') expect(res.output).toContain('BackOff');
           if (op === 'logs') expect(res.output).toContain('no memory');

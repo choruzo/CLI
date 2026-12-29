@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { join } from 'node:path';
+import { recentReports, type LocalReport } from './incident-archive.js';
 import { z } from 'zod';
 import type { StratumConfig } from '../config/schema.js';
 import type { Incident } from '../agent/incident.js';
@@ -46,7 +45,7 @@ export const sampleSchema = base.extend({
 export type Sample = z.infer<typeof sampleSchema>;
 type Past = z.infer<typeof base> & { incident: string };
 
-function sourceKey(target: string, config: StratumConfig, context: unknown) {
+export function sourceKey(target: string, config: StratumConfig, context: unknown) {
   const host = target.startsWith('ssh:') ? config.ssh?.hosts[target.slice(4)] : undefined;
   const endpoint = host ? [host.host, host.port, host.jumpHost, host.hostKeyHash] : [hostname()];
   return createHash('sha256')
@@ -220,47 +219,24 @@ export function historyFooter(incident: Incident) {
 
 /** El índice está en el propio informe atómico. Validar de nuevo cada dato
  * local y no seguir enlaces. Una referencia histórica jamás es una E actual. */
-export function readHistory(cwd: string, currentId: string): Past[] {
+export function readHistory(
+  cwd: string,
+  currentId: string,
+  reports: LocalReport[] = recentReports(cwd, currentId),
+): Past[] {
   const result: Past[] = [];
-  try {
-    const root = join(realpathSync(cwd), '.stratum'),
-      dir = join(root, 'incidents');
-    for (const d of [root, dir]) {
-      const info = lstatSync(d);
-      if (!info.isDirectory() || info.isSymbolicLink()) return [];
+  for (const file of reports) {
+    try {
+      const last = file.text.trimEnd().split('\n').at(-1)!;
+      if (!last.startsWith(marker) || !last.endsWith(' -->')) continue;
+      const samples = z
+        .array(base)
+        .max(56)
+        .parse(JSON.parse(last.slice(marker.length, -4)));
+      for (const row of samples) result.push({ ...row, incident: file.id });
+    } catch {
+      /* un informe dañado no impide medir */
     }
-    const files = readdirSync(dir).filter(
-      (n) => n !== currentId + '.md' && /^inc_\d{8}_[a-f0-9]{16}\.md$/.test(n),
-    );
-    const recent = files
-      .map((name) => {
-        try {
-          const path = join(dir, name),
-            s = lstatSync(path);
-          if (s.isFile() && !s.isSymbolicLink() && s.nlink === 1 && s.size <= 128 * 1024)
-            return { path, name, time: s.mtimeMs };
-        } catch {
-          /* borrado concurrente */
-        }
-      })
-      .filter((row) => !!row)
-      .sort((a, b) => b.time - a.time)
-      .slice(0, 40);
-    for (const file of recent) {
-      try {
-        const last = readFileSync(file.path, 'utf8').trimEnd().split('\n').at(-1)!;
-        if (!last.startsWith(marker) || !last.endsWith(' -->')) continue;
-        const samples = z
-          .array(base)
-          .max(56)
-          .parse(JSON.parse(last.slice(marker.length, -4)));
-        for (const row of samples) result.push({ ...row, incident: file.name.slice(0, -3) });
-      } catch {
-        /* un informe dañado no impide medir */
-      }
-    }
-  } catch {
-    /* primera consulta o histórico inaccesible */
   }
   return result.sort((a, b) => b.at.localeCompare(a.at));
 }
