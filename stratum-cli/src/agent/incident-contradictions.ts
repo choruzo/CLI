@@ -1,0 +1,245 @@
+import type { Evidence, Incident } from './incident.js';
+import type { Dependency } from './incident-dependencies.js';
+
+const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const uncertain =
+  /(?:^|\s)(?:no|sin|si|ni|quizas?|posible|podria|hipotesis|descart\w*|not|if|whether|may|might|could|unknown)\b[^.!?;\n]{0,60}$/i;
+
+// Solo indicaciones explícitas del estado de una unidad determinada.
+// Un histórico de estados distintos no se interpreta como contradicción.
+export function serviceContradiction(reads: readonly Evidence[], claim: string) {
+  const cases =
+    /\b([a-z0-9][a-z0-9_@.-]{0,87}\.service)(?:\s+(?:en|on)\s+(ssh:[\w.-]+))?\s*(?::|=|se encuentra|esta|figura|sigue|aparece|is|remains)?\s*(?:(?:en estado|actualmente|ahora|currently|now)\s+)?(running|activ[oa]|en ejecucion|failed|fallid[oa]|inactiv[oa]|stopped|detenid[oa]|not_found|ausente)\b/gi;
+  const text = normalize(claim);
+  for (const match of text.matchAll(cases)) {
+    if (uncertain.test(text.slice(0, match.index))) continue;
+    const [, unit, host, state] = match;
+    const measured = reads.filter(
+      (r) =>
+        r.tool === 'service_status' &&
+        r.facts?.service?.unit.toLowerCase() === unit &&
+        (!host || r.target.toLowerCase() === host) &&
+        r.facts.service.state !== 'unknown',
+    );
+    if (!measured.length || new Set(measured.map((r) => r.target)).size > 1) continue;
+    const latest = measured.sort((a, b) => a.at.localeCompare(b.at)).at(-1)!;
+    if (
+      new Set(measured.map((r) => r.facts!.service!.state)).size > 1 &&
+      !/\b(?:actualmente|ahora|currently|now)\b/i.test(match[0])
+    )
+      continue;
+    const expected = /^(?:running|activ|en ejecucion)/.test(state!)
+      ? 'running'
+      : /^(?:fail|fall)/.test(state!)
+        ? 'failed'
+        : /^(?:ausente|not_found)/.test(state!)
+          ? 'not_found'
+          : 'stopped';
+    if (latest.facts!.service!.state !== expected)
+      return (
+        'El estado atribuido a ' +
+        unit +
+        ' contradice ' +
+        latest.id +
+        ' en ' +
+        latest.target +
+        ' (' +
+        latest.facts!.service!.state +
+        '). Distingue el estado medido del fallo histórico y de la disponibilidad de las peticiones.'
+      );
+  }
+}
+
+/** Una explicación que el propio veredicto descarta no puede habilitar
+ * una remediación. Una recuperación se vincula al mismo servicio y origen. */
+export function contradictoryConfirmation(
+  hypothesis: string,
+  reason: string,
+  reads: readonly Evidence[],
+) {
+  const claim = normalize(hypothesis);
+  const why = normalize(reason);
+  if (
+    /\b(?:se (?:mantiene|deja) (?:aplazad[ao]|sin verificar|sin confirmar)|no (?:se puede|es posible) confirmar (?:la|esta) hipotesis|cannot confirm this hypothesis)\b/.test(
+      why,
+    )
+  )
+    return 'La justificación deja la hipótesis sin confirmar. Usa defer para registrar la incertidumbre.';
+  if (
+    /\b(?:esta|la|esa|dicha|this|the) (?:hipotesis|explicacion|causa|hypothesis|explanation|cause) (?:queda (?:refutada|descartada)|no (?:explica|es la causa|se (?:confirma|sostiene))|is (?:refuted|ruled out)|does not explain)\b/.test(
+      why,
+    )
+  )
+    return 'La justificación descarta la propia hipótesis. Usa refute con evidencia contraria o defer si falta comprobarla.';
+  if (!/\b(?:dns|resolucion de nombres|name resolution)\b/.test(claim)) return;
+  const dnsCause = /\b(?:dns|resolucion de nombres|name resolution)\b/.exec(claim)!;
+  if (
+    /\b(?:no (?:por |es |fue )?|sin |descart\w* |not |unrelated to )(?:(?:el |la |una? )?(?:fallo|caida|problema|error) (?:de |del )?)?$/.test(
+      claim.slice(0, dnsCause.index),
+    )
+  )
+    return;
+  if (
+    /\b(?:dns|resolucion de nombres|name resolution)\b[^.!?\n;]{0,40}\b(?:no (?:explica|es la causa|provoco|causo)|does not explain|was not the cause)\b/.test(
+      why,
+    )
+  )
+    return 'La justificación descarta DNS, pero el veredicto lo confirma. Usa refute o defer.';
+  // No bloquear una causa diferente que menciona DNS como alternativa.
+  if (
+    /\b(?:oom\w*|memoria|memory|inod\w*|disco|disk|enospc|bytes?|erofs|read.only)\b/.test(claim) &&
+    !/\b(?:se (?:explica|debe) por|provocado por|causad[oa] por|debido a|due to)\b[^.;]{0,40}\bdns\b/.test(
+      claim,
+    )
+  )
+    return;
+  for (const read of reads) {
+    if (read.tool !== 'log_query' || !read.facts?.host) continue;
+    for (const recovery of read.facts.signals) {
+      if (recovery.recovered !== 'dns' || !recovery.source) continue;
+      const local = reads.flatMap((r) =>
+        r.facts?.host === read.facts?.host && r.target === read.target && r.tool === 'log_query'
+          ? r.facts!.signals.filter((s) => s.source === recovery.source)
+          : [],
+      );
+      const dns = local.filter((s) => s.kind === 'dns');
+      if (
+        dns.length &&
+        dns.every((s) => (s.last ?? s.at) < recovery.at) &&
+        local.some(
+          (s) =>
+            s.at > recovery.at &&
+            ['oom', 'enospc', 'readOnly', 'missing', 'permission', 'timeout', 'gpuMemory'].includes(
+              s.kind,
+            ),
+        )
+      )
+        return (
+          read.id +
+          ' registra la recuperación de DNS antes del fallo posterior de la misma unidad. Sin una nueva caída no se acredita DNS como causa. Contrasta esa hipótesis con refute o defer.'
+        );
+    }
+  }
+}
+
+/** Un fallo del proveedor y una espera posterior no son una traza de la
+ * misma petición. Solo se contrasta una atribución explícita al consumidor
+ * declarado. Una mención condicional puede quedar como interpretación. */
+export function propagationConflict(incident: Incident, source: string, value: string) {
+  const topology = incident.limits?.topology;
+  if (!topology?.links.length) return;
+  const text = normalize(value);
+  for (const verb of text.matchAll(
+    /\b(?:causo|provoco|genero|desencadeno|caused|triggered|led to)\b/g,
+  )) {
+    const before = text.slice(0, verb.index);
+    if (
+      uncertain.test(before) ||
+      /\b(?:probablemente|posiblemente|likely|possibly)\s*$/.test(before)
+    )
+      continue;
+    const effect = text
+      .slice(verb.index! + verb[0].length, verb.index! + 180)
+      .split(/[;!?\n]|\.\s/)[0]!;
+    const hosts = Array.from(
+      effect.matchAll(/\b(?:ssh:|(?:en|on|at)\s+(?:ssh:)?)([\w.-]+)/g),
+      (m) => 'ssh:' + m[1]!.replace(/\.+$/, ''),
+    );
+    const link = topology.links.find(
+      (l) => l.to === source && hosts.includes(l.from.toLowerCase()),
+    );
+    if (link)
+      return `Las lecturas de ${source} no prueban que el fallo causara los errores de ${link.from}. Confirma solo el mecanismo local. Compara los tiempos en la conclusión y deja la propagación sin verificar.`;
+  }
+}
+
+function singleSampleChange(reads: readonly Evidence[], value: string) {
+  const text = normalize(value);
+  for (const m of text.matchAll(
+    /\b(memoria(?: ram)?|ram|espacio|inodos?|memory|disk space|inodes?)\s+(?:(?:libres?|disponibles?)\s+)?(?:cayo|descendio|bajo|subio|aumento|disminuyo|fell|dropped|rose|increased)\s+(?:hasta\s+)?(?:a|al|to|by)\s+(?:un |el )?\d/g,
+  )) {
+    if (uncertain.test(text.slice(0, m.index))) continue;
+    const metric = m[1]!;
+    const key = metric.startsWith('ino')
+      ? 'freeInodesPct'
+      : /espacio|disk/.test(metric)
+        ? 'freeDiskPct'
+        : 'freeMemoryPct';
+    const sources = new Set<string>();
+    let repeated = false;
+    for (const { sample } of reads) {
+      if (!sample?.values.some(([k]) => k === key)) continue;
+      if (sources.has(sample.source) || sample.previous?.values.some(([k]) => k === key))
+        repeated = true;
+      sources.add(sample.source);
+    }
+    if (sources.size && !repeated)
+      return (
+        'Solo hay una medición de ' +
+        metric +
+        ' por origen. Indica el valor observado sin afirmar que subió o bajó.'
+      );
+  }
+}
+
+export function conclusionConflicts(
+  incident: Incident,
+  reads: readonly Evidence[],
+  links: readonly Dependency[],
+  claim: string,
+) {
+  const issues: string[] = [];
+  const text = normalize(claim);
+  const trend = singleSampleChange(reads, claim);
+  if (trend) issues.push(trend);
+  for (const match of text.matchAll(
+    /\b(h[1-9]\d*)\s+(?:queda |esta |fue |is )?(confirmad[ao]|refutad[ao]|descartad[ao]|aplazad[ao]|confirmed|refuted|deferred)\b/g,
+  )) {
+    if (uncertain.test(text.slice(0, match.index))) continue;
+    const id = match[1]!.toUpperCase();
+    const verdict = incident.entries.find(
+      (e) => e.hypothesis === id && ['confirm', 'refute', 'defer'].includes(e.action),
+    );
+    const expected = /^confirm/.test(match[2]!)
+      ? 'confirm'
+      : /^(?:aplaz|defer)/.test(match[2]!)
+        ? 'defer'
+        : 'refute';
+    if (verdict && verdict.action !== expected)
+      issues.push(id + ' consta como ' + verdict.action + '. Corrige el veredicto citado.');
+  }
+  for (const m of text.matchAll(/\b(e[1-9]\d*)\s+(?:de|en|from|on)\s+(ssh:[\w.-]+)/g)) {
+    const evidence = reads.find((r) => r.id === m[1]!.toUpperCase());
+    if (evidence && evidence.target.toLowerCase() !== m[2]!.replace(/\.+$/, ''))
+      issues.push(
+        evidence.id +
+          ' procede de ' +
+          evidence.target +
+          '. No traslades una medición a otro destino.',
+      );
+  }
+  for (const link of links) {
+    if (link.seconds === undefined || !link.consumer || !link.provider) continue;
+    for (const m of text.matchAll(
+      /\b(e[1-9]\d*)\s+(?:es |fue |ocurrio |was )?(?:(\d+(?:[.,]\d+)?)\s*(?:s|segundos?|seconds?)\s+)?(antes de|anterior a|before|posterior a|despues de|after)\s+(e[1-9]\d*)\b/g,
+    )) {
+      const a = m[1]!.toUpperCase(),
+        b = m[4]!.toUpperCase();
+      if (
+        a === b ||
+        ![a, b].includes(link.consumer) ||
+        ![a, b].includes(link.provider) ||
+        uncertain.test(text.slice(0, m.index))
+      )
+        continue;
+      const earlier = link.state === 'reversed' ? link.consumer : link.provider;
+      if (
+        link.seconds === 0 ||
+        (a === earlier) !== /^(?:antes|anterior|before)/.test(m[3]!) ||
+        (m[2] && Math.abs(Number(m[2].replace(',', '.')) - link.seconds) > 0.001)
+      )
+        issues.push('El orden o intervalo citado contradice los registros. ' + link.description);
+    }
+  }
+  return [...new Set(issues)];
+}

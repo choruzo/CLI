@@ -894,6 +894,77 @@ describe('diagnosis en el harness', () => {
     },
   );
 
+  it('no permite a una rama distribuida leer el otro host ni ejecutar una instrucción remota', async () => {
+    config = configWithHost(
+      'a',
+      2222,
+      {},
+      {
+        b: { host: '127.0.0.1', port: 2223, user: 'test', password: 'test' },
+      },
+    );
+    config.agents.maxConcurrency = 1;
+    const performed: string[] = [];
+    for (const name of ['sys_inspect', 'log_query', 'service_status']) {
+      registry.register({
+        name,
+        description: 'spy',
+        schema: z.object({ target: z.string(), service: z.string().optional() }),
+        execute: async (raw) => {
+          const { target } = raw as { target: string };
+          performed.push(name + '@' + target);
+          if (target === 'ssh:b')
+            return { ok: false, error: 'Permission denied. opaque-debug-data', recoverable: true };
+          return { ok: true, output: JSON.stringify({ tool: name, target }) };
+        },
+      });
+    }
+    const { loop, messages } = setup([end, text]);
+    const children: Recorder[] = [];
+    const events = await collect(
+      loop.run({
+        diagnose: 'Investiga en paralelo a.service en ssh:a depende de b.service en ssh:b',
+        makeSubagentRouter: (profile) => {
+          const key = children.length ? 'b' : 'a',
+            other = key === 'a' ? 'b' : 'a';
+          const target = 'ssh:' + key,
+            service = key + '.service';
+          expect(profile.allowedTools).toEqual(['sys_inspect', 'log_query', 'service_status']);
+          const child = new Recorder([
+            batch(
+              ['outside', 'sys_inspect', { target: 'ssh:' + other }],
+              ['unit', 'service_status', { target, service: other + '.service' }],
+              ['restricted', 'exec', { target, command: 'uptime' }],
+              ['system', 'sys_inspect', { target }],
+              ['journal', 'log_query', { target, service }],
+              ['state', 'service_status', { target, service }],
+            ),
+            makeTextRound('Conclusión inventada'),
+          ]);
+          children.push(child);
+          return router(child);
+        },
+      }),
+    );
+    expect(children.map((c) => c.callCount)).toEqual([1, 1]);
+    expect(performed).toHaveLength(6);
+    for (const id of ['outside', 'unit', 'restricted'])
+      expect(
+        events.filter(
+          (e) => e.type === 'subagent_event' && e.event.type === 'tool_error' && e.event.id === id,
+        ),
+      ).toHaveLength(2);
+    const receipts = messages
+      .filter((m) => m.role === 'tool' && m.name === 'delegate_task')
+      .map((m) => JSON.parse(m.content!));
+    expect(receipts[0].target).toBe('ssh:a');
+    expect(receipts[0].reads).toHaveLength(3);
+    expect(receipts[1]).toMatchObject({ reads: [], target: 'ssh:b' });
+    expect(receipts[1].failedReads).toHaveLength(3);
+    expect(JSON.stringify(receipts)).not.toContain('opaque-debug-data');
+    expect(restoreIncident(messages)?.failedReads?.every((f) => f.target === 'ssh:b')).toBe(true);
+  });
+
   it('el padre conserva un fallo de lectura del hijo aunque otro sí obtuvo datos', async () => {
     config.agents.maxConcurrency = 2;
     registry.register({

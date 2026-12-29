@@ -822,6 +822,12 @@ Triaje de solo lectura por especialidad o carga, cronología de señales, antece
 con soluciones registradas por el operador y revisión automática del post mortem.
 Ver §12.30 y el [laboratorio de autonomía](stratum-cli/docs/diagnosis.md#laboratorio-de-autonomía).
 
+### Hito 19.3 — Diagnóstico distribuido y propuestas reversibles ✅
+
+Triaje distribuido entre servidores SSH, contraste de dependencias y revisión de
+contradicciones. Propuestas de actuación con criterio de éxito y reversión. Ver
+§12.31 y el [laboratorio con causas ocultas](stratum-cli/docs/diagnosis.md#laboratorio-con-causas-ocultas).
+
 ### Hito 20.1 — Docker, Podman y Kubernetes ✅
 
 Lecturas tipadas en el contexto activo y presentación del motor, contexto y espacio
@@ -3275,3 +3281,38 @@ incidentes nuevos y conserva el formato de los ya abiertos para poder reanudarlo
 - Solo se leen ficheros locales regulares y acotados. La solución es un dato
   no fiable de otra investigación. No se convierte en instrucción del sistema,
   prueba de la causa actual ni autorización para repetir una intervención.
+
+### 12.31 — Diagnóstico distribuido (19.3)
+
+Amplía el triaje de §12.30 y conserva las restricciones de §12.27 y §12.29.
+
+- Entre dos y cuatro alias SSH explícitos admiten una rama por equipo al pedir
+  triaje en paralelo o un post mortem. El inventario debe resolver todo el grupo.
+  Cada rama recibe únicamente su destino y los lectores autorizados de sistema,
+  registro y estado de la unidad asignada, con los presupuestos de §12.30.
+  El padre recibe lecturas originales y motivos tipados de fallos. El texto de
+  un hijo o de una lectura no concede autoridad sobre otros destinos.
+- Una hipótesis conserva un solo origen. El vínculo entre servicios se declara
+  en el turno del operador, mediante `a.service en ssh:a depende de b.service en
+  ssh:b` o una flecha entre los extremos. Se conserva al reanudar. Listar dos
+  equipos no establece la dependencia. El informe cita las lecturas vinculadas
+  a los dos extremos y distingue una rama sin acceso de un fallo comprobado.
+- La comparación entre equipos usa los tiempos con zona de los registros de
+  las unidades indicadas. Requiere una espera que identifique a la dependencia
+  y un fallo reconocido en ella en una ventana de cinco minutos. Si el fallo
+  es posterior, no explica por sí solo el primer síntoma. La compatibilidad
+  temporal no prueba causalidad. La sincronización de relojes queda sin verificar.
+- Se comprueban contradicciones expresas de estado, destino de la lectura,
+  veredicto y orden temporal antes de aceptar la transición. La misma medición
+  y un único evento no justifican dos causas del mismo mecanismo. Se pide
+  vincular la evidencia disponible de salida, registros y eventos de una misma
+  carga cuando corresponda. Un rechazo mantiene intacto el informe. Si no se
+  acredita la causa se permite `inconclusive`.
+- `remediation` sigue siendo una propuesta local para una hipótesis confirmada.
+  Al solicitar un plan reversible se requieren `text`, `verification` pasiva y
+  `rollback` para cada causa antes de `close`. No hay ejecución automática.
+  `sin propuestas` excluye esta acción. Se conservan las entradas anteriores
+  sin exigir los campos nuevos al reanudar incidentes ya registrados.
+- `infra:blind` contrasta lecturas y veredictos con escenarios reproducibles
+  ocultos al modelo. Mide atribución, autonomía, errores, alcance y tokens
+  reportados de padre e hijos en dos servidores SSH de laboratorio.

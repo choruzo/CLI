@@ -1,5 +1,7 @@
 import type { Evidence, Incident } from './incident.js';
 import { workloadNames } from './diagnosis-scope.js';
+import { dependencies, dependencyLines, unsupportedDependency } from './incident-dependencies.js';
+import { conclusionConflicts } from './incident-contradictions.js';
 import { formatSignal, signalNames, timeline, type SignalKind } from './incident-signals.js';
 
 export function linkedReads(incident: Incident) {
@@ -61,6 +63,55 @@ function correlations(reads: Evidence[]): Pair[] {
     }
   }
   return hints;
+}
+
+/** Una métrica de presión y el estado failed no prueban una terminación.
+ * Contrastar la pareja en la propia hipótesis antes de proponer cambios. */
+export function mechanismProblem(
+  previous: Incident | undefined,
+  reads: Evidence[],
+  claim: string,
+  available: Evidence[],
+) {
+  if (!previous?.analysisVersion) return;
+  const matches = correlations(reads).filter((p) => p.vocabulary.test(claim));
+  if (previous.limits?.topology && previous.limits.postMortem) {
+    const local = available.filter(
+      (e) => e.target === reads[0]?.target && e.facts?.host === reads[0]?.facts?.host,
+    );
+    const missing = correlations(local).find(
+      (p) => p.vocabulary.test(claim) && !matches.some((m) => m.kind === p.kind),
+    );
+    if (missing)
+      return `Contrasta «${signalNames[missing.kind]}» con la medición ${missing.sample.id} y el registro ${missing.event.id} juntos en la misma hipótesis. Si faltan pruebas, usa defer.`;
+    if (
+      !reads.some((r) => r.facts?.signals.some((s) => s.kind === 'oom')) &&
+      /\b(?:OOM[-_ ]?kill\w*|(?:termin\w*|mat\w*|kill\w*)[^.;\n]{0,80}(?:falta de memoria|OOM|out of memory))\b/i.test(
+        claim,
+      )
+    )
+      return 'El estado del servicio y la RAM disponible no prueban una terminación por falta de memoria. Hace falta un registro del evento. Aplaza la hipótesis si no lo hay.';
+  }
+  // Una misma pareja de lecturas puede contener varios mecanismos. Solo
+  // rechazar la repetición de un suceso individual inequívoco.
+  if (matches.length !== 1) return;
+  const p = matches[0]!;
+  const occurrences = p.event.facts!.signals.filter((s) => s.kind === p.kind);
+  if (occurrences.length !== 1 || (occurrences[0]!.count ?? 1) !== 1) return;
+  if (
+    p.kind === 'enospc' &&
+    p.sample.facts!.signals.filter((s) => s.kind === 'inodes' || s.kind === 'disk').length > 1
+  )
+    return;
+  for (const e of previous.entries) {
+    if (e.action !== 'confirm') continue;
+    const same = previous.entries.filter((r) => r.hypothesis === e.hypothesis);
+    const text = same.find((r) => r.action === 'hypothesis')?.text;
+    if (!text || !p.vocabulary.test(text)) continue;
+    const ids = new Set(same.map((r) => r.evidence?.id));
+    if (ids.has(p.sample.id) && ids.has(p.event.id))
+      return `${e.hypothesis} ya explica «${signalNames[p.kind]}» con ${p.sample.id} y ${p.event.id}. No registres dos causas para el mismo suceso. Añade solo lecturas nuevas con observe o contrasta otra hipótesis.`;
+  }
 }
 
 function citesUnknownHypothesis(incident: Incident, text: string) {
@@ -196,6 +247,36 @@ export function reviewIncident(incident: Incident, available: readonly Evidence[
         '. Contrasta su hora y procedencia antes de atribuirle un fallo persistente.',
     );
   const grouped = correlations(reads);
+  const links = dependencies(incident, reads);
+  for (const node of incident.limits?.topology?.nodes ?? []) {
+    // Enumerar dos hosts sin arista ni atribución todavía no exige
+    // explicar una relación que el operador nunca declaró.
+    if (!links.length && !confirmed.length) break;
+    const local = reads.filter((r) => r.target === node.target);
+    const assessed = verdicts.flatMap((v) => v.evidence.filter((r) => r.target === node.target));
+    const journal = local.find((r) => r.tool === 'log_query');
+    const denied = incident.failedReads?.some(
+      (f) => f.target === node.target && f.reason === 'permission',
+    );
+    if (!local.length && denied) {
+      gaps.push(
+        'Acceso denegado en ' +
+          node.target +
+          '. No repitas las consultas. Aplaza la hipótesis sin inventar E y termina con inconclusive si la causa sigue sin verificar.',
+      );
+    } else if (!assessed.length || (journal && !assessed.some((r) => r.tool === 'log_query'))) {
+      gaps.push(
+        'Falta contrastar ' +
+          node.target +
+          ' con una hipótesis propia. ' +
+          (local.length
+            ? 'Usa assess solo con lecturas de este equipo (' +
+              local.map((r) => r.id + ' ' + r.tool).join(', ') +
+              '). Incluye su log si está disponible. Si no basta, usa verdict=defer con las lecturas y el dato que falta.'
+            : 'Falta una lectura de ese destino. Si no es posible, usa inconclusive.'),
+      );
+    }
+  }
   const pairs = grouped.map((p) => ({
     signal: signalNames[p.kind],
     sample: p.sample.id,
@@ -214,9 +295,35 @@ export function reviewIncident(incident: Incident, available: readonly Evidence[
         );
     }
   }
+  // El estado de salida y los registros pueden llegar en tandas distintas.
+  // Pedir solo lecturas ya obtenidas del mismo origen, una por tipo, sin
+  // inferir que un evento de reinicio explica la terminación de una instancia.
+  if (incident.limits?.postMortem && multi.length) {
+    for (const h of confirmed) {
+      const base = h.evidence.find((e) => e.facts?.workloadRead);
+      if (!base?.facts?.resource || !multi.includes(base.facts.resource)) continue;
+      const seen = new Set(h.evidence.map((e) => e.facts?.workloadRead));
+      for (const e of reads) {
+        const kind = e.facts?.workloadRead;
+        if (
+          !kind ||
+          seen.has(kind) ||
+          e.tool !== base.tool ||
+          e.target !== base.target ||
+          e.workload !== base.workload ||
+          e.facts?.origin !== base.facts.origin
+        )
+          continue;
+        seen.add(kind);
+        gaps.push(
+          `Contrasta también ${e.id} de ${base.facts.resource}. Usa observe con hypothesis=${h.id}, evidence=${e.id} y text para explicar qué demuestra y qué no. No repitas el veredicto.`,
+        );
+      }
+    }
+  }
   // Las lecturas de sistema y logs se pueden reutilizar entre hipótesis.
   // Una misma hipótesis no cubre dos mecanismos distintos.
-  if (grouped.length >= 2) {
+  if (grouped.length >= 2 || links.length) {
     const used = new Set<string>();
     // Un segundo muestreo puede aportar otro par válido. Comprobar la
     // ventana de las referencias citadas, sin exigir siempre las primeras E.
@@ -256,6 +363,26 @@ export function reviewIncident(incident: Incident, available: readonly Evidence[
   const closing = last.action === 'close' || last.action === 'inconclusive';
   const invalid: string[] = [];
   if (closing) {
+    invalid.push(
+      ...conclusionConflicts(incident, linked, links, [last.text, last.impact].join('\n')),
+    );
+    if (last.action === 'close') {
+      for (const h of confirmed) {
+        const conflict = unsupportedDependency(incident, reads, h.evidence);
+        if (conflict) invalid.push(conflict);
+      }
+      for (const link of links) {
+        if (
+          link.state !== 'unknown' &&
+          !dependencies(incident, linked).some(
+            (l) => l.from === link.from && l.to === link.to && l.state === link.state,
+          )
+        )
+          gaps.push(
+            'Vincula las dos lecturas del enlace a hipótesis separadas. ' + link.description,
+          );
+      }
+    }
     if (last.prevention && invertedAlert(last.prevention))
       invalid.push(
         'Alerta por agotamiento cuando BAJE la capacidad libre o SUBA el uso. Una alerta de recuperación necesita indicarse como tal. Evita inventar un umbral.',
@@ -301,6 +428,7 @@ export function reviewIncident(incident: Incident, available: readonly Evidence[
     linked: linked.length,
     recoveries,
     pairs,
+    links,
     gaps,
     invalid,
     notes,
@@ -311,6 +439,7 @@ export function reviewIncident(incident: Incident, available: readonly Evidence[
 export function reviewLines(incident: Incident) {
   const report = reviewIncident(incident);
   const lines = [
+    ...dependencyLines(incident, linkedReads(incident)),
     '## Revisión automática',
     '',
     'Causas probables · ' + (report.confirmed.join(', ') || 'ninguna'),

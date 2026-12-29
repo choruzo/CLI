@@ -2,6 +2,7 @@ import type { StratumConfig } from '../config/schema.js';
 import type { AgentProfile, ToolCallReady } from './types.js';
 import { isBuiltinTriage, type ProfileLoader } from './profiles.js';
 import { workloadNames, type DiagnosisScope } from './diagnosis-scope.js';
+import { failedReadReason } from './incident-facts.js';
 
 export interface TriageBranch {
   profile: AgentProfile;
@@ -12,11 +13,31 @@ export interface TriageBranch {
 /** Al completar la tanda el padre ya tiene las E originales. No solicitar
  * otra generación para resumirlas. Una llamada fallida no cubre su operación. */
 export function triageProgress(scope?: DiagnosisScope) {
-  if (!scope?.lane || !scope.triageReads?.length) return;
+  if ((!scope?.lane && !scope?.hostReaders) || !scope.triageReads?.length) return;
   const pending = new Set(scope.triageReads);
+  const sections = new Set(['resources', 'disks', 'processes']);
   const ids = new Set<string>();
+  const denied = new Set<string>();
   return {
+    failed(call: ToolCallReady, error: string) {
+      if (
+        scope.hostReaders &&
+        call.input.target === scope.remote?.[0] &&
+        pending.has(call.name) &&
+        failedReadReason(error) === 'permission'
+      )
+        denied.add(call.name);
+    },
     received(call: ToolCallReady, id: string) {
+      if (scope.hostReaders) {
+        if (call.input.target !== scope.remote?.[0]) return;
+        if (call.name === 'sys_inspect' && Array.isArray(call.input.sections)) {
+          for (const s of call.input.sections) if (sections.delete(s)) ids.add(id);
+          if (sections.size) return;
+        }
+        if (pending.delete(call.name)) ids.add(id);
+        return;
+      }
       if (call.name !== scope.lane) return;
       const input = call.input;
       const keys =
@@ -28,7 +49,13 @@ export function triageProgress(scope?: DiagnosisScope) {
       if (Array.isArray(keys)) for (const k of keys) if (pending.delete(k)) ids.add(id);
     },
     summary() {
-      if (pending.size) return;
+      if (pending.size) {
+        if ([...pending].every((name) => denied.has(name)))
+          return (
+            (scope.spanish ? 'Acceso denegado · ' : 'Access denied · ') + [...pending].join(', ')
+          );
+        return;
+      }
       return (
         (scope.spanish ? 'Lecturas entregadas · ' : 'Readings collected · ') + [...ids].join(', ')
       );
@@ -69,17 +96,35 @@ export function planTriage(
     !profiles ||
     !offered.has('delegate_task') ||
     scope.lane ||
+    scope.hostReaders ||
     scope.noDelegation ||
     /\b(?:sin (?:leer|consultar|revisar|acceder)|no (?:leas|consultes|revises|accedas)|do not (?:read|check|access)|excepto|except|solo (?:usa|consulta|lee|revisa|los|las|el|la)|only (?:use|read|check))\b/i.test(
       request,
     ) ||
     scope.ambiguousWorkload ||
-    targets.length !== 1 ||
+    !targets.length ||
     scope.remote?.length === 0
   )
     return [];
   const target = targets[0]!;
   if (target !== 'local' && !config.ssh?.hosts[target.slice(4)]) return [];
+  const distributed = targets.length > 1;
+  if (scope.topology && !distributed) return [];
+  if (
+    distributed &&
+    (!scope.topology ||
+      scope.endpoints.length ||
+      scope.logPaths.length ||
+      scope.workload ||
+      targets.length !== scope.topology.nodes.length ||
+      scope.topology.nodes.some(
+        (n) =>
+          !targets.includes(n.target) ||
+          !scope.remote?.includes(n.target) ||
+          !Object.hasOwn(config.ssh?.hosts ?? {}, n.target.slice(4)),
+      ))
+  )
+    return [];
   const w = scope.workload;
   const multi = workloadNames(w);
   const explicit =
@@ -88,7 +133,8 @@ export function planTriage(
     );
   const complex =
     !!scope.postMortem &&
-    (multi.length > 1 ||
+    (distributed ||
+      multi.length > 1 ||
       multipleSymptoms(request) ||
       /\b(?:varios (?:fallos|problemas|s[ií]ntomas)|dos (?:fallos|s[ií]ntomas)|m[uú]ltiples (?:causas|fallos)|multiple (?:failures|symptoms))\b/i.test(
         request,
@@ -101,9 +147,15 @@ export function planTriage(
     triageReads: readonly string[],
     prompt: string,
     resource?: string,
+    host?: { target: string; unit?: string },
   ) {
     const base = profiles!.resolve(name);
-    if (!base || !isBuiltinTriage(base) || !base.allowedTools?.includes(lane) || !offered.has(lane))
+    const readers = host ? [...triageReads] : [lane];
+    if (
+      !base ||
+      !isBuiltinTriage(base) ||
+      readers.some((r) => !base.allowedTools?.includes(r) || !offered.has(r))
+    )
       return;
     const timeoutMs = Math.min(90000, config.agents.subagentTimeoutMs || 90000);
     const budget = {
@@ -113,7 +165,15 @@ export function planTriage(
     };
     const branch: DiagnosisScope = {
       ...scope,
-      lane,
+      ...(host
+        ? {
+            remote: [host.target],
+            hostReaders: readers,
+            assignedUnit: host.unit,
+            topology: undefined,
+            postMortem: undefined,
+          }
+        : { lane }),
       triageReads,
       logPaths: [],
       endpoints: [],
@@ -127,7 +187,7 @@ export function planTriage(
         ...base,
         provider,
         model,
-        allowedTools: [lane],
+        allowedTools: readers,
         budget,
         declaredBudget: budget,
         destructivePolicy: 'deny',
@@ -138,7 +198,7 @@ export function planTriage(
       scope: branch,
       task:
         'target=' +
-        target +
+        (host?.target ?? target) +
         '. ' +
         prompt +
         ' Answer concisely in ' +
@@ -146,7 +206,31 @@ export function planTriage(
         '.',
     });
   }
-  if (w && multi.length > 1) {
+  if (distributed && scope.topology) {
+    for (const host of scope.topology.nodes) {
+      const { target, unit } = host;
+      const readers = ['sys_inspect', 'log_query'];
+      const reads = [
+        'sys_inspect ' + JSON.stringify({ target, sections: ['resources', 'disks', 'processes'] }),
+        'log_query ' +
+          JSON.stringify({ target, source: 'system', minutes: logWindow(request), service: unit }),
+      ];
+      if (unit) {
+        readers.push('service_status');
+        reads.push('service_status ' + JSON.stringify({ target, service: unit }));
+      }
+      add(
+        'sysdiag',
+        'sys_inspect',
+        readers,
+        'Collect these reads together in a single batch: ' + reads.join('; ') + '.',
+        undefined,
+        host,
+      );
+    }
+    // O todo el grupo autorizado o se deja al padre con sus lectores reales.
+    return result.length === targets.length ? result : [];
+  } else if (w && multi.length > 1) {
     for (const name of multi) {
       const params = JSON.stringify({
         target,

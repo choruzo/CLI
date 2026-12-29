@@ -14,6 +14,8 @@ import { redactText } from '../security/redact-output.js';
 import { findings, highlights, historyFooter } from './incident-metrics.js';
 import { caveats } from '../agent/incident-facts.js';
 import { reviewLines } from '../agent/incident-review.js';
+import { dependencies } from '../agent/incident-dependencies.js';
+import { recoveryChecks } from '../agent/incident-remediation.js';
 import { signalNames } from '../agent/incident-signals.js';
 import { causeFooter } from './incident-knowledge.js';
 import { workloadNames } from '../agent/diagnosis-scope.js';
@@ -70,6 +72,9 @@ export function postMortemSummary(incident: Incident, config: StratumConfig): st
       (location ? ' · ' + prose(location) : '') +
       '**',
     prose(last.text),
+    ...dependencies(incident, [...reads.values()]).map(
+      (d) => '**Dependencia** · ' + prose(d.description) + ' Relojes sin verificar.',
+    ),
     ...(incident.related?.length
       ? [
           '**Antecedentes** · ' +
@@ -86,8 +91,19 @@ export function postMortemSummary(incident: Incident, config: StratumConfig): st
     ...[...limits].map(prose),
     ...(last.impact ? ['**Impacto** · ' + prose(last.impact)] : []),
     ...incident.entries
-      .filter((e) => e.action === 'remediation')
-      .map((e) => '**Propuesta pendiente** · ' + prose(e.text)),
+      .filter((e) => closed && e.action === 'remediation')
+      .flatMap((e) => [
+        '**Propuesta pendiente** · ' + e.hypothesis + ' · ' + prose(e.text),
+        ...(e.rollback && e.verification
+          ? [
+              '**Criterio de éxito** · ' + prose(e.verification),
+              '**Reversión** · ' + prose(e.rollback),
+              ...recoveryChecks(incident, e.hypothesis).map(
+                (t) => '**Antes de declarar la recuperación** · ' + prose(t),
+              ),
+            ]
+          : []),
+      ]),
     ...(last.verification ? ['**Verificación** · ' + prose(last.verification)] : []),
     ...(last.prevention ? ['**Prevención** · ' + prose(last.prevention)] : []),
     'Sin cambios en el destino. Informe local · `' + incidentPath(incident.id) + '`',
@@ -225,8 +241,19 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
       '',
     );
     const proposals = events.filter((e) => e.action === 'remediation');
-    for (const p of proposals)
-      lines.push(`- Propuesta pendiente · ${p.hypothesis} · ${prose(p.text)}`);
+    for (const p of proposals) {
+      lines.push(
+        `- ${inconclusive ? 'Propuesta retirada al quedar la causa sin verificar' : 'Propuesta pendiente'} · ${p.hypothesis} · ${prose(p.text)}`,
+      );
+      if (p.verification && p.rollback)
+        lines.push(
+          '  - Criterio de éxito · ' + prose(p.verification),
+          '  - Reversión · ' + prose(p.rollback),
+          ...recoveryChecks(incident, p.hypothesis).map(
+            (t) => '  - Comprobación adicional · ' + prose(t),
+          ),
+        );
+    }
     if (!proposals.length) lines.push('Sin remediación registrada.');
     const readers = [...new Set([...reads.values()].map((e) => e.tool))].map(prose);
     lines.push(

@@ -99,7 +99,18 @@ export const diagnosisSchema = z
       .min(1)
       .max(320)
       .optional()
-      .describe('At close/inconclusive only. Safe follow-up check and success criteria.'),
+      .describe(
+        'At close/inconclusive or remediation. Passive check and measurable success criteria.',
+      ),
+    rollback: z
+      .string()
+      .trim()
+      .min(1)
+      .max(320)
+      .optional()
+      .describe(
+        'For remediation only, with verification. Condition to abort and how the operator would restore the previous state. No commands.',
+      ),
     prevention: z
       .string()
       .trim()
@@ -115,7 +126,7 @@ export type DiagnosisInput = z.infer<typeof diagnosisSchema>;
 export const diagnosisTool: ToolDefinition = {
   name: DIAGNOSIS_TOOL,
   description:
-    'Track a read-only incident. symptom opens it once. After reads, assess a new hypothesis in one call (text, check, observations, verdict, reason). Or use hypothesis → observe → confirm/refute/defer. remediation proposes only. history compares prior cases. review checks timeline, causes and gaps. status shows the record. Finish with close or inconclusive and post mortem fields.',
+    'Track a read-only incident. symptom opens it once. After reads, assess one hypothesis per host (text, check, observations, verdict, reason). Or use hypothesis → observe → confirm/refute/defer. remediation only proposes a reversible plan for a confirmed H (hypothesis, text, verification, rollback). history compares prior cases. review checks timeline, dependencies and gaps. status shows the record. Finish with close or inconclusive and post mortem fields.',
   schema: diagnosisSchema,
   serialized: true,
   async execute() {

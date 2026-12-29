@@ -3,6 +3,13 @@ import type { StratumConfig } from '../config/schema.js';
 import { z } from 'zod';
 import { isObservation } from '../tools/infra/names.js';
 import { resolveEnvironment } from '../tools/environments.js';
+import {
+  ambiguousHosts,
+  declaredTopology,
+  sshMentions,
+  sshTargetSchema,
+  topologySchema,
+} from './incident-topology.js';
 
 // Persistir solo restricciones literales. Nunca reaprovechar URLs de un
 // turno antiguo, ni otorgar autoridad a nombres copiados del log por el LLM.
@@ -10,6 +17,7 @@ const resourceName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/);
 export const limitsSchema = z
   .object({
     postMortem: z.boolean().optional(),
+    repairPlan: z.enum(['requested', 'off']).optional(),
     ambiguousWorkload: z.literal(true).optional(),
     noDelegation: z.literal(true).optional(),
     history: z.enum(['compare', 'off']).optional(),
@@ -30,10 +38,8 @@ export const limitsSchema = z
       })
       .strict()
       .optional(),
-    remote: z
-      .array(z.string().regex(/^ssh:[\w.-]{1,160}$/))
-      .max(1)
-      .optional(),
+    remote: z.array(sshTargetSchema).max(32).optional(),
+    topology: topologySchema.optional(),
   })
   .strict();
 export type DiagnosisLimits = z.infer<typeof limitsSchema>;
@@ -60,6 +66,8 @@ export interface DiagnosisScope extends DiagnosisLimits {
   /** Solo para hijos lanzados automáticamente. No se toma del modelo. */
   lane?: 'sys_inspect' | 'log_query' | 'container_inspect' | 'k8s_inspect';
   triageReads?: readonly string[];
+  hostReaders?: readonly string[];
+  assignedUnit?: string;
 }
 
 export function workloadNames(w: DiagnosisLimits['workload']): string[] {
@@ -70,6 +78,18 @@ export function diagnosisLimits(request: string, config?: StratumConfig): Diagno
   const limits: DiagnosisLimits = {};
   if (requestsPostMortem(request)) limits.postMortem = true;
   const text = request.replace(/["'`«»]/g, '').trim();
+  if (
+    /\b(?:sin (?:proponer |sugerir )?|no (?:propongas|sugieras) |(?:do not|don’t|dont) (?:suggest|propose) |without )(?:una? |any |a )?(?:propuestas?|reparaci[oó]n|remediaci[oó]n|cambios propuestos|arreglos?|plan de (?:reversi[oó]n|reparaci[oó]n)|remediation|fix|rollback)\b/i.test(
+      text,
+    )
+  )
+    limits.repairPlan = 'off';
+  else if (
+    /\b(?:reversi[oó]n|vuelta atr[aá]s|roll[ -]?back|(?:prop[oó]n|sugiere|propose|suggest|incluye|include|prepara) (?:una? |a )?(?:plan de |plan for )?(?:reparaci[oó]n|remediaci[oó]n|arreglo|soluci[oó]n|remediation|repair|fix))\b/i.test(
+      text,
+    )
+  )
+    limits.repairPlan = 'requested';
   if (
     /\b(?:sin (?:consultar|usar|leer|buscar|comparar)|no (?:uses|consultes|leas|busques|compares)|do not (?:read|check|use)|sin|without)\s+(?:el |la |los |las |the )?(?:hist[óo]rico|historial|antecedentes|casos anteriores|incidentes anteriores|soluciones anteriores|history|previous (?:reports?|cases?|incidents?))\b/i.test(
       text,
@@ -88,12 +108,14 @@ export function diagnosisLimits(request: string, config?: StratumConfig): Diagno
     )
   )
     limits.noDelegation = true;
-  const mentioned = [
-    ...new Set(
-      [...text.matchAll(/\bssh:([\w.-]{1,160})/gi)].map((m) => 'ssh:' + m[1]!.replace(/\.+$/, '')),
-    ),
-  ];
-  if (mentioned.length === 1 && mentioned[0]!.length > 4) limits.remote = mentioned;
+  const mentioned = sshMentions(text);
+  if (mentioned.length) {
+    limits.remote = mentioned.length > 32 || ambiguousHosts(text) ? [] : mentioned;
+    if (limits.remote.length > 1) {
+      const topology = declaredTopology(text, limits.remote);
+      if (topology) limits.topology = topology;
+    }
+  }
   // Para varias cargas se exige un mismo motor y ámbito. Un segundo
   // selector ambiguo no convierte la primera petición en un listado global.
   const named = [
@@ -260,6 +282,8 @@ export function diagnosisScope(
     (m) => m[1]!,
   );
   const combined = { ...limits, ...prior };
+  // Una continuación no puede añadir destinos o dependencias al incidente.
+  if (prior?.remote?.length && !prior.topology) delete combined.topology;
   if (prior?.remote?.length === 0 && /\bssh:[\w.-]+/i.test(text) && limits.remote?.length)
     combined.remote = limits.remote;
   return { ...combined, endpoints, hostFirst, spanish, remoteOnly, logPaths };
@@ -268,7 +292,9 @@ export function diagnosisScope(
 export function availableInDiagnosis(name: string, scope: DiagnosisScope): boolean {
   if (scope.ambiguousWorkload) return name === 'diagnosis' || name === 'question';
   if (scope.noDelegation && name === 'delegate_task') return false;
+  if (scope.hostReaders) return scope.hostReaders.includes(name);
   if (scope.lane) return name === scope.lane;
+  if (scope.topology && name === 'exec') return false;
   if (name === 'net_probe') return !scope.workload && scope.endpoints.length > 0;
   if (scope.remoteOnly && ['read_file', 'grep', 'glob', 'list_directory'].includes(name))
     return false;
@@ -295,9 +321,17 @@ export function scopeGuide(scope: DiagnosisScope): string {
   if (scope.remote)
     lines.push(
       scope.remote.length
-        ? 'Required host: ' + scope.remote[0] + '.'
+        ? 'Required host: ' + scope.remote.join(' or ') + '.'
         : 'No unique remote target in the inventory. Ask for the ssh:alias. Never substitute the local machine.',
     );
+  if (scope.topology) {
+    lines.push(
+      'Distributed investigation. One assess per host. Never combine observations from different hosts on one hypothesis. The report joins hypotheses across services automatically. Link the log_query and other relevant E ids on each host, even for a deferred alternative. A timeout is a symptom, not a confirmed cause. A running unit does not establish successful requests. Use inconclusive when the cause is undetermined. Do not retry denied reads.',
+      'Assigned services: ' +
+        scope.topology.nodes.map((n) => n.target + (n.unit ? ' (' + n.unit + ')' : '')).join(', ') +
+        '.',
+    );
+  }
   const w = scope.workload;
   if (w) {
     lines.push(
@@ -314,7 +348,7 @@ export function scopeGuide(scope: DiagnosisScope): string {
           ? (w.namespace
               ? 'Pass namespace="' + w.namespace + '" on all resource reads. '
               : 'Omit namespace to use the current namespace. ') +
-            'Batch describe, events and logs (previous=true) for restarts. Include the same pod name even for events. Report cumulative restarts separately from the last termination. From one pod alone, defer any attribution to a container limit or node pressure. Replica count and traffic remain unknown. Name a controller only if describe identifies it, including in proposals.'
+            'Batch describe, events and logs (previous=true) for restarts. Include the same pod name even for events. Do not list pods. Only logs accepts minutes, container or previous. Report cumulative restarts separately from the last termination. From one pod alone, defer any attribution to a container limit or node pressure. Replica count and traffic remain unknown. Name a controller only if describe identifies it, including in proposals.'
           : 'Pass engine="' + w.engine + '". Batch inspect and logs. Do not list containers.'),
     );
   }
@@ -322,8 +356,19 @@ export function scopeGuide(scope: DiagnosisScope): string {
     lines.push(
       'Post mortem requested. Record a competing explanation with refute or defer before close. On close or inconclusive include text, impact, verification and prevention in the user’s language. Verification must be a passive measurement with a success criterion. A failed component does not prove a service-wide outage. If all checks fail state what access is missing, never invent E ids.',
     );
+  if (!scope.hostReaders && !scope.lane && scope.repairPlan)
+    lines.push(
+      scope.repairPlan === 'off'
+        ? 'The operator excluded remediation. Do not propose changes.'
+        : 'Before close record diagnosis action=remediation only for a confirmed cause. Use hypothesis, text (one temporary mitigation for the operator, conditional on a control actually being available), verification (passive success criterion in plain language) and rollback (when to abort, how to restore the previous value). No commands, deletion, moving data, disk resizing, starting or stopping services. Never execute. With no proven cause use inconclusive without remediation.',
+    );
   if (scope.spanish)
     lines.push(
+      ...(scope.repairPlan === 'requested' && !scope.hostReaders
+        ? [
+            'Redacta el plan en español sencillo. Describe la medida y los registros que observará el operador, sin nombres de herramientas ni comandos. Como ejemplo, si existe un control de carga, se puede plantear un ajuste temporal y restaurar el valor anterior si empeora el servicio.',
+          ]
+        : []),
       'Escribe en español todos los campos de diagnosis, incluidas las hipótesis, los motivos y el impacto. Conserva los nombres técnicos y las unidades. Para OOMKilled usa «el sistema terminó el proceso por falta de memoria». Distingue lo medido del síntoma comunicado y del posible impacto. Omite preámbulos.',
     );
   return lines.join('\n');
@@ -366,6 +411,18 @@ export function diagnosisVeto(call: ToolCallReady, scope: DiagnosisScope): strin
     !scope.remote.includes(String(input.target))
   )
     return 'No matching remote target. Do not guess or inspect the local machine. Use the specified ssh:alias or ask for one.';
+  if (name === 'service_status' || name === 'log_query') {
+    const unit =
+      scope.assignedUnit ?? scope.topology?.nodes.find((n) => n.target === input.target)?.unit;
+    if (
+      unit &&
+      (scope.hostReaders || name === 'service_status' || input.service !== undefined) &&
+      input.service !== unit
+    )
+      return 'Use the assigned service ' + unit + ' on this host.';
+    if (scope.hostReaders && !unit && input.service !== undefined)
+      return 'No unit assigned to this branch. Use the system journal.';
+  }
   const w = scope.workload;
   if (w && (name === 'container_inspect' || name === 'k8s_inspect')) {
     if (name === 'container_inspect' && (input.engine ?? 'docker') !== w.engine)

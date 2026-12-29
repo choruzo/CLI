@@ -359,6 +359,102 @@ describe('revisión de un post mortem', () => {
     });
     expect(ledger.state).toBe('inconclusive');
   });
+  it('contrasta la salida fallida con el log sin exigir otras lecturas ni duplicar el veredicto', () => {
+    start('En local investiga el contenedor Docker api. Redacta el post mortem.');
+    const data = { engine: 'docker', context: 'lab', name: 'api' };
+    const logs = read(
+      'container_inspect',
+      {
+        ...data,
+        operation: 'logs',
+        entries: [event(12, disk)],
+      },
+      { operation: 'logs', name: 'api' },
+    );
+    const inspect = (code: number, context = 'lab', name = 'api') =>
+      read(
+        'container_inspect',
+        {
+          ...data,
+          name,
+          context,
+          operation: 'inspect',
+          state: 'exited',
+          exitCode: code,
+        },
+        { operation: 'inspect', name },
+      );
+    inspect(0);
+    inspect(1, 'otro');
+    inspect(1, 'lab', 'web');
+    assess('Escritura fallida por ENOSPC', [logs], 'confirm', 'container_inspect');
+    assess('Origen del agotamiento', [], 'defer', 'container_inspect');
+    expect(review().gaps).toEqual([]);
+    const failed = inspect(1);
+    inspect(1);
+    expect(review().gaps).toEqual([expect.stringContaining(`hypothesis=H1, evidence=${failed}`)]);
+    const conclusion = { ...close, text: 'H1, escritura rechazada.' };
+    expect(() => ledger.apply(conclusion)).toThrow(/Usa observe/);
+    ledger.apply({
+      action: 'observe',
+      hypothesis: 'H1',
+      evidence: failed,
+      text: 'Salida 1. No identifica la causa.',
+    });
+    expect(review().gaps).toEqual([]);
+    ledger.apply(conclusion);
+    expect(ledger.state).toBe('closed');
+  });
+  it('solo pide eventos y logs previos con fallos observados en el mismo pod', () => {
+    start(
+      'Investiga el pod Kubernetes datos-0 en el namespace ops del contexto actual local. Redacta el post mortem.',
+    );
+    const name = 'datos-0';
+    const pod = (operation: string, extra: Record<string, unknown>, namespace = 'ops') =>
+      read(
+        'k8s_inspect',
+        { engine: 'kubernetes', context: 'lab', name, namespace, operation, ...extra },
+        { operation, name, namespace },
+      );
+    const state = pod('describe', { items: [{ name, containers: [{ lastReason: 'OOMKilled' }] }] });
+    const failure = {
+      entries: [event(9, 'ERROR: allocation failed')].map((e) => ({ ...e, level: 'error' })),
+    };
+    pod('logs', { ...failure, previous: false });
+    pod('events', { items: [{ object: 'otro', reason: 'BackOff' }] });
+    pod('events', { items: [{ object: name, reason: 'BackOff' }] }, 'otro');
+    pod('logs', { previous: true, entries: [event(5, 'recovered')] });
+    assess('Última terminación por falta de memoria', [state], 'confirm', 'k8s_inspect');
+    expect(review().gaps).toEqual([]);
+    const events = pod('events', { items: [{ object: name, reason: 'BackOff' }] });
+    const logs = pod('logs', { ...failure, previous: true });
+    expect(review().gaps).toEqual([
+      expect.stringContaining(`evidence=${events}`),
+      expect.stringContaining(`evidence=${logs}`),
+    ]);
+    for (const evidence of [events, logs])
+      ledger.apply({
+        action: 'observe',
+        hypothesis: 'H1',
+        evidence,
+        text: 'Contexto del último reinicio.',
+      });
+    expect(review().gaps).toEqual([]);
+  });
+  it('separa la terminación medida del posible consumidor aun con un solo par de señales', () => {
+    start();
+    const sample = read('sys_inspect', system);
+    const log = read('log_query', { entries: [event(10, exit)] });
+    expect(ledger.injection()).toContain(
+      `terminación por falta de memoria» separately with both ${sample} and ${log}`,
+    );
+    ledger.apply({
+      ...close,
+      action: 'inconclusive',
+      text: 'No se ha podido determinar la causa del síntoma.',
+    });
+    expect(ledger.state).toBe('inconclusive');
+  });
   it('permite aplazar una causa incierta y prohíbe mezclar dos cargas bajo una sola hipótesis', () => {
     start(
       'En el equipo local investiga los contenedores Docker uno y dos. Redacta el post mortem.',

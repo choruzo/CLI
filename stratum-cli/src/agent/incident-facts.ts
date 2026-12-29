@@ -43,6 +43,16 @@ export function onlyContext(e: Evidence): boolean {
   );
 }
 
+export function failedReadReason(error: string) {
+  if (
+    /permission denied|access (?:is )?denied|forbidden|acceso denegado|insufficient privileges/i.test(
+      error,
+    )
+  )
+    return 'permission';
+  return /timeout|timed out/i.test(error) ? 'timeout' : 'unavailable';
+}
+
 /** La comprobación posterior debe poder hacerse con las mismas lecturas.
  * Observar una escritura de la aplicación es distinto de hacerla como prueba. */
 export function activeVerification(value: string) {
@@ -107,6 +117,15 @@ export function unsupportedRefutation(
   reason: string,
   hypothesis?: string,
 ): string | undefined {
+  // «Descartada: X no fue la causa» invierte el sentido de la conclusión.
+  // No cambiar el veredicto ni reformular una afirmación del modelo en silencio.
+  if (
+    hypothesis &&
+    /\b(?:no (?:es|fue|ser[ií]a) (?:la causa|el origen|causad[oa] por|provocad[oa] por)|no (?:explica|caus[oó]|provoc[oó]) (?:el|la|los|las)|(?:is|was) not (?:the cause|caused by)|did not (?:cause|explain) the)\b/i.test(
+      hypothesis,
+    )
+  )
+    return 'Evita una doble negación. Formula la causa en afirmativo y usa refute con el dato que la contradice. Si no basta, usa defer. No inviertas el veredicto automáticamente.';
   if (containerOnly(reads) && (hostCapacity.test(hypothesis ?? '') || rulesOutHostCapacity(reason)))
     return missingHostData;
   if (

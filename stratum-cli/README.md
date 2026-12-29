@@ -140,6 +140,7 @@ La búsqueda semántica de memoria (capa 3) usa `@xenova/transformers`, `better-
 stratum run --diagnose "El servidor ssh:prod-web va lento desde esta mañana. Investiga portal.service sin modificar nada."
 stratum run --diagnose "local Investiga el pod Kubernetes portal-0 en el namespace ops. Contrasta los reinicios con los eventos y los logs anteriores. Redacta el post mortem."
 stratum run --diagnose "En ssh:prod-web fallan el portal y la cola. Investiga en paralelo, compara con incidentes anteriores y redacta el post mortem."
+stratum run --diagnose "portal.service en ssh:web depende de stock.service en ssh:db. Investiga los errores del portal, redacta el post mortem y, si hay una causa comprobable, propón una reparación con reversión sin ejecutarla."
 stratum incidents list
 ```
 

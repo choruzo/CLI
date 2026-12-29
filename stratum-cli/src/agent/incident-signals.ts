@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Evidence } from './incident.js';
 import type { Sample } from '../session/incident-metrics.js';
+import { unitSchema } from './incident-topology.js';
 
 // Vocabulario cerrado. Nunca se eleva una línea libre de un log a instrucción
 // del sistema, ni se toma la hora escrita por el modelo como hora del fallo.
@@ -36,6 +37,8 @@ const signalSchema = z
     last: iso.optional(),
     count: z.number().int().positive().max(1e9).optional(),
     sample: z.literal(true).optional(),
+    peer: unitSchema.optional(),
+    recovered: z.literal('dns').optional(),
     source: z
       .string()
       .regex(/^[A-Za-z0-9][A-Za-z0-9_@.-]{0,95}$/)
@@ -44,6 +47,12 @@ const signalSchema = z
   .strict()
   .refine((e) => !e.last || e.last >= e.at);
 export type IncidentSignal = z.infer<typeof signalSchema>;
+const serviceStateSchema = z
+  .object({
+    unit: unitSchema,
+    state: z.enum(['running', 'stopped', 'starting', 'stopping', 'failed', 'not_found', 'unknown']),
+  })
+  .strict();
 export const factsSchema = z
   .object({
     origin: z.string().regex(/^[a-f0-9]{24}$/),
@@ -56,6 +65,10 @@ export const factsSchema = z
       .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/)
       .optional(),
     signals: z.array(signalSchema).max(10),
+    service: serviceStateSchema.optional(),
+    workloadRead: z
+      .enum(['exit', 'failureLog', 'podExit', 'backoff', 'previousFailure'])
+      .optional(),
     omitted: z.number().int().positive().optional(),
     invalidTime: z.literal(true).optional(),
   })
@@ -139,6 +152,10 @@ export function readSignals(
   host?: string,
 ): Facts {
   const result: Facts = { origin, resource, host, signals: [] };
+  if (data.tool === 'service_status') {
+    const service = serviceStateSchema.safeParse({ unit: data.service, state: data.state });
+    if (service.success) result.service = service.data;
+  }
   const events: IncidentSignal[] = [];
   const maxTime = Date.parse(at) + 60_000;
   function stamp(value: unknown) {
@@ -174,9 +191,23 @@ export function readSignals(
       row.count <= 1e9
         ? row.count
         : undefined;
+    // Solo una referencia inequívoca en un error de comunicación. No
+    // convierte nombres del journal en destinos de la investigación.
+    const peer =
+      kind === 'timeout' && typeof row?.message === 'string'
+        ? /\b(?:upstream|dependency|connecting to|waiting for|to)(?:\s*[:=]\s*|\s+)([A-Za-z0-9][A-Za-z0-9_@.-]{0,87}\.service)(?=$|[\s,;:])/i.exec(
+            row.message,
+          )?.[1]
+        : undefined;
     events.push({
       kind,
       at: first,
+      ...(peer && unitSchema.safeParse(peer).success ? { peer } : {}),
+      ...(kind === 'recovery' &&
+      typeof row?.message === 'string' &&
+      /\b(?:DNS|name resolution|resolution OK)\b/i.test(row.message)
+        ? { recovered: 'dns' as const }
+        : {}),
       ...(last && last !== first ? { last } : {}),
       ...(count ? { count } : {}),
       ...(source ? { source } : {}),
@@ -193,6 +224,11 @@ export function readSignals(
         category(row.message) ??
         (row.level === 'error' || row.level === 'critical' ? 'failure' : undefined);
       if (kind) add(kind, row.first, row);
+      if (resource && kind && kind !== 'recovery') {
+        if (data.tool === 'container_inspect') result.workloadRead = 'failureLog';
+        if (data.tool === 'k8s_inspect' && data.previous === true)
+          result.workloadRead = 'previousFailure';
+      }
     }
     if (
       typeof data.omittedGroups === 'number' &&
@@ -202,15 +238,33 @@ export function readSignals(
       result.omitted = data.omittedGroups;
   }
   if (data.tool === 'container_inspect' && data.operation === 'inspect') {
+    if (
+      resource &&
+      data.state === 'exited' &&
+      typeof data.exitCode === 'number' &&
+      data.exitCode !== 0
+    )
+      result.workloadRead = 'exit';
     add('start', data.startedAt);
     add(data.oomKilled === true ? 'oom' : 'exit', data.finishedAt);
   }
   if (data.tool === 'k8s_inspect') {
     for (const row of rows(data.items)) {
-      if (data.operation === 'events')
+      if (data.operation === 'events') {
+        if (resource && row.object === resource && row.reason === 'BackOff')
+          result.workloadRead = 'backoff';
         add(category(String(row.reason ?? '')) ?? 'podEvent', row.last);
-      for (const c of rows(row.containers))
+      }
+      for (const c of rows(row.containers)) {
+        if (
+          resource &&
+          row.name === resource &&
+          (c.lastReason === 'OOMKilled' ||
+            (typeof c.lastExitCode === 'number' && c.lastExitCode !== 0))
+        )
+          result.workloadRead = 'podExit';
         add(c.lastReason === 'OOMKilled' ? 'oom' : 'exit', c.lastFinishedAt);
+      }
     }
   }
   const combined = [...observed(sample), ...events.sort((a, b) => b.at.localeCompare(a.at))];
@@ -245,6 +299,8 @@ export function timeline(reads: readonly Evidence[]): TimelineItem[] {
         s.at,
         s.last,
         s.source,
+        s.peer,
+        s.recovered,
         s.count,
         s.sample,
       ]);

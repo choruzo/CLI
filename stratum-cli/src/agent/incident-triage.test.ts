@@ -3,13 +3,37 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { configWithHost } from '../tools/ssh/ssh-test-utils.js';
-import { diagnosisScope, diagnosisVeto } from './diagnosis-scope.js';
+import { diagnosisLimits, diagnosisScope, diagnosisVeto } from './diagnosis-scope.js';
 import { planTriage, triageProgress } from './incident-triage.js';
 import { ProfileLoader } from './profiles.js';
 
 const tools = ['delegate_task', 'sys_inspect', 'log_query', 'k8s_inspect', 'container_inspect'];
 let cwd: string;
 const config = configWithHost('lab', 2222);
+const pair = configWithHost(
+  'web',
+  2222,
+  {},
+  {
+    db: { host: '127.0.0.1', port: 2223, user: 'test', password: 'test' },
+    extra: { host: '127.0.0.1', port: 2224, user: 'test', password: 'test' },
+  },
+);
+const distributed =
+  'Investiga web.service en ssh:web depende de db.service en ssh:db. Post mortem.';
+const targets = ['ssh:web', 'ssh:db'];
+function group(request = distributed, hosts = targets, offered = [...tools, 'service_status']) {
+  return planTriage(
+    request,
+    diagnosisScope(request, pair),
+    hosts,
+    new Set(offered),
+    new ProfileLoader([], [], cwd),
+    pair,
+    'nan',
+    'qwen4-35b-a3b',
+  );
+}
 const host = 'En el servidor ssh:lab investiga en paralelo la lentitud desde ayer.';
 function branches(request = host, targets = ['ssh:lab'], offered = tools) {
   return planTriage(
@@ -29,6 +53,105 @@ beforeEach(() => {
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 describe('triaje local del runtime', () => {
+  it('reparte solo los lectores visibles y un host por rama, con o sin unidad', () => {
+    const list = group();
+    expect(list).toHaveLength(2);
+    for (const [i, b] of list.entries()) {
+      const target = targets[i]!;
+      const unit = target.slice(4) + '.service';
+      expect(b.scope.remote).toEqual([target]);
+      expect(b.scope.assignedUnit).toBe(unit);
+      expect(b.scope.topology).toBeUndefined();
+      expect(b.profile.allowedTools).toEqual(['sys_inspect', 'log_query', 'service_status']);
+      expect(b.task).not.toContain(targets[1 - i]!);
+      const validate = (name: string, input: Record<string, unknown>) =>
+        diagnosisVeto({ id: 'c', name, input }, b.scope);
+      expect(validate('sys_inspect', { target: targets[1 - i] })).toBeTruthy();
+      expect(validate('service_status', { target, service: unit })).toBeUndefined();
+      expect(validate('log_query', { target, service: 'unrelated.service' })).toBeTruthy();
+      expect(validate('log_query', { target })).toBeTruthy();
+      expect(validate('log_query', { target, service: unit })).toBeUndefined();
+      expect(validate('service_status', { target, service: 'unrelated.service' })).toBeTruthy();
+      expect(validate('log_query', { target, path: '/var/log/syslog' })).toBeTruthy();
+      expect(validate('exec', { target, command: 'uptime' })).toBeTruthy();
+      expect(validate('delegate_task', {})).toBeTruthy();
+      const progress = triageProgress(b.scope)!;
+      progress.received(
+        { id: 'x', name: 'sys_inspect', input: { target, sections: ['resources'] } },
+        'E1',
+      );
+      progress.received({ id: 'y', name: 'log_query', input: { target, service: unit } }, 'E2');
+      progress.received(
+        { id: 'z', name: 'service_status', input: { target: targets[1 - i] } },
+        'E3',
+      );
+      expect(progress.summary()).toBeUndefined();
+      progress.received(
+        { id: 'v', name: 'service_status', input: { target, service: unit } },
+        'E4',
+      );
+      expect(progress.summary()).toBeUndefined();
+      progress.received(
+        { id: 'w', name: 'sys_inspect', input: { target, sections: ['disks', 'processes'] } },
+        'E5',
+      );
+      expect(progress.summary()).toContain('E1, E2, E4, E5');
+    }
+    const bare = group('Investiga en paralelo ssh:web y ssh:db');
+    expect(bare[0]?.profile.allowedTools).toEqual(['sys_inspect', 'log_query']);
+    expect(bare[1]?.task).not.toContain('service_status');
+    const progress = triageProgress(bare[0]!.scope)!;
+    const denied = { id: 'a', name: 'log_query', input: { target: 'ssh:web' } };
+    progress.failed(denied, 'Permission denied');
+    progress.failed({ ...denied, name: 'sys_inspect' }, 'Timeout');
+    expect(progress.summary()).toBeUndefined();
+    progress.failed({ ...denied, name: 'sys_inspect' }, 'Permission denied');
+    expect(progress.summary()).toContain('Acceso denegado');
+    expect(progress.summary()).not.toContain('E1');
+  });
+  it('conserva los destinos y dependencias del operador al continuar', () => {
+    const prior = diagnosisLimits(distributed, pair);
+    const scope = diagnosisScope('Añade ssh:extra -> ssh:web', pair, prior, targets);
+    expect(scope.topology?.links).toEqual([{ from: 'ssh:web', to: 'ssh:db' }]);
+    expect(scope.remote).toEqual(targets);
+    expect(
+      diagnosisVeto({ id: '1', name: 'sys_inspect', input: { target: 'ssh:extra' } }, scope),
+    ).toBeTruthy();
+    expect(
+      diagnosisVeto(
+        { id: '2', name: 'service_status', input: { target: 'ssh:web', service: 'db.service' } },
+        scope,
+      ),
+    ).toBeTruthy();
+    expect(
+      diagnosisLimits('ssh:web (web.service) → ssh:db (db.service) -> ssh:extra').topology?.links,
+    ).toEqual([
+      { from: 'ssh:web', to: 'ssh:db' },
+      { from: 'ssh:db', to: 'ssh:extra' },
+    ]);
+    expect(diagnosisLimits('ssh:web no depende de ssh:db').topology?.links).toEqual([]);
+    expect(diagnosisLimits('ssh:web y ssh:db').topology?.links).toEqual([]);
+    expect(diagnosisLimits('¿Investigas ssh:web->ssh:db?').topology?.links).toEqual([
+      { from: 'ssh:web', to: 'ssh:db' },
+    ]);
+    expect(diagnosisLimits('¿Qué pasa en ssh:web?').remote).toEqual(['ssh:web']);
+    expect(diagnosisLimits('Investiga ssh:web?1 y ssh:db').remote).toEqual([]);
+  });
+  it('no amplía el grupo, suplanta un perfil ni interpreta selectores ambiguos', () => {
+    expect(group(distributed, targets, tools)).toEqual([]);
+    expect(group(distributed, ['ssh:web', 'ssh:extra'])).toEqual([]);
+    expect(group(distributed + ' No consultes ssh:db.')).toEqual([]);
+    expect(group(distributed + ' Sin delegar.')).toEqual([]);
+    expect(group(distributed + ' Otra unidad test.service en ssh:db')).toEqual([]);
+    expect(group('Investiga en paralelo ssh:web y ssh:ghost', ['ssh:web', 'ssh:ghost'])).toEqual(
+      [],
+    );
+    expect(group('Investiga en paralelo ssh:web* y ssh:db')).toEqual([]);
+    expect(
+      group('Investiga en paralelo ssh:web y ssh:db y ssh:extra', [...targets, 'ssh:extra']),
+    ).toHaveLength(3);
+    expect(diagnosisLimits('ssh:a ssh:b ssh:c ssh:d ssh:e').topology).toBeUndefined();
+  });
   it('solo termina el hijo cuando hay E originales de todas sus lecturas', () => {
     expect(triageProgress(diagnosisScope(host))).toBeUndefined();
     const [branch] = branches(host + ' Revisa la GPU.');

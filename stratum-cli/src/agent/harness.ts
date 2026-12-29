@@ -2598,6 +2598,7 @@ export class ReactLoop {
             if (diagnosing && !res.notRun && !signal.aborted && !res.result.blocked) {
               const call = regularCalls.find((c) => c.id === res.callId && c.name === res.toolName);
               if (call) {
+                triage?.failed(call, res.result.error);
                 if (this.extras?.failedReadSink) this.extras.failedReadSink(call, res.result.error);
                 else this.incidents.failed(call, res.result.error);
               }
@@ -3001,7 +3002,11 @@ export class ReactLoop {
       const ids = collected.get(job.callId);
       const serialized = truncateToolOutput(
         ids
-          ? this.incidents.triageReceipt(ids, result.status)
+          ? this.incidents.triageReceipt(
+              ids,
+              result.status,
+              job.triageScope?.hostReaders ? job.triageScope.remote?.[0] : undefined,
+            )
           : serializeSubagentResult(result, job.profile.name),
       );
       const o = this.toolResultOutcome(
