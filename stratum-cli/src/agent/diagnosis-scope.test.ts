@@ -1,5 +1,6 @@
 import { it, expect, describe } from 'vitest';
 import {
+  diagnosisSchemas,
   diagnosisScope,
   diagnosisVeto,
   availableInDiagnosis,
@@ -8,8 +9,50 @@ import {
 } from './diagnosis-scope.js';
 import { configWithHost } from '../tools/ssh/ssh-test-utils.js';
 import { StratumConfigSchema } from '../config/schema.js';
+import { ToolRegistry } from '../tools/registry.js';
+import { containerInspectTool } from '../tools/infra/workloads.js';
 
 describe('destinos de diagnóstico', () => {
+  it('ofrece solo el contenedor Docker pedido, sin alterar el contrato para otras sesiones', () => {
+    const registry = new ToolRegistry();
+    registry.register(containerInspectTool);
+    const tools = registry.toToolSchemas();
+    const original = structuredClone(tools);
+    const request =
+      'En el equipo local investiga el contenedor Docker api.1 --context=lab y redacta el post mortem.';
+    const scope = diagnosisScope(request);
+    const narrowed = diagnosisSchemas(tools, scope);
+    expect(narrowed[0]?.function.parameters).toMatchObject({
+      properties: {
+        name: { enum: ['api.1'] },
+        context: { enum: ['lab'] },
+        engine: { enum: ['docker'] },
+        operation: { enum: ['context', 'inspect', 'stats', 'logs'] },
+        minutes: { description: expect.stringMatching(/Only for logs/) },
+      },
+    });
+    expect(tools).toEqual(original);
+    expect(
+      diagnosisSchemas(
+        tools,
+        diagnosisScope('Investiga el contenedor Podman portal. Redacta el post mortem.'),
+      ),
+    ).toEqual(original);
+    expect(
+      diagnosisVeto(
+        {
+          id: 'c',
+          name: 'container_inspect',
+          input: { name: 'api.1', operation: 'logs', context: 'lab', engine: 'podman' },
+        },
+        scope,
+      ),
+    ).toContain('engine=docker');
+    expect(
+      containerInspectTool.schema.safeParse({ name: 'api.1', operation: 'inspect', minutes: 1 })
+        .success,
+    ).toBe(false);
+  });
   const veto = (request: string, input: Record<string, unknown>, name = 'net_probe') =>
     diagnosisVeto({ id: 'c', name, input }, diagnosisScope(request));
   it.each([

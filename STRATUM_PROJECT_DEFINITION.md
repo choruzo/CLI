@@ -828,6 +828,13 @@ Triaje distribuido entre servidores SSH, contraste de dependencias y revisión d
 contradicciones. Propuestas de actuación con criterio de éxito y reversión. Ver
 §12.31 y el [laboratorio con causas ocultas](stratum-cli/docs/diagnosis.md#laboratorio-con-causas-ocultas).
 
+### Hito 19.4 — Diagnóstico y verificación de recuperación en Docker ✅
+
+Diagnóstico adaptativo de un contenedor, cierre ante falta de progreso y
+verificación pasiva tras una intervención del operador. El laboratorio
+contrasta el post mortem con averías reales en contenedores desechables.
+Ver §12.32 y la [guía de recuperación](stratum-cli/docs/diagnosis.md#verificar-la-recuperación-en-docker).
+
 ### Hito 20.1 — Docker, Podman y Kubernetes ✅
 
 Lecturas tipadas en el contexto activo y presentación del motor, contexto y espacio
@@ -3316,3 +3323,47 @@ Amplía el triaje de §12.30 y conserva las restricciones de §12.27 y §12.29.
 - `infra:blind` contrasta lecturas y veredictos con escenarios reproducibles
   ocultos al modelo. Mide atribución, autonomía, errores, alcance y tokens
   reportados de padre e hijos en dos servidores SSH de laboratorio.
+
+### 12.32 — Diagnóstico adaptativo y verificación en Docker (19.4)
+
+Amplía §§12.27 y 12.29–12.31. El operador conserva el control de toda intervención.
+
+- En un post mortem de Docker, el estado del proceso, la salud y los errores
+  de aplicación son observaciones diferentes. El agente debe contrastar
+  estado y registros del mismo origen. Una sonda fallida y errores genéricos
+  de petición no acreditan el mecanismo. Se admite `inconclusive` con los
+  datos obtenidos. Una consulta fallida nunca se convierte en evidencia.
+  El recuento de entradas de registro no permite deducir cuántas peticiones
+  fallaron o cuántos clientes se vieron afectados. El informe distingue
+  el impacto observado del que haya comunicado el operador.
+- Si se pide el post mortem de un solo contenedor Docker, la descripción de
+  `container_inspect` ofrecida al modelo acota el motor, el nombre y el contexto
+  que haya indicado el operador. Omite el listado general. El registro compartido
+  sigue intacto y se validan los argumentos y los permisos en cada llamada.
+- En el diagnóstico de un único contenedor Docker, dos lecturas equivalentes
+  recientes permiten cortar una tercera petición redundante y citar el último
+  recibo. Una decisión registrada o una observación nueva reinicia la cuenta
+  de rondas sin progreso. La segunda ronda sin progreso avisa al modelo. La
+  tercera permite un cierre automático inconcluso, identificado como tal, sin
+  adelantar una instrucción pendiente. Los contadores se reinician al recibir
+  una actualización, compactar el contexto, preguntar o delegar.
+- El informe final puede conservar en `stratum-health-v1` una referencia a
+  una sonda Docker local fallida, vinculada a un contenedor en ejecución.
+  Se restringe a huellas de ámbito e instancia, identificador de evidencia y
+  fechas. Se omiten el comando de la sonda y el contenido de su salida.
+- `stratum incidents verify` exige el nombre y el contexto activo indicados
+  por el operador. Solo admite Docker local por socket Unix o canal local de
+  Windows. Usa el despachador de `container_inspect` en solo lectura y
+  rechaza cambios de contexto. El informe nunca elige un destino ni una orden.
+- Confirmar recuperación requiere la misma instancia, dos sondas correctas
+  distintas iniciadas después de empezar a verificar, proceso estable y
+  registros acotados sin errores nuevos detectados. Un cambio de identidad,
+  reinicio durante la comprobación o datos incompletos impiden darla por
+  verificada. El resultado solo describe la ventana y la carga observadas.
+- Cada intento con resultado deja un comprobante local exclusivo vinculado
+  al contenido del Markdown. Ni el informe ni las soluciones del operador
+  se modifican. Una verificación nunca registra una solución automáticamente.
+- `infra:recovery` separa la creación e intervención sobre el servicio de
+  laboratorio, las lecturas del agente y la evaluación independiente. El
+  modelo no recibe la avería ni la corrección. La validación incluye una
+  avería con evidencia insuficiente y una intervención ineficaz en cada caso.

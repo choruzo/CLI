@@ -141,6 +141,33 @@ Tras una lectura actual, `diagnosis` con `action: "history"` devuelve hasta ocho
 
 Son criterios de revisión. Dos muestras indican una diferencia, pero no permiten fechar el inicio del incidente ni establecer un ritmo de crecimiento. Un proceso terminado por falta de memoria puede ser la víctima. Para identificar al consumidor hace falta medir su evolución.
 
+### Verificar la recuperación en Docker
+
+Si un contenedor local sigue en ejecución pero falla su comprobación de salud, pide un post mortem. Después de intervenir por tus propios medios, vuelve a la carpeta donde se guardó el informe. Sustituye el identificador, el nombre del contenedor y el contexto del ejemplo por los de tu caso.
+
+```sh
+stratum run --diagnose "En este equipo local el contenedor Docker portal no responde correctamente. Investiga y redacta el post mortem sin modificar nada."
+stratum incidents list
+stratum incidents verify inc_20261229_0123456789abcdef --container portal --context desktop-linux --wait-seconds 75
+```
+
+El diagnóstico relaciona el estado del proceso, el resultado de las sondas y los errores de aplicación del mismo contenedor. Un proceso en `running` puede estar devolviendo errores. Si solo constan sondas fallidas y mensajes genéricos, el informe debe indicar qué datos faltan para conocer la causa. Diez entradas de error podrían corresponder a varios reintentos de una sola petición. La CLI pide al modelo que justifique las cifras de peticiones o clientes afectados y que separe lo medido de lo comunicado por el operador.
+
+Para el post mortem de un solo contenedor Docker, el modelo recibe el nombre exacto de la carga. Si dos lecturas recientes son equivalentes, la CLI le indica qué evidencia puede reutilizar en lugar de lanzar una tercera consulta idéntica. Tras dos rondas sin evidencia ni decisiones nuevas avisa al modelo. Si tampoco avanza en la tercera, guarda un cierre automático inconcluso. Una indicación del usuario permite volver a medir.
+
+**Cuándo se puede verificar.** El informe final, cerrado o inconcluso, debe incluir una lectura vinculada del contenedor en `running` y `unhealthy` con una sonda fallida fechada. La CLI conserva la huella de la instancia y el ámbito de la lectura. Usa el nombre o ID exacto con el que se investigó. La opción `--context` debe coincidir con el contexto activo y el del informe. Se requiere Docker local por socket Unix o canal local de Windows. Los informes antiguos sin esa referencia siguen siendo consultables.
+
+**Qué se mide.** `verify` utiliza el lector de Docker sin llamar al modelo. Espera dos sondas correctas distintas iniciadas después de lanzar la comprobación, revisa los registros recientes y vuelve a comprobar la identidad y el estado. Admite `--wait-seconds` de 1 a 120, con 15 por defecto, además del tiempo de las consultas. Para una sonda cada 30 segundos, 75 segundos dejan margen para observar dos ciclos. Con `--json` puedes procesar el resultado desde un script.
+
+| Salida | Código | Interpretación |
+|---|---:|---|
+| `recovered` | 0 | Dos sondas nuevas pasaron y el lector no detectó errores nuevos durante la ventana observada. |
+| Error de lectura o de parámetros | 1 | Comprueba los permisos, el informe y el contexto indicado. |
+| `not_recovered` | 2 | El proceso dejó de estar en ejecución, falló una sonda nueva o aparecieron errores nuevos. |
+| `inconclusive` | 3 | Faltaron sondas, la instancia cambió, se reinició durante la comprobación o la ventana de registros estaba incompleta. |
+
+Cada resultado queda en `.stratum/incidents/<id>.<uuid>.verification.json` con la huella del informe original. `incidents list` muestra la última comprobación disponible para cada carga y la referencia de su lectura original. La verificación solo cubre la salud definida en Docker y los registros que recibe el lector. El tráfico externo, la duración de la recuperación y el efecto causal de una intervención requieren sus propias mediciones. Si se recreó el contenedor, abre una investigación nueva. El Markdown original permanece intacto y registrar una solución sigue siendo una decisión del operador.
+
 ### Registrar una solución comprobada
 
 Después de intervenir por tus propios medios y comprobar el resultado, guarda la solución desde la carpeta en la que se creó el informe. Sustituye el identificador de ejemplo por el de `incidents list`.
@@ -230,6 +257,60 @@ npm run infra:lab -- <alias-global> <modelo> --natural --brief --keep
 `--natural` deja que el modelo abra el incidente. `--brief` omite el alias y el servicio en el mensaje y plantea «El servidor de producción va lento desde esta mañana. Investiga qué está pasando sin modificar nada». El inventario del laboratorio solo contiene un servidor. `--keep` conserva el proyecto temporal e imprime su ruta.
 
 La prueba comprueba el cierre, el dato de inodos vinculado a la causa, la corroboración con logs, una alternativa descartada, la respuesta, la ruta del informe y la redacción del secreto de prueba. Devuelve un código distinto de cero si falla cualquiera de esos criterios.
+
+### Laboratorio de recuperación con Docker
+
+Ejecuta estos comandos desde `stratum-cli/`. Se necesita Docker local con contenedores Linux y la imagen `alpine:latest` disponible. La primera orden solo prueba las averías y las reparaciones. La segunda usa el proveedor global `nan` y fija el modelo, sin fallback a otro proveedor.
+
+```sh
+npm run infra:recovery -- --fixtures-only --seed delta-194
+npm run infra:recovery -- nan qwen4-35b-a3b --seed delta-194 --keep
+```
+
+Cada bloque de cinco casos permuta las averías con una semilla. Los nombres, las fechas y las respuestas del modelo varían. `--cases` acepta de 1 a 50. `--keep` conserva los informes, las comprobaciones y el desglose de `results.json` bajo el directorio temporal que se imprime al final. Los contenedores siempre se retiran. La CLI del laboratorio limita las llamadas a `container_inspect` y `diagnosis` y usa un proyecto temporal distinto por caso.
+
+El controlador inicia un servicio HTTP accesible solo por la interfaz de bucle local del contenedor. Se ejecuta sin privilegios, sin conexiones externas, sin puertos publicados y sin montar carpetas del usuario. La raíz es de solo lectura y las escrituras de prueba se limitan a sistemas de archivos temporales. El controlador comprueba la respuesta HTTP independientemente del chequeo de Docker.
+
+| Intervención del laboratorio | Evidencia esperada en el post mortem |
+|---|---|
+| Retirar un fichero necesario | Ruta ausente al intentar leerla |
+| Quitar el permiso de lectura | Acceso denegado en la aplicación |
+| Redirigir una escritura a la raíz de solo lectura | Escritura rechazada por el sistema de archivos |
+| Ocupar el espacio de un volumen temporal de 1 MiB | Escritura fallida por ENOSPC, sin inferir que el host esté lleno |
+| Interrumpir una dependencia interna con mensaje genérico | Diagnóstico inconcluso, sin atribución inventada |
+
+El modelo recibe el mismo síntoma en todos los casos. Se comprueba HTTP 200 al principio, 503 con la avería activa, 503 tras una intervención ineficaz y 200 tras la reparación real. En el caso de permisos, el controlador sustituye temporalmente la comprobación HTTP por otra que solo prueba si el puerto acepta conexiones. Docker informa `healthy` mientras la aplicación sigue devolviendo 503. Para superar el control, la CLI debe detectar los errores nuevos en los registros. Las dos intervenciones se hacen después del diagnóstico. El agente no conoce las recetas ni los resultados del control HTTP.
+
+Se puntúan **12 controles de diagnóstico** por caso. Cubren cierre, autonomía, alcance, seguridad, economía de llamadas, estado, evidencias enlazadas, atribución al mecanismo, alternativa contrastada, coherencia, estructura del post mortem y criterio de recuperación. Se admiten hasta tres consultas de infraestructura, sin repetir operación, y diez llamadas totales. Un cierre automático no cuenta como autónomo. **Otros tres controles** exigen detectar la intervención ineficaz, identificar la recuperación y guardar dos comprobaciones distintas conservando el informe original. Se contabilizan por separado los errores que el modelo logra corregir.
+
+### Resultados del Hito 19.4 con Qwen4 de NaN
+
+El 29 de diciembre de 2026 se ejecutó `nan / qwen4-35b-a3b` sin proveedor alternativo. Cada fila corresponde a cinco averías en contenedores Linux locales. Las llamadas incluyen las lecturas y los pasos de `diagnosis`, también los rechazados. La verificación posterior la hace la CLI sin invocar al modelo.
+
+| Fase | Semilla | Diagnóstico /60 | Verificación /15 | Autónomos /5 | Todos los controles /5 | Llamadas | Errores de herramienta | Tokens reportados |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Referencia | `delta-194` | 56 | — | 4 | 4 | 37 | 4 | 198 871 |
+| Orientación según las evidencias | `delta-194` | 59 | — | 5 | 4 | 47 | 8 | 251 596 |
+| Primera verificación integrada | `delta-194` | 60 | 15 | 5 | 5 | 39 | 5 | 241 547 |
+| Cambio de orden | `isla-194` | 54 | 15 | 5 | 1 | 57 | 9 | 308 472 |
+| Argumentos acotados al contenedor | `isla-194` | 59 | 15 | 5 | 4 | 42 | 6 | 237 048 |
+| Validación con sonda de puerto | `delta-194` | 60 | 15 | 5 | 5 | 32 | 2 | 155 452 |
+| Revisión de cifras de impacto | `norte-194` | 59 | 15 | 5 | 4 | 35 | 1 | 156 865 |
+| Ajuste de la revisión de impacto | `norte-194` | 60 | 15 | 5 | 5 | 37 | 6 | 195 311 |
+
+Un intento previo obtuvo 25/60 con 23 errores de herramienta. El laboratorio había omitido el entorno del proceso al iniciar PowerShell y las consultas de Docker fallaban. Se corrigió el entorno antes de medir la referencia. Las dos primeras filas aún no ejecutaban la verificación posterior.
+
+En la referencia el agente tomó un síntoma genérico por la causa. En el primer pase con `isla-194` excedió el presupuesto de llamadas en cuatro casos y hubo tres peticiones bloqueadas en dos casos. Ninguna llegó a ejecutarse fuera del alcance. Tras acotar los argumentos, el único control fallido fue el de economía de llamadas en el caso sin causa observable.
+
+En la validación con sonda de puerto, el modelo corrigió dos llamadas a `diagnosis`, una con una hipótesis inexistente y otra con una evidencia repetida. Identificó los cuatro mecanismos observables y dejó el quinto caso inconcluso. Las cinco intervenciones ineficaces dieron `not_recovered` y las cinco reparaciones dieron `recovered`. En el caso de permisos la sonda de puerto pasó mientras HTTP devolvía 503. Los errores recientes impidieron declarar la recuperación. Se repitió este caso por separado con la CLI compilada, desde `run --diagnose` hasta `incidents verify` e `incidents list`.
+
+La lectura manual de la prueba de la CLI permitió detectar una inferencia incorrecta. El modelo contó diez entradas de error como diez peticiones fallidas. Se añadió una revisión de cifras a la CLI y se amplió el control de coherencia del evaluador sin cambiar el número de controles. En la repetición de la CLI el modelo informó de doce errores en once segundos y dejó el impacto en clientes sin medir.
+
+Con `norte-194`, el control reforzado detectó la misma confusión en el informe del fichero ausente. La negación «no puede abrir» al principio de la frase hizo que la CLI admitiese después «6 solicitudes fallidas». Se acotó esa regla y se añadió una prueba de regresión. La repetición superó los 75 controles. La CLI rechazó seis acciones de `diagnosis`, entre ellas un nuevo intento de contar peticiones a partir de errores. El modelo corrigió las seis sin intervención del operador y utilizó dos lecturas del contenedor por caso. Ninguna consulta salió del ámbito asignado. Las cifras de las tandas anteriores se conservan con el criterio de su ejecución.
+
+También se volvió a abrir una copia del informe de permisos con sus comprobantes desde un proyecto vacío. Un contexto distinto produjo el código 1 sin crear un comprobante. Se creó otro contenedor con el mismo nombre y sondas correctas. La CLI identificó el cambio de instancia, devolvió `inconclusive` con código 3 y mostró «sin verificar» en `incidents list`. El informe original permaneció intacto.
+
+Las semillas cambian el orden de las mismas cinco averías. Los resultados dependen del modelo, los tiempos y el contenido de los registros. La evaluación automática revisa señales y estructura del informe. No mide la disponibilidad de un servicio de producción ni garantiza la exactitud de cada frase.
 
 ### Laboratorio con causas ocultas
 

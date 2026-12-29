@@ -157,6 +157,85 @@ afterEach(async () => {
 });
 
 describe('diagnosis en el harness', () => {
+  const dockerTask =
+    'Investiga el contenedor Docker web de este equipo local y redacta el post mortem.';
+  const inspect = (id: string, limit = 15) =>
+    makeToolCallRound(id, 'container_inspect', { name: 'web', operation: 'inspect', limit });
+  function registerInspect() {
+    const execute = vi.fn(async () => ({
+      ok: true as const,
+      output: JSON.stringify({
+        tool: 'container_inspect',
+        target: 'local',
+        context: 'desktop',
+        engine: 'docker',
+        operation: 'inspect',
+        timestamp: new Date().toISOString(),
+        state: 'running',
+        health: 'unhealthy',
+      }),
+    }));
+    registry.register({
+      name: 'container_inspect',
+      schema: z.object({ name: z.string(), operation: z.string(), limit: z.number() }),
+      description: 'reader',
+      execute,
+    });
+    return execute;
+  }
+  it('dos estados equivalentes y cambios cosméticos no mantienen vivo un diagnóstico estancado', async () => {
+    const execute = registerInspect();
+    const { loop, messages, report } = setup([
+      inspect('a'),
+      inspect('b', 22),
+      inspect('c', 1),
+      diagnosis('d', 'review'),
+      inspect('e'),
+    ]);
+    const events = await collect(loop.run({ diagnose: dockerTask }));
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'tool_error',
+        id: 'c',
+        error: expect.stringContaining('Use E2'),
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'warning', message: expect.stringContaining('Tres rondas') }),
+    );
+    expect(restoreIncident(messages)?.entries.at(-1)?.action).toBe('inconclusive');
+    expect(report()).toContain('Cierre automático');
+    expect(report()).not.toContain('Causa probable');
+  });
+  it('una instrucción del usuario permite volver a leer y decidir sin cierre automático', async () => {
+    const execute = registerInspect();
+    const inbox = new RuntimeInbox();
+    inbox.beginTurn();
+    const { loop, report } = setup([
+      inspect('a'),
+      inspect('b', 21),
+      inspect('c', 3),
+      inspect('fresh', 9),
+      makeToolCallRound('close', 'diagnosis', {
+        action: 'inconclusive',
+        text: 'Falta telemetría.',
+        impact: 'Desconocido.',
+        verification: 'Observar los próximos controles de salud.',
+        prevention: 'Medir errores.',
+      }),
+    ]);
+    const events: AgentEvent[] = [];
+    for await (const ev of loop.run({ diagnose: dockerTask, inbox })) {
+      events.push(ev);
+      if (ev.type === 'tool_error' && ev.id === 'c')
+        inbox.enqueueUserMessage('El operador ha intervenido. Repite la medición.');
+    }
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'tool_result', id: 'fresh' }));
+    expect(report()).toContain('Falta telemetría');
+    expect(report()).not.toContain('Cierre automático');
+  });
   it.each(['en el lote', 'implícita', 'anticipada', 'excluida'])(
     'compara soluciones una sola vez tras medir, consulta %s',
     async (variant) => {

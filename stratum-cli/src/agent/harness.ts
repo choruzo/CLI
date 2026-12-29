@@ -41,12 +41,7 @@ import {
   isToolVisibleForProfile,
 } from '../tools/registry.js';
 import { READ_ONLY_TOOLSET, requirePlanViolation } from '../tools/call-policy.js';
-import {
-  availableInDiagnosis,
-  diagnosisScope,
-  diagnosisVeto,
-  scopeGuide,
-} from './diagnosis-scope.js';
+import { diagnosisSchemas, diagnosisScope, diagnosisVeto, scopeGuide } from './diagnosis-scope.js';
 import { callEffects, isDeclaredReadOnlyMcp } from '../tools/environments.js';
 import {
   PLAN_ALLOWLIST,
@@ -87,6 +82,7 @@ import { SUPERSEDED_BY_STEERING, formatRuntimeUpdates, isRuntimeUpdatesMessage }
 import type { JobNotification } from '../jobs/types.js';
 import { TEST_EVIDENCE_TOOL } from '../tools/tdd.js';
 import { DIAGNOSIS_TOOL, isObservation } from '../tools/infra/names.js';
+import { IncidentProgress } from './incident-progress.js';
 import {
   applyIncidentPrompt,
   DIAGNOSIS_GUIDE,
@@ -1426,6 +1422,7 @@ export class ReactLoop {
     this._turnCost = emptyCostTotal();
     // Ventana de llamadas repetidas: la de este agente en este run.
     const repeats = new RepeatTracker();
+    const progress = new IncidentProgress();
     // Rondas seguidas en las que todo lo pedido se cortó por repetido.
     let stuckRounds = 0;
     const isRead = (name: string): boolean =>
@@ -1489,9 +1486,7 @@ export class ReactLoop {
       // Se calcula antes de comprimir: el resumen que reutiliza el prefijo
       // cacheado manda las mismas tools que esta petición.
       const offered = this.registry.toToolSchemas(mode, toolsetFilter);
-      const tools: ToolSchema[] = diagnosing
-        ? offered.filter((t) => availableInDiagnosis(t.function.name, scope()))
-        : offered;
+      const tools: ToolSchema[] = diagnosing ? diagnosisSchemas(offered, scope()) : offered;
       const canDiagnose =
         !this.extras?.workspace && tools.some((t) => t.function.name === DIAGNOSIS_TOOL);
       if (iter === 0 && explicitDiagnosis) {
@@ -1618,6 +1613,7 @@ export class ReactLoop {
       // Lo compactado ya no está delante del modelo: volver a leerlo es legítimo.
       if (comprResult.kind === 'compressed' || comprResult.kind === 'truncated') {
         repeats.reset();
+        progress.reset();
         stuckRounds = 0;
       }
       // Un resumen que no llega cae al truncado duro: sin este aviso el usuario
@@ -1707,6 +1703,7 @@ export class ReactLoop {
         if (batch) {
           // El usuario dijo algo o terminó un job: lo leído antes puede haber cambiado.
           repeats.reset();
+          progress.reset();
           stuckRounds = 0;
           appendRuntimeNotice(
             this.messages,
@@ -2203,6 +2200,14 @@ export class ReactLoop {
         !parseErrors.length && readyCalls.every((c) => c.name === DIAGNOSIS_TOOL);
       let closingBatch = false;
       let diagnosisErrors = 0;
+      const watchIncident =
+        explicitDiagnosis &&
+        mode === 'normal' &&
+        this.incidents.active &&
+        this.incidents.limits?.postMortem &&
+        this.incidents.limits.workload?.engine === 'docker' &&
+        !this.incidents.limits.workload.additional;
+      let advanced = false;
       let presentPlanCall: ToolCallReady | null = null;
       let questionCall: ToolCallReady | null = null;
 
@@ -2240,6 +2245,13 @@ export class ReactLoop {
           yield outcome.event;
           continue;
         }
+        const duplicate = watchIncident && progress.redundant(call);
+        if (duplicate) {
+          const outcome = this.repeatCutOutcome(opts?.trace, call, fmt, duplicate);
+          this.messages.push(outcome.message);
+          yield outcome.event;
+          continue;
+        }
         if (call.name === DIAGNOSIS_TOOL) {
           // Un modelo puede pedir la comparación junto con las mediciones.
           // Solo diferir consultas puras, nunca reordenar una transición.
@@ -2270,7 +2282,8 @@ export class ReactLoop {
           } else if (call.input.action === 'close' || call.input.action === 'inconclusive') {
             reportClosed = true;
             closingBatch = true;
-          }
+          } else if (!['status', 'review', 'history'].includes(String(call.input.action)))
+            advanced = true;
           this.messages.push(outcome.message);
           yield outcome.event;
           continue;
@@ -2546,6 +2559,12 @@ export class ReactLoop {
                   )
                 : this.incidents.capture(originCall, res.result.output);
               if (evidence) triage?.received(originCall, evidence);
+              if (
+                watchIncident &&
+                evidence &&
+                progress.observe(originCall, res.result.output, evidence)
+              )
+                advanced = true;
             }
             const o = this.toolResultOutcome(
               res.callId,
@@ -2647,7 +2666,11 @@ export class ReactLoop {
       }
       // Un subagente puede cambiar el estado y el usuario puede contar algo
       // nuevo: tras delegar o preguntar, lo leído antes ya no es «lo mismo».
-      if (delegateCalls.length > 0 || questionCall) repeats.reset();
+      if (delegateCalls.length > 0 || questionCall) {
+        repeats.reset();
+        progress.reset();
+        advanced = true;
+      }
 
       // -----------------------------------------------------------------------
       // Hito 8 — Delegación (§12.16). En 8C, los delegate_task de un mismo turno
@@ -2731,6 +2754,25 @@ export class ReactLoop {
       }
 
       // -----------------------------------------------------------------------
+      if (watchIncident && this.incidents.active && !signal.aborted && !batchSuperseded) {
+        const step = progress.finishRound(advanced);
+        if (step === 'warn')
+          appendRuntimeNotice(
+            this.messages,
+            'Two rounds without new evidence or a saved decision. Use the existing E ids now. ' +
+              this.incidents.nextStep(),
+          );
+        if (step === 'stop' && (!inbox || inbox.sealIfIdle(jobScope))) {
+          yield {
+            type: 'warning',
+            message:
+              'Tres rondas sin nuevas evidencias ni decisiones. Se cierra la investigación como inconclusa.',
+          };
+          yield* this.closeIncompleteDiagnosis(signal, fmt);
+          return;
+        }
+      }
+
       // Si el agente insiste en emitir veredictos tras una denegación sin
       // mediciones, acotar la recuperación. Una nueva lectura, una instrucción
       // pendiente o una acción aceptada impiden cerrar por este camino.
@@ -3170,18 +3212,19 @@ export class ReactLoop {
     trace: TraceScope | undefined,
     call: ToolCallReady,
     fmt: 'xml' | 'json',
+    reason = REPEAT_CUT_ERROR,
   ): { event: AgentEvent; message: Message } {
     trace?.runtime({
       event: 'veto',
       source: 'repeat',
       tool: call.name,
       callId: call.id,
-      reason: REPEAT_CUT_ERROR,
+      reason,
     });
     return this.toolErrorOutcome(
       call.id,
       call.name,
-      REPEAT_CUT_ERROR,
+      reason,
       true,
       fmt,
       REPEAT_CUT_SUGGESTION,

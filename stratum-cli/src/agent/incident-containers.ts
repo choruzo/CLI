@@ -1,0 +1,115 @@
+import type { Evidence, Hypothesis, Incident } from './incident.js';
+import { workloadNames } from './diagnosis-scope.js';
+import { claimsStoppedOrHealthy, claimsUnmeasuredTraffic } from './incident-contradictions.js';
+
+const explanations = {
+  enospc:
+    'ENOSPC prevents writes. It does not distinguish free bytes, quota, inodes or host capacity.',
+  missing: 'ENOENT identifies a missing file or path component. Its deployment history is unknown.',
+  permission:
+    'Access denied at the reported operation. Ownership, policy and the required permission are not measured.',
+  readOnly:
+    'The attempted write hit a read-only filesystem. The mount configuration and other paths are unknown.',
+  oom: 'The victim is not necessarily the memory consumer.',
+};
+
+// Solo datos tipados, nunca interpolar una línea de log en las instrucciones.
+// Con varios contenedores el triaje distribuido gestiona la cobertura.
+export function containerNextStep(incident: Incident, reads: Evidence[], hypotheses: Hypothesis[]) {
+  const w = incident.limits?.workload;
+  if (!incident.limits?.postMortem || w?.engine !== 'docker' || workloadNames(w).length !== 1)
+    return;
+  const [name] = workloadNames(w);
+  const pending = hypotheses.find((h) => h.verdict === 'open');
+  if (pending && pending.check !== 'container_inspect') return;
+  const local = reads.filter((r) => r.facts?.resource === name && r.tool === 'container_inspect');
+  const state = local.filter((r) => r.facts?.containerRead === 'inspect').at(-1);
+  const log = local.filter((r) => r.facts?.containerRead === 'logs').at(-1);
+  if ((!state || !log) && incident.failedReads?.some((r) => r.tool === 'container_inspect'))
+    return 'Do not retry failed reads. Use available E ids to assess what remains testable. If the missing data prevents attribution, defer and finish with inconclusive.';
+  if (!state && !log)
+    return 'First batch container_inspect inspect and logs for the assigned name. Wait for E ids before submitting any hypothesis. Then use one assess per explanation.';
+  if (!state && log)
+    return `Keep ${log.id}. Read container_inspect operation=inspect for that same container to test its state, health, OOM and restarts. Do not repeat logs.`;
+  if (!state?.facts?.docker || state.facts.workloadRead !== 'unhealthy') return;
+  const prefix = `${state.id} shows running and unhealthy. Process state does not establish availability. `;
+  if (!log || state.facts.origin !== log.facts?.origin)
+    return (
+      prefix +
+      'Read container_inspect operation=logs for the same name and context to look for an explanation.'
+    );
+  if (pending) {
+    const missing = [state.id, log.id].filter((id) => !pending.observations.includes(id));
+    if (missing.length)
+      return (
+        prefix +
+        `Finish the open ${pending.id} in ONE call with action=assess, hypothesis=${pending.id}, observations for ${missing.join(' and ')} (one item per E id), verdict and reason. Omit text and check. Defer if the mechanism is unknown.`
+      );
+    return;
+  }
+  if (hypotheses.some((h) => h.verdict === 'confirm')) return;
+  const pair =
+    prefix +
+    `For a new H call assess directly with text, check=container_inspect, observations [{"evidence":"${state.id}","text":"state"},{"evidence":"${log.id}","text":"error"}], verdict and reason. Omit hypothesis. Write the measured facts in place of state and error. `;
+  if (log.facts.genericError || log.facts.emptyLog) {
+    const limitation = log.facts.emptyLog
+      ? 'No application errors are visible.'
+      : 'Only generic errors were measured.';
+    if (
+      hypotheses.some((h) => h.observations.includes(state.id) && h.observations.includes(log.id))
+    )
+      return (
+        prefix +
+        limitation +
+        ' Finish now with inconclusive, impact, verification (new passing health checks and no recurring errors), prevention and text explaining the missing evidence. Omit hypothesis. One short sentence per field under 220 characters.'
+      );
+    return (
+      pair +
+      limitation +
+      ' Health is a symptom. Use verdict="defer" with both readings and explain the missing check. Then inconclusive. The context was already measured. Do not query it again. A stats snapshot alone cannot explain the outage.'
+    );
+  }
+  const specific = log.facts.signals.find((s) => Object.hasOwn(explanations, s.kind));
+  if (specific)
+    return (
+      pair +
+      explanations[specific.kind as keyof typeof explanations] +
+      ' Assess the specific error, then contrast a different explanation using the existing readings. Do not repeat reads. For recovery require new passing health checks and no recurring errors.'
+    );
+}
+
+// Referir siempre el problema al origen de la evidencia citada, nunca al
+// estado de otra carga o a otro contexto del mismo nombre.
+export function containerProblem(
+  reads: Evidence[],
+  available: Evidence[],
+  claim: string,
+  confirm: boolean,
+) {
+  const origins = new Set(reads.flatMap((e) => (e.facts?.containerRead ? [e.facts.origin] : [])));
+  for (const origin of origins) {
+    const group = available.filter((e) => e.facts?.origin === origin);
+    const state = group.filter((e) => e.facts?.containerRead === 'inspect').at(-1);
+    if (state?.facts?.workloadRead !== 'unhealthy') continue;
+    if (origins.size === 1 && claimsStoppedOrHealthy(claim))
+      return (
+        state.id +
+        ' shows a running but unhealthy container. Distinguish the process from the failing service.'
+      );
+    if (
+      origins.size === 1 &&
+      reads.every((e) => e.tool === 'container_inspect') &&
+      claimsUnmeasuredTraffic(claim, reads)
+    )
+      return 'The count measures log entries. Report the observed errors and leave client impact unverified unless the application explicitly measured it.';
+    if (!confirm) continue;
+    const logs = group.filter((e) => e.facts?.containerRead === 'logs');
+    if (!logs.length)
+      return 'A failed health check alone cannot establish the cause. Check the same container logs or defer if unavailable.';
+    if (
+      logs.every((e) => e.facts?.genericError || e.facts?.emptyLog) &&
+      reads.every((e) => e.tool === 'container_inspect')
+    )
+      return 'Health and generic request failures describe symptoms only. Use assess with verdict=defer and both readings, then inconclusive unless an independent cause is measured.';
+  }
+}

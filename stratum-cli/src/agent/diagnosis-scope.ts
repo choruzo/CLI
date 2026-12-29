@@ -1,4 +1,5 @@
 import type { ToolCallReady } from './types.js';
+import type { ToolSchema } from '../providers/base.js';
 import type { StratumConfig } from '../config/schema.js';
 import { z } from 'zod';
 import { isObservation } from '../tools/infra/names.js';
@@ -308,6 +309,50 @@ export function availableInDiagnosis(name: string, scope: DiagnosisScope): boole
   return !/^(?:web_|browser_|screen_|mcp__|plugin__)/.test(name);
 }
 
+/** Acotar también lo que se ofrece al proveedor, sin mutar el registro. El
+ * veto y el esquema original siguen validando cada llamada, incluso si el
+ * proveedor ignora los enum. Solo literales de la petición del operador. */
+export function diagnosisSchemas(offered: ToolSchema[], scope: DiagnosisScope): ToolSchema[] {
+  const visible = offered.filter((t) => availableInDiagnosis(t.function.name, scope));
+  const w = scope.workload;
+  if (!scope.postMortem || w?.engine !== 'docker' || w.additional || scope.lane) return visible;
+  return visible.map((tool) => {
+    if (tool.function.name !== 'container_inspect') return tool;
+    const schema = tool.function.parameters;
+    const props = schema.properties as Record<string, Record<string, unknown>> | undefined;
+    if (!props?.name || !props.engine || !Array.isArray(props.operation?.enum)) return tool;
+    const properties = {
+      ...props,
+      engine: { ...props.engine, enum: [w.engine] },
+      name: {
+        ...props.name,
+        enum: [w.name],
+        description: 'Use this exact name except for context, where name must be omitted.',
+      },
+      operation: { ...props.operation, enum: props.operation.enum.filter((op) => op !== 'list') },
+      ...(w.context && props.context ? { context: { ...props.context, enum: [w.context] } } : {}),
+      ...(props.minutes
+        ? {
+            minutes: {
+              ...props.minutes,
+              description:
+                'Only for logs. Omit for a 30 minute window. Never pass to inspect, stats or context.',
+            },
+          }
+        : {}),
+    };
+    return {
+      ...tool,
+      function: {
+        ...tool.function,
+        description:
+          'Read the assigned Docker container. Batch inspect (state, health, OOM, restarts) and logs. Stats is a single sample. Context checks the active context. No changes.',
+        parameters: { ...schema, properties },
+      },
+    };
+  });
+}
+
 export function scopeGuide(scope: DiagnosisScope): string {
   const lines: string[] = [];
   if (scope.ambiguousWorkload)
@@ -352,6 +397,11 @@ export function scopeGuide(scope: DiagnosisScope): string {
           : 'Pass engine="' + w.engine + '". Batch inspect and logs. Do not list containers.'),
     );
   }
+  if (scope.postMortem && w?.engine === 'docker' && !w.additional && !scope.lane)
+    lines.push(
+      'Keep the exact container name from the request on every read. Do not substitute IDs or paths from the response. Log counts measure log entries. Leave affected requests and users unknown unless measured separately. Submit one assess per explanation. Group all relevant E ids in that call. Skip separate hypothesis and observe calls for a new explanation.' +
+        (!scope.repairPlan ? ' Finish with the report. No remediation was requested.' : ''),
+    );
   if (scope.postMortem)
     lines.push(
       'Post mortem requested. Record a competing explanation with refute or defer before close. On close or inconclusive include text, impact, verification and prevention in the user’s language. Verification must be a passive measurement with a success criterion. A failed component does not prove a service-wide outage. If all checks fail state what access is missing, never invent E ids.',

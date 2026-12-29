@@ -16,6 +16,7 @@ export const signalNames = {
   timeout: 'espera agotada',
   recovery: 'mensaje de recuperación',
   failure: 'error registrado',
+  probeFailure: 'última sonda de salud fallida del contenedor',
   start: 'arranque del contenedor',
   exit: 'fin del proceso del contenedor',
   podEvent: 'evento de Kubernetes',
@@ -53,6 +54,17 @@ const serviceStateSchema = z
     state: z.enum(['running', 'stopped', 'starting', 'stopping', 'failed', 'not_found', 'unknown']),
   })
   .strict();
+const dockerSchema = z
+  .object({
+    state: z.enum(['created', 'restarting', 'running', 'removing', 'paused', 'exited', 'dead']),
+    health: z.enum(['starting', 'healthy', 'unhealthy']),
+    instance: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    lastCheck: iso.optional(),
+  })
+  .strict();
 export const factsSchema = z
   .object({
     origin: z.string().regex(/^[a-f0-9]{24}$/),
@@ -66,8 +78,12 @@ export const factsSchema = z
       .optional(),
     signals: z.array(signalSchema).max(10),
     service: serviceStateSchema.optional(),
+    docker: dockerSchema.optional(),
+    genericError: z.literal(true).optional(),
+    emptyLog: z.literal(true).optional(),
+    containerRead: z.enum(['inspect', 'stats', 'logs']).optional(),
     workloadRead: z
-      .enum(['exit', 'failureLog', 'podExit', 'backoff', 'previousFailure'])
+      .enum(['exit', 'unhealthy', 'failureLog', 'podExit', 'backoff', 'previousFailure'])
       .optional(),
     omitted: z.number().int().positive().optional(),
     invalidTime: z.literal(true).optional(),
@@ -81,7 +97,7 @@ function rows(data: unknown): Row[] {
     : [];
 }
 
-function category(message: string): SignalKind | undefined {
+export function logCategory(message: string): SignalKind | undefined {
   if (
     /\b(?:recover(?:ed|y)|(?:has )?been restored|connection restored|timeout resolved|restablecid[oa]|recuperad[oa]|resolution OK|back to normal)\b/i.test(
       message,
@@ -213,7 +229,15 @@ export function readSignals(
       ...(source ? { source } : {}),
     });
   }
+  if (
+    data.tool === 'container_inspect' &&
+    resource &&
+    (data.operation === 'logs' || data.operation === 'inspect' || data.operation === 'stats')
+  )
+    result.containerRead = data.operation;
   if (data.tool === 'log_query' || data.operation === 'logs') {
+    let generic = 0,
+      failures = 0;
     for (const row of rows(data.entries)) {
       if (
         typeof row.message !== 'string' ||
@@ -221,15 +245,27 @@ export function readSignals(
       )
         continue;
       const kind =
-        category(row.message) ??
+        logCategory(row.message) ??
         (row.level === 'error' || row.level === 'critical' ? 'failure' : undefined);
       if (kind) add(kind, row.first, row);
       if (resource && kind && kind !== 'recovery') {
+        failures++;
+        if (
+          kind === 'failure' &&
+          /^(?:(?:error|critical|fatal|request failed|internal server error|service unavailable|health ?check failed|operation failed|[45]\d\d)\b[\s:.,-]*)+$/i.test(
+            row.message.trim(),
+          )
+        )
+          generic++;
         if (data.tool === 'container_inspect') result.workloadRead = 'failureLog';
         if (data.tool === 'k8s_inspect' && data.previous === true)
           result.workloadRead = 'previousFailure';
       }
     }
+    if (result.containerRead === 'logs' && generic > 0 && failures === generic)
+      result.genericError = true;
+    if (result.containerRead === 'logs' && Array.isArray(data.entries) && !data.entries.length)
+      result.emptyLog = true;
     if (
       typeof data.omittedGroups === 'number' &&
       Number.isSafeInteger(data.omittedGroups) &&
@@ -238,6 +274,23 @@ export function readSignals(
       result.omitted = data.omittedGroups;
   }
   if (data.tool === 'container_inspect' && data.operation === 'inspect') {
+    if (resource && data.engine === 'docker' && data.health) {
+      const last = rows(data.probes).at(-1);
+      const docker = dockerSchema.safeParse({
+        state: data.state,
+        health: data.health,
+        instance: data.instance,
+        lastCheck:
+          typeof last?.exitCode === 'number' && last.exitCode !== 0 ? stamp(last.end) : undefined,
+      });
+      if (docker.success) {
+        result.docker = docker.data;
+        if (data.state === 'running' && data.health === 'unhealthy') {
+          result.workloadRead = 'unhealthy';
+          if (docker.data.lastCheck) add('probeFailure', docker.data.lastCheck);
+        }
+      }
+    }
     if (
       resource &&
       data.state === 'exited' &&
@@ -253,7 +306,7 @@ export function readSignals(
       if (data.operation === 'events') {
         if (resource && row.object === resource && row.reason === 'BackOff')
           result.workloadRead = 'backoff';
-        add(category(String(row.reason ?? '')) ?? 'podEvent', row.last);
+        add(logCategory(String(row.reason ?? '')) ?? 'podEvent', row.last);
       }
       for (const c of rows(row.containers)) {
         if (

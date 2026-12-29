@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StratumConfigSchema } from '../config/schema.js';
-import { IncidentLedger, type Evidence } from './incident.js';
+import { IncidentLedger, presentEvidence, type Evidence } from './incident.js';
 import { readSignals, timeline } from './incident-signals.js';
 
 const config = StratumConfigSchema.parse({});
@@ -62,6 +62,182 @@ beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), 'stratum-incident-review-'));
 });
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
+
+describe('diagnóstico adaptativo de Docker', () => {
+  it('conserva el identificador de evidencia sin presentar la huella de verificación como destino', () => {
+    const data = {
+      tool: 'container_inspect',
+      operation: 'inspect',
+      id: '76543210abcd',
+      name: 'web',
+      instance: 'a'.repeat(64),
+    };
+    const shown = JSON.parse(presentEvidence(JSON.stringify(data), 'E1'));
+    expect(shown).toMatchObject({ name: 'web', id: data.id, evidenceId: 'E1' });
+    expect(shown).not.toHaveProperty('instance');
+  });
+  const task = 'Investiga el contenedor Docker web en este equipo local y redacta el post mortem.';
+  function docker(operation: string, data: Record<string, unknown>, context = 'desktop') {
+    return read(
+      'container_inspect',
+      { engine: 'docker', context, operation, ...data },
+      { name: 'web', operation },
+    );
+  }
+  const inspect = () => docker('inspect', { state: 'running', health: 'unhealthy' });
+  const logs = (message: string, context?: string) =>
+    docker('logs', { entries: [{ ...event(3, message), level: 'error' }] }, context);
+  it('pide solo la lectura complementaria y no toma una sonda fallida por causa', () => {
+    start(task);
+    const state = inspect();
+    expect(ledger.nextStep()).toContain('operation=logs');
+    const before = report();
+    expect(() => assess('Falla la salud', [state], 'confirm', 'container_inspect')).toThrow(
+      /health check alone/,
+    );
+    const generic = logs('ERROR request failed');
+    expect(ledger.nextStep()).toContain('verdict="defer"');
+    expect(() =>
+      assess('El chequeo de salud es la causa', [state, generic], 'confirm', 'container_inspect'),
+    ).toThrow(/symptoms only/);
+    expect(report()).toBe(before);
+    assess('Saturación de memoria', [state, generic], 'defer', 'container_inspect');
+    expect(ledger.nextStep()).toContain('Finish now with inconclusive');
+    ledger.apply({ ...close, action: 'inconclusive', text: 'Faltan datos de la aplicación.' });
+    expect(ledger.state).toBe('inconclusive');
+    expect(report()).not.toContain('stratum-health-v1');
+  });
+  it('actualiza la recomendación si las lecturas llegan en otro orden, sin mezclar contextos', () => {
+    start(task);
+    logs('ERROR unable to open input: Permission denied', 'other');
+    expect(ledger.nextStep()).toContain('operation=inspect');
+    const state = inspect();
+    expect(ledger.nextStep()).toContain('operation=logs');
+    const fault = logs('ERROR writer: No space left on device');
+    expect(ledger.nextStep()).toContain('ENOSPC');
+    expect(ledger.nextStep()).not.toContain('writer');
+    expect(() =>
+      assess('El contenedor está detenido', [state, fault], 'confirm', 'container_inspect'),
+    ).toThrow(/running but unhealthy/);
+    assess('Escritura fallida por ENOSPC', [fault], 'confirm', 'container_inspect');
+    assess('Presión de CPU', [state], 'defer', 'container_inspect');
+    expect(() => ledger.apply({ ...close, text: 'ENOSPC H1' })).toThrow(/observe/);
+    ledger.apply({
+      action: 'observe',
+      hypothesis: 'H1',
+      evidence: state,
+      text: 'Proceso activo y salud degradada.',
+    });
+    ledger.apply({ ...close, text: 'ENOSPC H1. Se descarta que el contenedor está detenido.' });
+    expect(ledger.state).toBe('closed');
+  });
+  it('no convierte las repeticiones del registro en peticiones o clientes afectados', () => {
+    start(task);
+    const state = inspect();
+    const fault = docker('logs', {
+      entries: [{ ...event(3, 'request failed: Permission denied'), level: 'error', count: 10 }],
+    });
+    const ids = [state, fault];
+    expect(() =>
+      assess('EACCES. Todas las peticiones fallan', ids, 'confirm', 'container_inspect'),
+    ).toThrow(/log entries/);
+    assess('Acceso denegado EACCES', ids, 'confirm', 'container_inspect');
+    assess('Presión de CPU', [state], 'defer', 'container_inspect');
+    const before = report();
+    for (const impact of [
+      'Medido: 10 peticiones fallan',
+      '10 usuarios afectados',
+      'All requests failed',
+    ])
+      expect(() => ledger.apply({ ...close, text: 'EACCES H1', impact })).toThrow(/log entries/);
+    for (const text of [
+      'H1 el proceso no puede abrir /work/input (EACCES), lo que genera 6 solicitudes fallidas',
+      'H1 no puede abrir el archivo y fallan 10 peticiones',
+      'H1 sin acceso al archivo afecta a todos los usuarios',
+    ])
+      expect(() => ledger.apply({ ...close, text })).toThrow(/log entries/);
+    expect(report()).toBe(before);
+    ledger.apply({
+      ...close,
+      text: 'EACCES H1',
+      impact:
+        'Medido: 10 entradas de error. Reportado: 10 usuarios afectados. Se desconoce si fallan todas las peticiones.',
+    });
+    expect(ledger.state).toBe('closed');
+  });
+  it('admite una cifra de peticiones explícita en el mensaje de la aplicación', () => {
+    start(task);
+    const state = inspect();
+    const log = logs('Permission denied. 17 requests failed');
+    expect(() =>
+      assess('Permission denied. 7 requests failed', [state, log], 'confirm', 'container_inspect'),
+    ).toThrow(/log entries/);
+    assess(
+      'Permission denied. Log reports 17 requests failed',
+      [state, log],
+      'confirm',
+      'container_inspect',
+    );
+    expect(report()).toContain('17 requests');
+  });
+  it('un error específico junto a uno genérico conserva su mecanismo', () => {
+    start(task);
+    const state = inspect();
+    const fault = docker('logs', {
+      entries: ['request failed', 'EROFS'].map((m) => ({ ...event(5, m), level: 'error' })),
+    });
+    expect(ledger.nextStep()).toContain('read-only filesystem');
+    assess('EROFS', [state, fault], 'confirm', 'container_inspect');
+    expect(report()).toContain('EROFS');
+  });
+  it('tras abrir una hipótesis indica cómo agrupar solo las evidencias pendientes', () => {
+    start(task);
+    expect(ledger.nextStep()).toContain('First batch');
+    ledger.apply({ action: 'hypothesis', text: 'Fallo de acceso', check: 'container_inspect' });
+    const state = inspect();
+    const log = logs('EACCES');
+    expect(ledger.nextStep()).toContain('hypothesis=H1, observations for E1 and E2');
+    ledger.apply({
+      action: 'observe',
+      evidence: state,
+      hypothesis: 'H1',
+      text: 'Salud degradada.',
+    });
+    expect(ledger.nextStep()).toContain('observations for E2');
+    ledger.apply({
+      action: 'assess',
+      hypothesis: 'H1',
+      verdict: 'confirm',
+      observations: [{ evidence: log, text: 'EACCES' }],
+      reason: 'Acceso denegado.',
+    });
+    expect(ledger.nextStep()).toContain('competing explanation');
+  });
+  it('no interpreta la ausencia de logs ni el fallo de la sonda como causa', () => {
+    start(task);
+    const state = docker('inspect', {
+      state: 'running',
+      health: 'unhealthy',
+      probes: [{ end: at, exitCode: 1 }],
+    });
+    const log = docker('logs', { entries: [] });
+    expect(ledger.nextStep()).toContain('No application errors');
+    expect(() => assess('Falla el servicio', [state, log], 'confirm', 'container_inspect')).toThrow(
+      /symptoms only/,
+    );
+    assess('Fallo de aplicación', [state, log], 'defer', 'container_inspect');
+    expect(report()).toContain('sonda de salud fallida');
+  });
+  it('no anima a repetir una lectura que ha fallado', () => {
+    start(task);
+    inspect();
+    ledger.failed(
+      { name: 'container_inspect', id: 'r', input: { operation: 'logs', name: 'web' } },
+      'permission denied',
+    );
+    expect(ledger.nextStep()).toContain('Do not retry');
+  });
+});
 
 describe('cronología de señales', () => {
   it('normaliza la zona, separa medición y evento, agrupa repeticiones y no mezcla equipos ni recursos', () => {

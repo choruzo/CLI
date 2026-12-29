@@ -1,12 +1,13 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { cleanText, observation, targetField, type Data, type Reader } from './observation.js';
 import { parseFiles, summarizeLogs } from './logs.js';
 
-const contextField = z
+export const contextField = z
   .string()
   .max(200)
   .regex(/^[A-Za-z0-9_][A-Za-z0-9_./:@-]*$/);
-const nameField = z
+export const nameField = z
   .string()
   .max(128)
   .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/);
@@ -132,6 +133,36 @@ function numeric(value: unknown) {
     : null;
 }
 
+export function localDockerEndpoint(endpoint: string) {
+  return (
+    /^unix:\/\/\/(?!\/)\S+$/.test(endpoint) || /^npipe:\/\/\/\/\.\/pipe\/[\w.-]+$/i.test(endpoint)
+  );
+}
+
+// Docker mantiene un historial corto. Proyectar exclusivamente las fechas
+// y el resultado de las dos últimas sondas, nunca su texto ni su comando.
+function probes(rows: string[]) {
+  return rows.slice(-2).flatMap((row) => {
+    const [start, end, exit] = row.split('=');
+    if (
+      !start ||
+      !end ||
+      !/^-?\d+$/.test(exit ?? '') ||
+      !Number.isFinite(Date.parse(start)) ||
+      !Number.isFinite(Date.parse(end)) ||
+      Date.parse(start) > Date.parse(end)
+    )
+      return [];
+    return [
+      {
+        start: new Date(start).toISOString(),
+        end: new Date(end).toISOString(),
+        exitCode: Number(exit),
+      },
+    ];
+  });
+}
+
 export const containerInspectTool = observation(
   'container_inspect',
   'Read Docker or Podman on the target. List containers, inspect state/exit/OOM/restarts, get a stats snapshot or grouped timestamped logs. Use the same name and engine for corroboration. No changes.',
@@ -144,7 +175,14 @@ export const containerInspectTool = observation(
     );
     const context = checkContext(current.stdout, expected);
     const meta = { engine, context, operation, ...(name ? { name } : {}) };
-    if (operation === 'context') return meta;
+    if (operation === 'context') {
+      if (!docker || !reader.local) return meta;
+      const { stdout } = await run(
+        reader,
+        `docker context inspect '${context}' --format '{{.Endpoints.docker.Host}}'`,
+      );
+      return { ...meta, localSocket: localDockerEndpoint(stdout.trim()) };
+    }
     // Docker permite fijar un contexto nombrado sin mutar el del usuario.
     // El contexto default puede venir de DOCKER_HOST y forzarlo cambiaría el daemon.
     const cli = docker && context !== 'default' ? `docker --context '${context}'` : engine;
@@ -159,11 +197,12 @@ export const containerInspectTool = observation(
       // La salida no incluye Env, Cmd, Mounts, etiquetas ni el texto de Health.Log.
       const fields =
         '{{.Id}}|{{.Name}}|{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.RestartCount}}|{{.State.StartedAt}}|{{.State.FinishedAt}}' +
-        (docker ? '|{{with index .State "Health"}}{{.Status}}{{end}}' : '');
+        (docker
+          ? '|{{with index .State "Health"}}{{.Status}}{{range .Log}}|{{.Start}}={{.End}}={{.ExitCode}}{{end}}{{end}}'
+          : '');
       const result = await run(reader, `${cli} container inspect --format '${fields}' ${name}`);
-      const [id, container, state, exit, oom, count, started, finished, health] = result.stdout
-        .trim()
-        .split('|');
+      const [id, container, state, exit, oom, count, started, finished, health, ...checks] =
+        result.stdout.trim().split('|');
       if (!id || !state || !container || !finished) throw new Error('Incomplete container state.');
       return {
         ...meta,
@@ -174,6 +213,12 @@ export const containerInspectTool = observation(
         oomKilled: oom === 'true' ? true : oom === 'false' ? false : null,
         restarts: numeric(count),
         health: health || null,
+        ...(docker && /^[a-f0-9]{64}$/.test(id) && health
+          ? {
+              instance: createHash('sha256').update(id).digest('hex'),
+              probes: probes(checks),
+            }
+          : {}),
         startedAt: started,
         finishedAt: finished.startsWith('0001-') ? null : finished,
       };

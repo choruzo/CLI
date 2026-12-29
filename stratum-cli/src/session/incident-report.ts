@@ -18,6 +18,7 @@ import { dependencies } from '../agent/incident-dependencies.js';
 import { recoveryChecks } from '../agent/incident-remediation.js';
 import { signalNames } from '../agent/incident-signals.js';
 import { causeFooter } from './incident-knowledge.js';
+import { healthFooter } from './incident-health.js';
 import { workloadNames } from '../agent/diagnosis-scope.js';
 
 const labels: Record<IncidentEntry['action'], string> = {
@@ -380,6 +381,17 @@ export function renderIncident(incident: Incident, config: StratumConfig): strin
     '',
   );
   if (postMortem && (closed || inconclusive)) {
+    const health = healthFooter(incident);
+    if (health)
+      lines.push(
+        '## Comprobación tras la intervención',
+        '',
+        'Docker registró una sonda fallida con el contenedor en ejecución. La recuperación queda pendiente de medición. Con el mismo contexto local, usa `stratum incidents verify ' +
+          incident.id +
+          ' --container <nombre> --context <contexto>`. Cada comprobación se guarda por separado.',
+        '',
+        health,
+      );
     const index = causeFooter(incident);
     if (index) lines.push(index);
     const footer = historyFooter(incident);

@@ -155,6 +155,7 @@ stratum run "<tarea>"                   Tarea one-shot
 stratum run --plan "<tarea>"            Modo plan-and-execute
 stratum run --diagnose "<síntoma>"      Diagnóstico de solo lectura con informe local
 stratum incidents list                   Informes recientes y soluciones anteriores
+stratum incidents verify --help          Verificar la recuperación de un contenedor Docker local
 stratum incidents resolve --help         Registrar una solución ya verificada por el operador
 stratum run "<tarea>" --then "<otra>"   Turnos siguientes en la misma sesión (repetible)
 stratum run --allow-destructive "..."   Aprueba tools destructivas automáticamente

@@ -5,6 +5,47 @@ const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '
 const uncertain =
   /(?:^|\s)(?:no|sin|si|ni|quizas?|posible|podria|hipotesis|descart\w*|not|if|whether|may|might|could|unknown)\b[^.!?;\n]{0,60}$/i;
 
+/** Una hipótesis descartada o condicional no es una declaración de estado. */
+export function claimsStoppedOrHealthy(claim: string) {
+  const text = normalize(claim);
+  const opposite =
+    /(?:\b(?:el contenedor|el proceso|the container|the process) (?:esta (?:detenido|parado)|se (?:ha )?detenido|no esta (?:activo|en ejecucion)|is (?:stopped|not running)|has stopped)\b|\bhealth\s*[:=]\s*healthy\b)/g;
+  for (const match of text.matchAll(opposite))
+    if (!uncertain.test(text.slice(0, match.index))) return true;
+  return false;
+}
+
+// Una aplicación puede reintentar la misma petición o escribir varias líneas
+// por fallo. El contador de un grupo solo mide entradas de registro.
+export function claimsUnmeasuredTraffic(claim: string, reads: readonly Evidence[]) {
+  const text = normalize(claim);
+  const volumes =
+    /\b(?:\d+|todas las|todos los|all(?: the)?)\s+(?:peticiones|solicitudes|usuarios|clientes|requests|users|clients)\b/g;
+  for (const match of text.matchAll(volumes)) {
+    const before = text.slice(0, match.index);
+    // «No puede abrir el archivo» describe la avería. Solo una reserva
+    // explícita sobre la cifra o una atribución local matiza el impacto.
+    if (
+      /\b(?:se desconoce si|no (?:sabemos|se sabe|se midio|se verifico) si|unknown whether|unclear whether)\b[^,.!?;\n]{0,30}$/.test(
+        before,
+      ) ||
+      /\b(?:reportad[oa]s?|comunicad[oa]s?|segun el usuario|reported|user reports)\b[^,.!?;\n]{0,40}$/.test(
+        before,
+      )
+    )
+      continue;
+    if (
+      !reads.some(
+        (e) =>
+          e.facts?.containerRead === 'logs' &&
+          normalize(e.excerpt).match(volumes)?.includes(match[0]),
+      )
+    )
+      return true;
+  }
+  return false;
+}
+
 // Solo indicaciones explícitas del estado de una unidad determinada.
 // Un histórico de estados distintos no se interpreta como contradicción.
 export function serviceContradiction(reads: readonly Evidence[], claim: string) {
