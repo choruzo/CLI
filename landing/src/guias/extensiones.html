@@ -1,0 +1,55 @@
+<!--{"description": "Añadir plugins de npm y servidores MCP a Stratum CLI, y autorizar los de un proyecto."}-->
+<p class="intro">Hay dos formas de ampliar Stratum. Un <b>servidor MCP</b> añade herramientas y suele venir hecho. Un <b>plugin</b> puede añadir además comandos y paneles.</p>
+
+<h2 id="mcp">Añadir un servidor MCP</h2>
+<p>Decláralo en la configuración. Con <code>package</code>, Stratum lo instala una vez y lo arranca directamente:</p>
+```.stratumrc.json
+{
+  "mcp": {
+    "servers": [
+      {
+        "name": "filesystem",
+        "package": "@modelcontextprotocol/server-filesystem@2025.8.21",
+        "args": ["/home/user/projects"]
+      },
+      { "name": "otro", "command": "npx", "args": ["-y", "some-mcp-server@latest"] }
+    ]
+  }
+}
+```
+```terminal
+stratum mcp install
+stratum mcp list
+```
+<p>La lista enseña qué herramientas aporta cada uno. En el chat aparecen como <code>mcp__servidor__herramienta</code>, y <code>/mcp reload</code> los reinicia.</p>
+
+<h2 id="plugin">Instalar un plugin</h2>
+```terminal
+stratum plugin add <paquete-npm>
+stratum plugin list
+stratum plugin update
+stratum plugin remove <id>
+```
+<div class="callout"><b>Un plugin ejecuta código en tu equipo</b>, con los mismos permisos que Stratum. Instala solo los que conozcas. Si algo va raro, <code>stratum chat --no-plugins</code> abre una sesión sin ninguno.</div>
+
+<h2 id="proyecto">Plugins que vienen con un proyecto</h2>
+<p>Un repositorio puede traer los suyos en <code>.stratum/plugins/</code>. No se cargan hasta que los autorizas:</p>
+```terminal
+stratum plugin trust
+```
+<p>Revisa antes el código. Si después cambia, tendrás que autorizarlo otra vez.</p>
+
+<h2 id="comando">Crear un comando sin programar</h2>
+<p>Un archivo de texto basta para tener tu propio <code>/revisar</code>:</p>
+```~/.stratum/commands/revisar.md
+---
+description: Revisa un archivo y señala riesgos
+---
+Revisa $ARGUMENTS y propón pruebas para los cambios que sugieras.
+```
+```stratum chat
+/revisar @src/index.ts
+```
+
+<h2 id="crear">Escribir un plugin</h2>
+<p>El <a href="https://github.com/choruzo/CLI/blob/main/stratum-cli/README.md#crear-un-plugin" target="_blank" rel="noreferrer">README de la CLI ↗</a> tiene un ejemplo completo para copiar, con un comando y una herramienta.</p>

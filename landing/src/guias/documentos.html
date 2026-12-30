@@ -1,0 +1,30 @@
+<!--{"description": "Compartir PDF y documentos de ofimática con el asistente de Dot, comparar versiones y recibir informes."}-->
+<p class="intro">Puedes darle al asistente facturas, contratos u hojas de cálculo, preguntar por ellas y recibir un informe. Trabaja siempre con copias, dentro de su caja.</p>
+<ul class="facts"><li><b>Necesitas</b> el <a href="./asistente.html">asistente en marcha</a></li><li><b>Admite</b> PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, PNG y JPEG</li></ul>
+
+<h2 id="compartir">1. Comparte los archivos</h2>
+<p>Arrástralos a la ventana de Dot, hasta diez a la vez y 10 MB cada uno. Revisa la lista y pulsa <b>Share with box</b>. Se añaden a tu mensaje para que escribas la pregunta.</p>
+<p>Por Telegram, envíalos <b>como archivo</b> y escribe la pregunta en el pie.</p>
+
+<h2 id="preguntar">2. Pregunta y pide que cite</h2>
+```Dot
+Compara las dos facturas. Dime qué concepto cambia, el importe anterior
+y el nuevo, y cita la página o la celda de cada dato.
+```
+<p>Con la cita puedes comprobarlo tú en un momento.</p>
+
+<h2 id="escaneos">3. Si es un escaneo</h2>
+<p>El texto se reconoce en tu equipo, en español e inglés. Indica las páginas que te interesan. Las palabras dudosas aparecen marcadas como <code>[?palabra]</code>, pero la ausencia de marcas no garantiza que todo esté bien: comprueba los importes.</p>
+<p>Para interpretar gráficos o colores, el modelo tiene que <a href="./asistente.html#pantalla">ver imágenes</a>.</p>
+
+<h2 id="recibir">4. Recibe el resultado</h2>
+```Dot
+Crea una hoja de gastos con el concepto y el importe, exporta el resumen a PDF
+y compárteme los dos archivos.
+```
+<p>Crea XLSX, DOCX y PDF. Dot te pide confirmación por cada archivo; al aprobarla, aparece el botón para descargarlo.</p>
+<div class="callout"><b>Si tienes Telegram conectado</b>, al aprobar una entrega el archivo se envía también a todos los chats que hayas emparejado.</div>
+<p>Al editar un documento existente, el contenido se rehace con estilos nuevos. Pueden perderse imágenes, cabeceras y maquetación. Úsalo con documentos sencillos y conserva el original.</p>
+
+<h2 id="privacidad">Dónde quedan las copias</h2>
+<p>En <code>~/.stratum/companion/exchange</code>, hasta que las borres. Las lecturas se hacen en tu equipo, pero el texto llega al modelo que tengas configurado: si es un servicio externo, sale de tu equipo.</p>

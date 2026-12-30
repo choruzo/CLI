@@ -1,0 +1,71 @@
+<!--{"page":"cli","title":"Stratum CLI","description":"Stratum CLI: un agente de terminal para código y servidores que funciona con cualquier API compatible con OpenAI."}-->
+    <main id="main">
+      <div class="wrap">
+        <header class="prod">
+          <div>
+            <h1 class="page-title">CLI</h1>
+            <p>El agente en tu terminal. Lee tu proyecto, edita archivos, ejecuta comandos y trabaja en tus servidores, con el modelo que elijas.</p>
+          </div>
+          <a class="btn btn-primary" href="./guias/instalar.html">instalar {{cli}}</a>
+        </header>
+        <div class="term" role="img" aria-label="Ejemplo: Stratum revisa el disco de un servidor y pide permiso antes de borrar logs antiguos">
+          <div class="term-bar"><span class="dots"><i></i><i></i><i></i></span><span class="term-title">stratum chat</span></div>
+          <div class="term-body term-still">
+            <div class="you">You</div>
+            <div class="ln">mira cuánto disco queda en prod-db y limpia los logs viejos</div>
+            <div class="bot">Stratum</div>
+            <div class="ln"><span class="ok">✓</span> <b>exec</b> <span class="dim">│ ⌗ prod-db df -h /var │ 92 %</span></div>
+            <div class="ln"><span class="ok">✓</span> <b>exec</b> <span class="dim">│ ⌗ prod-db find /var/log -name '*.gz' -mtime +30 │ 312 logs</span></div>
+            <div class="box accent"><div><span class="box-title">⚠ confirmación requerida</span> <span class="dim">· ssh:prod-db</span></div><div>find /var/log -name '*.gz' -mtime +30 -delete</div><div class="dim">[y] aprobar  [n] denegar</div></div>
+          </div>
+        </div>
+      </div>
+
+      <section class="section" aria-labelledby="h-help">
+        <div class="wrap">
+          <h2 class="cmd" id="h-help" data-cmd="stratum --help">stratum --help</h2>
+          <dl class="feats">
+            <div><dt>Pide permiso</dt><dd>Lo destructivo se confirma y algunas operaciones están vetadas siempre. <a href="./guias/permisos.html">Qué puede hacer sin preguntar</a></dd></div>
+            <div><dt>Planifica antes de tocar</dt><dd>En modo plan investiga, propone los pasos y espera tu visto bueno. <a href="./guias/planificar.html">Cómo se usa</a></dd></div>
+            <div><dt>Deshace por turnos</dt><dd>Con <code>/undo</code> recuperas los archivos como estaban antes del último turno. <a href="./guias/primera-tarea.html#deshacer">Verlo en una tarea</a></dd></div>
+            <div><dt>Reparte el trabajo</dt><dd>Lanza subagentes con su propio perfil y te deja ver qué hizo cada uno. <a href="./guias/perfiles-y-skills.html">Perfiles y skills</a></dd></div>
+            <div><dt>Entra en tus servidores</dt><dd>Lleva su propio cliente SSH. El modelo solo conoce el alias de cada máquina, nunca las credenciales. <a href="./guias/ssh.html">Conectar uno</a></dd></div>
+            <div><dt>Recuerda</dt><dd>Guarda el contexto del proyecto y las decisiones, y las consulta en la siguiente sesión. <a href="./guias/configuracion.html#memoria">Dónde queda</a></dd></div>
+            <div><dt>Sigue sin la terminal</dt><dd>Una tarea puede quedarse en el daemon y la retomas cuando quieras. <a href="./guias/segundo-plano.html">Segundo plano</a></dd></div>
+            <div><dt>Se amplía</dt><dd>Admite plugins de npm y servidores MCP. <a href="./guias/extensiones.html">Añadir uno</a></dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="section" id="capturas" aria-labelledby="h-shots">
+        <div class="wrap">
+          <h2 class="cmd" id="h-shots" data-cmd="ls capturas/">ls capturas/</h2>
+          <div class="shots">
+            <figure>
+              <button class="shot" type="button"><img src="./assets/banner.png" alt="Pantalla de inicio de Stratum CLI con el logo" loading="lazy" /></button>
+              <figcaption>Al arrancar</figcaption>
+            </figure>
+            <figure>
+              <button class="shot" type="button"><img src="./assets/help.png" alt="Paleta de comandos de /help" loading="lazy" /></button>
+              <figcaption>Los comandos, con <code>/help</code></figcaption>
+            </figure>
+            <figure>
+              <button class="shot" type="button"><img src="./assets/trayectoria/cli-2-modelo-resumen.png" alt="Visor de traza con los pasos de una sesión" loading="lazy" /></button>
+              <figcaption>La <a href="./guias/traza.html">traza</a> de una sesión</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="h-man">
+        <div class="wrap">
+          <h2 class="cmd" id="h-man" data-cmd="man stratum">man stratum</h2>
+          <div class="rows">
+            <a class="row" href="./guias/conectar-un-modelo.html"><b>Conectar un modelo</b><span>Uno en tu equipo o uno alojado.</span><i>leer →</i></a>
+            <a class="row" href="./guias/primera-tarea.html"><b>Tu primera tarea</b><span>De una pregunta a un cambio revisado.</span><i>leer →</i></a>
+            <a class="row" href="./guias/comandos.html"><b>Comandos y atajos</b><span>La referencia rápida.</span><i>consultar →</i></a>
+          </div>
+        </div>
+      </section>
+    </main>
+

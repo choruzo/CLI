@@ -1,0 +1,70 @@
+<!--{"description": "Conectar un servidor a Stratum por SSH: inventario, huella del host, comprobación y bastión."}-->
+<p class="intro">Al terminar podrás pedirle a Stratum que mire o cambie algo en una máquina remota. El agente la conocerá solo por su alias: las credenciales nunca pasan por el modelo.</p>
+<ul class="facts"><li><b>Necesitas</b> la CLI y una clave SSH que ya funcione</li><li><b>Sirve en</b> Windows, Linux y macOS</li></ul>
+
+<h2 id="anadir">1. Añade el servidor</h2>
+<p>Stratum lleva su propio cliente SSH y no lee la configuración del sistema, así que cada máquina se declara aquí. El nombre que elijas, en este caso <code>prod-web</code>, es el que usarás al hablar con el agente.</p>
+```~/.stratum/.stratumrc.json
+{
+  "ssh": {
+    "hosts": {
+      "prod-web": {
+        "host": "192.168.1.10",
+        "user": "javi",
+        "privateKey": "~/.ssh/id_ed25519",
+        "confirmAll": true
+      }
+    }
+  }
+}
+```
+<p>Si el archivo ya tiene otras secciones, añade <code>ssh</code> junto a ellas.</p>
+<p><code>confirmAll</code> hace que pregunte antes de <b>cada</b> comando en esa máquina. Es la defensa de verdad en producción: detectar comandos peligrosos ayuda con los descuidos, pero se puede esquivar.</p>
+
+<h2 id="huella">2. Confía en su huella</h2>
+```terminal
+stratum ssh trust prod-web
+```
+<p>Verás la huella del servidor. Compárala con la que conoces antes de aceptarla. A partir de ahí se comprueba sola en cada conexión.</p>
+<div class="callout"><b>Si la huella cambia, la conexión se corta.</b> Si has reinstalado el servidor, acepta la nueva con <code>stratum ssh trust prod-web --force</code>. Si no esperabas el cambio, no la aceptes.</div>
+
+<h2 id="comprobar">3. Comprueba la conexión</h2>
+```terminal
+stratum ssh list
+```
+<p>La lista muestra tus servidores y si responden.</p>
+
+<h2 id="pedir">4. Pídele algo</h2>
+```stratum chat
+¿Cuánto disco queda en prod-web?
+```
+<p>Con <code>confirmAll</code>, también te pedirá permiso para leer. Cada comando queda apuntado en <code>~/.stratum/logs/exec-audit.jsonl</code>.</p>
+
+<h2 id="contrasena">Si usas contraseña</h2>
+<p>No la escribas en el archivo. Guárdala en una variable de entorno e indica su nombre. Vale también para la frase de paso de una clave, con <code>passphrase</code>:</p>
+```~/.stratum/.stratumrc.json
+"password": "env:PROD_WEB_PASSWORD"
+```
+
+<h2 id="bastion">Si llegas a través de un bastión</h2>
+<p>Declara el bastión como un servidor más y apunta a su alias:</p>
+```~/.stratum/.stratumrc.json
+{
+  "ssh": {
+    "hosts": {
+      "bastion": {
+        "host": "bastion.example.com",
+        "user": "javi",
+        "privateKey": "~/.ssh/id_ed25519"
+      },
+      "prod-web": {
+        "host": "192.168.1.10",
+        "user": "javi",
+        "privateKey": "~/.ssh/id_ed25519",
+        "jumpHost": "bastion",
+        "confirmAll": true
+      }
+    }
+  }
+}
+```

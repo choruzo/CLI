@@ -1,0 +1,61 @@
+<!--{"page":"dot","title":"Stratum Dot","description":"Stratum Dot: tu asistente en el escritorio, con documentos, rutinas, Telegram y las aprobaciones de todas tus sesiones."}-->
+    <main id="main">
+      <div class="wrap">
+        <header class="prod">
+          <div>
+            <h1 class="page-title">Dot <span class="pre-tag">beta</span></h1>
+            <p>Tu asistente en el escritorio. Conversa, trabaja con tus documentos y te enseña lo que cualquier sesión de Stratum está esperando de ti.</p>
+          </div>
+          <a class="btn btn-primary" href="./guias/asistente.html#instalar">descargar <span data-version>{{dot}}</span></a>
+        </header>
+        <div class="desk dot-win" role="img" aria-label="Recreación de la ventana de Stratum Dot: una sesión espera que apruebes una migración en staging">
+          <div class="desk-bar"><span class="dots"><i></i><i></i><i></i></span><span>Stratum Dot</span></div>
+          <div class="desk-body">
+            <div class="desk-side">
+              <div class="desk-group">sessions</div>
+              <div class="dot-row on"><span class="st wait">● waiting approval</span><b>Migrar la base de datos</b></div>
+              <div class="dot-row"><span class="st run">● running</span><b>Revisar el diff de hoy</b></div>
+              <div class="dot-row"><span class="st paused">❚❚ paused</span><b>Informe de logs</b></div>
+            </div>
+            <div class="desk-main">
+              <div class="desk-msg user">Aplica la migración 0042 en staging</div>
+              <div class="dot-card">
+                <div><b>Approval</b> <span class="dim">· exec en ssh:staging-db</span></div>
+                <pre>psql -f migrations/0042_users.sql</pre>
+                <div class="dot-actions"><span class="btn-mini ok">Approve</span><span class="btn-mini">Deny</span></div>
+              </div>
+              <div class="desk-input">Steer the run…</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section class="section" aria-labelledby="h-help">
+        <div class="wrap">
+          <h2 class="cmd" id="h-help" data-cmd="stratum-dot --help">stratum-dot --help</h2>
+          <dl class="feats">
+            <div><dt>Aprobar sin volver a la terminal</dt><dd>Las preguntas y los permisos de todas tus sesiones llegan al mismo sitio. Lo sensible se confirma en una ventana nativa.</dd></div>
+            <div><dt>Un asistente en su caja</dt><dd>Solo ejecuta dentro de un contenedor de Podman o Docker, y puedes ver su pantalla en vivo. <a href="./guias/asistente.html">Ponerlo en marcha</a></dd></div>
+            <div><dt>Documentos</dt><dd>Lee PDF y ofimática, compara versiones y prepara informes. Cada entrega la apruebas tú. <a href="./guias/documentos.html">Cómo se usa</a></dd></div>
+            <div><dt>Rutinas y avisos</dt><dd>Tareas programadas, recordatorios y vigilantes que te avisan cuando algo cambia. <a href="./guias/rutinas-y-conectores.html">Crear una</a></dd></div>
+            <div><dt>Telegram</dt><dd>La misma conversación que en Dot, en un chat privado que emparejas tú.</dd></div>
+            <div><dt>Conectores</dt><dd>Tiempo, transporte, Home Assistant, Google y Grocy. Cada uno lo activas tú y corre en una caja aparte.</dd></div>
+            <div><dt>Notas de voz</dt><dd>Mantén <kbd>Ctrl+Alt+D</kbd> y habla. Se transcriben en tu equipo y revisas el texto antes de enviarlo.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="section" id="limitaciones" aria-labelledby="h-lim">
+        <div class="wrap">
+          <h2 class="cmd" id="h-lim" data-cmd="cat LIMITACIONES">cat LIMITACIONES</h2>
+          <ul class="plain">
+            <li>Es una versión preliminar. Puede haber estados que tarden en actualizarse o cortes con el daemon.</li>
+            <li>Está probada sobre todo en Windows 11. En Linux falta comprobar la bandeja y las ventanas nativas en un escritorio real. No hay versión para macOS.</li>
+            <li>El instalador de Windows no lleva firma, así que SmartScreen avisará. Las actualizaciones sí van firmadas.</li>
+            <li>Todavía no enseña las sesiones guardadas ni permite cerrar las que están abiertas.</li>
+          </ul>
+          <p class="latest">Si ves algo raro, <a href="https://github.com/choruzo/CLI/issues" target="_blank" rel="noreferrer">cuéntalo en GitHub ↗</a>.</p>
+        </div>
+      </section>
+    </main>
+

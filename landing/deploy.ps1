@@ -6,7 +6,7 @@ param(
 
 # Publica la landing en Cloudflare Pages (proyecto de subida directa) con wrangler.
 #
-#   pwsh landing/deploy.ps1            # regenera el snapshot y publica en producción
+#   pwsh landing/deploy.ps1            # regenera el snapshot, genera la web y publica en producción
 #   pwsh landing/deploy.ps1 -Preview   # despliegue de prueba: URL propia, no toca taskplatform.pro
 #
 # Autenticación, una de las dos:
@@ -19,14 +19,17 @@ if (-not $SkipRefresh) {
   & (Join-Path $PSScriptRoot "refresh-commits.ps1")
 }
 
-# Se sube una copia sin los scripts de mantenimiento ni el zip: todo lo que hay en la carpeta publicada es público.
+# La web se genera en dist/ (build.mjs); si hay un enlace roto, no se publica.
+node (Join-Path $PSScriptRoot "build.mjs")
+if ($LASTEXITCODE -ne 0) { throw "La web no se ha generado: revisa los errores de build.mjs." }
+
+# Se sube una copia de dist/, que solo contiene lo público, más los instaladores.
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) "stratum-landing-$PID"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-Copy-Item $PSScriptRoot $stage -Recurse -Exclude "*.ps1", "*.zip", ".wrangler"
+Copy-Item (Join-Path $PSScriptRoot "dist") $stage -Recurse
 
 # Los instaladores viven en install/ (única copia) y se sirven desde la raíz:
-# https://taskplatform.pro/install.sh y /install.ps1. Van después del filtro de
-# arriba, que excluye los .ps1 de mantenimiento de esta carpeta.
+# https://taskplatform.pro/install.sh y /install.ps1.
 $installDir = Join-Path $PSScriptRoot "..\install"
 foreach ($name in "install.sh", "install.ps1") {
   $source = Join-Path $installDir $name

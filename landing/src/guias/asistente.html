@@ -1,0 +1,62 @@
+<!--{"description": "Instalar Stratum Dot, preparar la caja del asistente y elegir la clave de aprobación."}-->
+<p class="intro">Dot trae un asistente que tiene su propio ordenador: un contenedor aislado al que llamamos <b>la caja</b>. Ahí ejecuta lo que necesita, sin tocar tu equipo.</p>
+<ul class="facts"><li><b>Necesitas</b> la CLI con un <a href="./conectar-un-modelo.html">modelo conectado</a>, y Podman o Docker</li><li><b>Sirve en</b> Windows y Linux</li></ul>
+
+<h2 id="instalar">1. Instala Dot</h2>
+<div class="downloads" data-release="dot-v">
+<a class="btn btn-primary" data-asset="-setup.exe" href="https://github.com/choruzo/CLI/releases/tag/dot-v{{dot}}">Windows · .exe</a>
+<a class="btn" data-asset=".deb" href="https://github.com/choruzo/CLI/releases/tag/dot-v{{dot}}">Linux · .deb</a>
+<a class="btn" data-asset=".AppImage" href="https://github.com/choruzo/CLI/releases/tag/dot-v{{dot}}">Linux · .AppImage</a>
+<a class="btn" data-all href="https://github.com/choruzo/CLI/releases/tag/dot-v{{dot}}" target="_blank" rel="noreferrer">todas las descargas ↗</a>
+</div>
+<p>Es una versión preliminar. En Windows, SmartScreen avisará porque el instalador no lleva firma: «Más información» y «Ejecutar de todas formas».</p>
+
+<h2 id="clave">2. Elige tu clave de aprobación</h2>
+```terminal
+stratum approvals set-key
+```
+<p>Tiene que tener al menos ocho caracteres. Dot te la pide en una ventana aparte cuando vas a aprobar algo. Sin ella puedes conversar, pero no dar permisos.</p>
+
+<h2 id="caja">3. Prepara la caja</h2>
+```terminal
+stratum config set box.enabled true --global
+stratum box start
+```
+<p>La primera vez tarda unos minutos porque construye la imagen. Si tienes Podman y Docker, usa Podman.</p>
+<p>La caja solo ve su propio disco y una carpeta de intercambio, <code>~/.stratum/companion/exchange</code>. Tus documentos y tu configuración quedan fuera. Sí tiene salida a internet.</p>
+
+<h2 id="comprobar">4. Comprueba que todo está listo</h2>
+```terminal
+stratum doctor
+```
+<p>Revisa el daemon, la caja y el modelo. Solo mira: si algo falla, te lo dice y lo arreglas tú.</p>
+
+<h2 id="hablar">5. Habla con él</h2>
+<p>Abre Dot, entra en <b>Chat</b> y pídele algo que necesite su caja:</p>
+```Dot
+Descarga la tabla de esta página y dime qué fila tiene el valor más alto.
+```
+<p>Es siempre la misma conversación: continúa aunque cierres Dot. Lo que recuerda está en <b>Memory</b>, donde puedes corregirlo o borrarlo.</p>
+
+<h2 id="pantalla">Que use su pantalla</h2>
+<p>La caja tiene un escritorio con navegador. Para manejarlo, el modelo tiene que ver imágenes, y eso se declara a mano:</p>
+```~/.stratum/.stratumrc.json
+"provider": {
+  "providers": {
+    "<alias>": {
+      "models": {
+        "<modelo>": { "vision": { "coordinates": "pixels" } }
+      }
+    }
+  }
+}
+```
+<p>Añádelo a lo que ya tengas en ese provider. Algunos modelos dan las posiciones de 0 a 1000; en ese caso, usa <code>norm1000</code>.</p>
+<p>Puedes verlo en directo desde Dot y pararlo con <b>Stop</b>.</p>
+
+<h2 id="reiniciar">Parar la caja o empezar de cero</h2>
+```terminal
+stratum box status
+stratum box stop     # conserva su disco
+stratum box reset    # borra la caja y su disco
+```

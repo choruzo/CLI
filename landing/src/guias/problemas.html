@@ -1,0 +1,100 @@
+<!--{"description": "Errores habituales de Stratum CLI, Desktop y Dot, y cómo resolverlos."}-->
+<p class="intro">Busca el mensaje o el síntoma. Si es del asistente, empieza por <code>stratum doctor</code>, que revisa todo de una vez.</p>
+
+<h2 id="modelo">El modelo</h2>
+<details class="faq">
+  <summary>El provider no responde o da 401</summary>
+  <p>
+    Comprueba la conectividad con <code>stratum provider list</code>. Si la key se guardó como
+    <code>${VAR}</code>, la variable tiene que existir en el entorno desde el que lanzas Stratum;
+    si no, se sustituye por vacío y se avisa al arrancar. La URL base debe incluir <code>/v1</code>.
+  </p>
+</details>
+<details class="faq">
+  <summary><code>run</code> se detiene listando varios modelos</summary>
+  <p>
+    El provider no tiene modelo fijado y el servidor expone más de uno. Elige con
+    <code>--model &lt;id&gt;</code> o déjalo fijo con <code>stratum provider models --set &lt;id&gt;</code>.
+  </p>
+</details>
+<details class="faq">
+  <summary>El agente pierde el hilo en conversaciones largas</summary>
+  <p>
+    Suele ser una ventana de contexto mal declarada. Mira el uso real con <code>/context</code> y
+    fija <code>contextWindow</code> con el valor con el que arrancaste el servidor.
+  </p>
+</details>
+<details class="faq">
+  <summary>La barra de estado muestra <code>Σ n/d</code></summary>
+  <p>
+    El servidor no devuelve el consumo de tokens. Stratum no lo estima: el resto funciona igual y
+    los límites se controlan por iteraciones y tiempo.
+  </p>
+</details>
+
+<h2 id="cli">La CLI y los servidores</h2>
+<details class="faq">
+  <summary>«Config error» al arrancar</summary>
+  <p>
+    El mensaje indica el fichero, la línea y la clave que falla. Si el error es de JSON, revisa comas
+    y comillas; si es de validación, compara la clave con el
+    <a href="https://github.com/choruzo/CLI/blob/main/stratum-cli/.stratumrc.json.example" target="_blank" rel="noreferrer">ejemplo ↗</a>.
+    Recuerda que el fichero del proyecto se fusiona sobre el global.
+  </p>
+</details>
+<details class="faq">
+  <summary>Una conexión SSH se aborta por la huella del servidor</summary>
+  <p>
+    La clave guardada no coincide con la que presenta el servidor. Si el host se reinstaló, confía
+    la nueva con <code>stratum ssh trust &lt;alias&gt; --force</code>. Si no esperabas el cambio, no
+    la aceptes.
+  </p>
+</details>
+<details class="faq">
+  <summary>Una tarea en un script se queda sin hacer lo que toca</summary>
+  <p>Sin nadie que conteste, lo destructivo se deniega. Mira <a href="./permisos.html#sin-nadie">qué opciones tienes</a>.</p>
+</details>
+
+<h2 id="desktop">Desktop</h2>
+<details class="faq">
+  <summary>Desktop: «el agente no arranca»</summary>
+  <p>
+    La pantalla de fallo muestra el motivo y las últimas líneas del log, con «Reintentar» y «Ver
+    logs». Si el problema es de configuración, «Abrir ajustes» permite corregirla sin salir.
+  </p>
+</details>
+<details class="faq">
+  <summary>Desktop en Linux: el atajo global no funciona</summary>
+  <p>
+    El atajo global necesita X11 (o XWayland). En una sesión Wayland nativa el registro falla y
+    Ajustes → Sistema lo indica. Si otra aplicación ya usa la combinación, elige otra.
+  </p>
+</details>
+<details class="faq">
+  <summary>Desktop: los ficheros de una conversación aparecen como «caducado»</summary>
+  <p>
+    Pasó el plazo de borrado de la retención. El texto de la conversación sigue ahí, pero los
+    ficheros no se pueden recuperar; vuelve a adjuntarlos.
+  </p>
+</details>
+
+<h2 id="dot">Dot</h2>
+<details class="faq">
+  <summary>Dot no encuentra la CLI</summary>
+  <p>Necesita el comando <code>stratum</code> para arrancar el daemon. Instala la CLI con <code>npm install -g stratum-cli</code> y pulsa <b>Retry</b>.</p>
+</details>
+<details class="faq">
+  <summary>Avisa de que el daemon es más antiguo</summary>
+  <p>Has actualizado la CLI con el daemon en marcha. Cuando no haya tareas activas, ejecuta <code>stratum daemon stop</code> y después <code>stratum daemon start</code>.</p>
+</details>
+<details class="faq">
+  <summary>El asistente dice que no puede ejecutar nada</summary>
+  <p>Su caja está parada o sin activar. Comprueba <code>stratum box status</code> y repasa <a href="./asistente.html#caja">cómo prepararla</a>. Podman o Docker tienen que estar en marcha.</p>
+</details>
+<details class="faq">
+  <summary>No me deja aprobar</summary>
+  <p>Falta la clave. Elígela con <code>stratum approvals set-key</code> y desbloquea las aprobaciones en Dot.</p>
+</details>
+
+<h2 id="ayuda">¿No está aquí?</h2>
+<p>Abre una <a href="https://github.com/choruzo/CLI/issues" target="_blank" rel="noreferrer">incidencia en GitHub ↗</a> y cuenta qué hiciste y qué esperabas. Adjunta la salida de <code>stratum logs tail</code>, después de comprobar que no lleva nada privado.</p>

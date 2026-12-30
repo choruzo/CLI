@@ -1,0 +1,40 @@
+<!--{"description": "Qué ejecuta Stratum sin preguntar, qué confirma, qué veta siempre y hasta dónde llegan sus guardas."}-->
+<p class="intro">Stratum lee y busca por su cuenta. Para lo destructivo pide permiso, y hay operaciones que no hace aunque se lo permitas.</p>
+
+<h2 id="tabla">Qué pasa con cada cosa</h2>
+<div class="tscroll"><table class="dtable">
+<thead><tr><th>Decisión</th><th>Ejemplos</th></tr></thead>
+<tbody>
+<tr><td><span class="ok">✓</span> No pregunta</td><td>Leer archivos, buscar, ejecutar tests, consultar git</td></tr>
+<tr><td><span class="warn">?</span> Pide permiso</td><td>Borrar con <code>rm</code> o <code>find -delete</code>, <code>git push</code>, y comandos que no se pueden leer del todo, como <code>… | sh</code></td></tr>
+<tr><td><span class="del">✗</span> Nunca</td><td><code>rm -rf</code> sobre la raíz, tu carpeta personal o la actual; <code>mkfs</code>; <code>chmod -R 777</code>; leer claves privadas</td></tr>
+</tbody></table></div>
+<p>Los vetos no se levantan con ninguna opción. Tampoco vale esconder el comando con <code>sudo</code> o <code>sh -c</code>: se analiza lo que se va a ejecutar de verdad.</p>
+
+<h2 id="responder">Cómo responder</h2>
+<p>Lee el comando y la máquina en la que se va a ejecutar. Puedes aprobarlo una vez, denegarlo o permitir todo en la sesión. Un <code>git push</code> forzado se confirma siempre, aunque hayas permitido todo.</p>
+<p>Si deniegas, el agente lo sabe y busca otra forma. Decirle por qué ayuda.</p>
+
+<h2 id="sin-nadie">Cuando no hay nadie delante</h2>
+<p>En un script o en integración continua, <code>stratum run</code> deniega lo que tendría que preguntar. Puedes decidirlo tú de antemano:</p>
+```terminal
+stratum run --deny-destructive "…"     # deniega sin preguntar
+stratum run --allow-destructive "…"    # aprueba, salvo lo vetado y lo que siempre se confirma
+```
+
+<h2 id="secretos">Qué pasa con tus secretos</h2>
+<p>Las claves y tokens que reconoce en la salida de un comando se sustituyen por <code>[redacted]</code> antes de llegar al modelo, a los logs y a la traza. Reconoce los formatos habituales, no todos los posibles.</p>
+
+<h2 id="ajustar">Hacerlo más estricto o más cómodo</h2>
+<ul>
+<li>Para una sesión en la que nada cambie, usa <code>--read-only</code>.</li>
+<li>Para tratar distinto cada máquina, define <a href="./produccion.html">entornos</a>.</li>
+<li>Si te molesta confirmar cada <code>git push</code> normal:</li>
+</ul>
+```terminal
+stratum config set tools.guardedCommands.gitPush allow
+```
+
+<h2 id="limites">Hasta dónde llega</h2>
+<p>Las guardas evitan descuidos del modelo; no son una barrera infranqueable. No analizan, por ejemplo, un script de Python que borre archivos. Para lo que no te puedas permitir perder, usa copias de seguridad y una cuenta con los permisos justos.</p>
+<p>En <a href="../control.html#guardas">evaluación y guardas</a> está el detalle de qué se detecta y cómo se prueba.</p>

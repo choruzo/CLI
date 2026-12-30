@@ -1,0 +1,89 @@
+<!--{"description": "Instalar Stratum Desktop, conectar un modelo y trabajar con archivos en Chat y con proyectos en Código."}-->
+<p class="intro">Desktop tiene dos modos. En <b>Chat</b> le das archivos y recoges resultados. En <b>Código</b> trabajas sobre la carpeta de un proyecto, como en la terminal.</p>
+<ul class="facts"><li><b>Necesitas</b> la <a href="./instalar.html">CLI instalada</a></li><li><b>Sirve en</b> Windows y Linux</li></ul>
+
+<h2 id="instalar">1. Instálalo</h2>
+<div class="downloads" data-release="desktop-v">
+<a class="btn btn-primary" data-asset="-setup.exe" href="https://github.com/choruzo/CLI/releases/download/desktop-v{{desktop}}/Stratum_{{desktop}}_x64-setup.exe">Windows · .exe</a>
+<a class="btn" data-asset=".msi" href="https://github.com/choruzo/CLI/releases/download/desktop-v{{desktop}}/Stratum_{{desktop}}_x64_en-US.msi">Windows · .msi</a>
+<a class="btn" data-asset=".deb" href="https://github.com/choruzo/CLI/releases/download/desktop-v{{desktop}}/Stratum_{{desktop}}_amd64.deb">Linux · .deb</a>
+<a class="btn" data-asset=".AppImage" href="https://github.com/choruzo/CLI/releases/download/desktop-v{{desktop}}/Stratum_{{desktop}}_amd64.AppImage">Linux · .AppImage</a>
+<a class="btn" data-all href="https://github.com/choruzo/CLI/releases/tag/desktop-v{{desktop}}" target="_blank" rel="noreferrer">todas las descargas ↗</a>
+</div>
+<p>En Windows, si SmartScreen avisa, pulsa «Más información» y «Ejecutar de todas formas». En Linux, instala el <code>.deb</code> con <code>sudo apt install ./archivo.deb</code>, o da permiso de ejecución al <code>.AppImage</code> y ábrelo. Cada descarga incluye <code>SHA256SUMS.txt</code> para comprobarla.</p>
+<p>La app avisa cuando hay una versión nueva y nunca la instala sin que lo pidas.</p>
+
+<h2 id="modelo">2. Conecta un modelo</h2>
+<p>Si ya conectaste uno en la CLI, no tienes que hacer nada: comparten la configuración. Si no, la app te pide la dirección, la clave y el modelo la primera vez que la abres.</p>
+
+<h2 id="chat">3. Trabaja con archivos en Chat</h2>
+<ol>
+<li>Arrastra un archivo a la conversación.</li>
+<li>Di qué quieres y en qué formato: «Resume estas ventas y deja un informe en Markdown».</li>
+<li>El resultado aparece como una tarjeta, para abrirlo o guardarlo donde quieras.</li>
+</ol>
+<p>Cada conversación tiene su carpeta y el asistente no sale de ella. El límite es de 25 MB por archivo y 250 MB por conversación.</p>
+<div class="callout"><b>Guarda lo que te importe.</b> A los 7 días sin uso, la carpeta se comprime y se recupera al volver a escribir. A los 5 meses se borran los archivos y queda solo el texto. Los plazos se cambian en Ajustes, y <code>0</code> los desactiva.</div>
+
+<h2 id="codigo">4. Trabaja en un proyecto con Código</h2>
+<p>Cambia a <b>Código</b> en la barra de título y elige la carpeta. Aquí el agente sí ejecuta comandos, con las <a href="./permisos.html">mismas confirmaciones</a> que en la terminal. A la vista tienes los cambios de git, los procesos en segundo plano y la opción de deshacer turnos.</p>
+<p>Para continuar un chat que tengas en la terminal, escribe en él <code>/desktop</code> y ábrelo desde Código.</p>
+
+<h2 id="ajustes">Ajustes</h2>
+<p>Se abren con <kbd>Ctrl+,</kbd>.</p>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Tipo de ajuste</th><th>Cómo se cambia</th></tr></thead>
+    <tbody>
+      <tr><td>Preferencias (modelo por defecto, límites, interfaz, Desktop…)</td><td>Se guardan al momento</td></tr>
+      <tr><td>Lo que cambia lo que el agente puede hacer (confirmaciones y permisos, providers y claves, memoria remota, capturas en la traza…), marcado con un candado</td><td>Se abre una ventana aparte para confirmar el cambio; si la cierras, no se escribe nada. Los comandos vigilados y las palabras destructivas solo se pueden endurecer</td></tr>
+      <tr><td>Lo que ejecuta código o abre acceso (plugins, servidores MCP, SSH, la caja, canales, comando de pruebas, rutas)</td><td>Solo desde la CLI (<code>stratum config</code>); Desktop dice si hay algo definido, nunca qué</td></tr>
+    </tbody>
+  </table>
+</div>
+<ul>
+<li><b>Cuánto razona cada modelo</b>: Ajustes → Providers → Modelos, plazos y caché → Ajustes por modelo.</li>
+<li><b>Conectores</b>: el icono del enchufe, en la barra lateral. Se activan por separado para Chat y Código, y necesitan la caja de conectores en marcha.</li>
+</ul>
+
+<h2 id="atajos">Comandos y atajos</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Comando</th><th>Qué hace</th></tr></thead>
+    <tbody>
+      <tr><td><code>/new</code></td><td>Empieza una conversación nueva</td></tr>
+      <tr><td><code>/clear</code></td><td>Vacía la conversación; sus ficheros se conservan</td></tr>
+      <tr><td><code>/compact</code></td><td>Comprime el contexto ahora</td></tr>
+      <tr><td><code>/model [modelo]</code></td><td>Ve o cambia el modelo de esta conversación</td></tr>
+      <tr><td><code>/memory</code></td><td>Ve y edita la memoria global</td></tr>
+      <tr><td><code>/settings</code></td><td>Abre Ajustes</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Tecla</th><th>Acción</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>Ctrl+N</kbd></td><td>Nueva conversación</td></tr>
+      <tr><td><kbd>Ctrl+K</kbd></td><td>Buscar conversaciones</td></tr>
+      <tr><td><kbd>Ctrl+B</kbd></td><td>Plegar el panel lateral</td></tr>
+      <tr><td><kbd>Ctrl+L</kbd></td><td>Vaciar la conversación (pide confirmación)</td></tr>
+      <tr><td><kbd>Ctrl+,</kbd></td><td>Ajustes</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Detener la respuesta en curso</td></tr>
+      <tr><td><kbd>Ctrl+Shift+Space</kbd></td><td>Atajo global: trae la ventana al frente desde cualquier aplicación (configurable)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="datos">Dónde se guarda todo</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Ruta</th><th>Contenido</th></tr></thead>
+    <tbody>
+      <tr><td><code>~/.stratum/.stratumrc.json</code></td><td>Configuración (compartida con la CLI)</td></tr>
+      <tr><td><code>~/.stratum/desktop/conversations/</code></td><td>Título y mensajes visibles de cada conversación</td></tr>
+      <tr><td><code>~/.stratum/desktop/workspaces/</code></td><td>Ficheros de cada conversación</td></tr>
+      <tr><td><code>~/.stratum/desktop/memory/</code></td><td>Memoria del asistente, separada de la de cualquier proyecto</td></tr>
+    </tbody>
+  </table>
+</div>

@@ -26,6 +26,8 @@ opencode-dev/
 
 # Caché local de wrangler (deploy de la landing)
 .wrangler/
+# Web generada por landing/build.mjs
+/landing/dist/
 
 .claude/skills/delegar/SKILL.md
 .claude/agents/implementer.md

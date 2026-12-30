@@ -1,0 +1,48 @@
+<!--{"description": "Crear perfiles de agente, delegar en subagentes y escribir skills para Stratum CLI."}-->
+<p class="intro">Un <b>perfil</b> decide quién hace la tarea y con qué herramientas. Una <b>skill</b> explica cómo se hace. Los dos son archivos de texto que puedes guardar con el proyecto.</p>
+
+<h2 id="perfil">Crear un perfil</h2>
+<p>Este busca en el código y no puede modificarlo:</p>
+```.stratum/agents/investigar.md
+---
+description: Busca en el código y resume lo que encuentra, con archivo y línea.
+allowedTools: [read_file, glob, list_directory, grep]
+---
+Investiga sin modificar nada. Devuelve un resumen breve
+y cita cada hallazgo como `ruta:línea`.
+```
+<p>La descripción importa: con ella decide Stratum cuándo encargarle algo. Si lo guardas en <code>~/.stratum/agents/</code>, vale para todos tus proyectos.</p>
+```terminal
+stratum agents list    # también enseña los que tienen algún error
+```
+
+<h2 id="usar">Encargarle una tarea</h2>
+```stratum chat
+@investigar ¿quién usa todavía la API antigua?
+```
+<p>Trabaja aparte y te devuelve el resumen, sin llenar tu conversación con todo lo que ha leído. Con <code>/subagents</code> ves lo que hizo. Stratum también puede repartir trabajo por su cuenta.</p>
+<p>Para que uno lleve toda la sesión, añade <code>mode: all</code> a su cabecera y actívalo con <code>/agent investigar</code>. <code>/agent off</code> vuelve al normal.</p>
+
+<h2 id="paralelo">Varios a la vez</h2>
+<p>Por defecto trabajan de uno en uno. Si tu servidor aguanta más, súbelo:</p>
+```terminal
+stratum config set agents.maxConcurrency 2
+```
+
+<h2 id="skill">Escribir una skill</h2>
+<p>Si te encuentras explicando lo mismo una y otra vez, conviértelo en una skill:</p>
+```.stratum/skills/publicar/SKILL.md
+---
+name: publicar
+description: Úsala cuando el usuario pida publicar una versión.
+---
+1. Ejecuta los tests. Si alguno falla, para y dilo.
+2. Actualiza CHANGELOG.md con lo que cambia para quien lo usa.
+3. Sube la versión en package.json.
+4. Enseña el resumen y espera confirmación antes de crear el tag.
+```
+<p>Stratum solo ve el nombre y la descripción hasta que la necesita. Escribe pasos concretos y lo que no sabría por sí mismo; la teoría sobra.</p>
+```terminal
+stratum skills list
+```
+<p>Una skill nueva se carga en la siguiente sesión.</p>

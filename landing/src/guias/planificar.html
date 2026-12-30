@@ -1,0 +1,34 @@
+<!--{"description": "Usar el modo plan de Stratum CLI: investigar sin tocar nada, revisar los pasos y ejecutarlos."}-->
+<p class="intro">Para un cambio que toca muchos archivos, pide primero un plan. Stratum investiga sin modificar nada, te enseña los pasos y no empieza hasta que los apruebas.</p>
+
+<h2 id="pedir">1. Pide el plan</h2>
+```stratum chat
+/plan migra los console.log de los comandos a src/logging
+```
+<p>O directamente desde la terminal:</p>
+```terminal
+stratum run --plan "Refactoriza el módulo de autenticación"
+```
+
+<h2 id="leer">2. Léelo antes de aprobar</h2>
+<p>Fíjate en tres cosas:</p>
+<ul>
+<li><b>Qué archivos toca.</b> Si aparece alguno que no esperabas, pregunta por qué.</li>
+<li><b>Cómo se comprueba.</b> Un buen plan acaba con los tests u otra forma de verificarlo.</li>
+<li><b>Qué da por hecho.</b> Es el momento de corregir un malentendido.</li>
+</ul>
+<p>Pulsa <kbd>Enter</kbd> para aprobar, <kbd>d</kbd> para ver el detalle o <kbd>n</kbd> para rechazarlo.</p>
+
+<h2 id="seguir">3. Sigue la ejecución</h2>
+<p>Los pasos se marcan según se completan. Aprobar el plan no levanta las guardas: lo destructivo se sigue confirmando.</p>
+
+<h2 id="solo-lectura">Si solo quieres que mire</h2>
+<p>El modo de solo lectura no deja escribir archivos y solo admite comandos que no cambian nada. Es útil para revisar un proyecto que no conoces:</p>
+```terminal
+stratum chat --read-only
+stratum run --read-only "Busca código que ya no se use"
+```
+<p>Dentro del chat se activa con <code>/readonly</code>.</p>
+
+<h2 id="obligatorio">Hacerlo obligatorio</h2>
+<p>En producción puedes exigir un plan antes de cualquier cambio. Se explica en <a href="./produccion.html">Proteger producción</a>.</p>

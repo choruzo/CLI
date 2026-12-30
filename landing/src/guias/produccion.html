@@ -1,0 +1,49 @@
+<!--{"description": "Definir entornos en Stratum para que producción exija confirmación y plan, y el laboratorio no moleste."}-->
+<p class="intro">No todas las máquinas merecen el mismo cuidado. Con los entornos dices cuáles son producción y Stratum se vuelve más estricto solo ahí.</p>
+<ul class="facts"><li><b>Necesitas</b> al menos un <a href="./ssh.html">servidor conectado</a></li></ul>
+
+<h2 id="definir">1. Define tus entornos</h2>
+<p>Cada entorno agrupa máquinas por su alias. El asterisco vale por cualquier texto:</p>
+```~/.stratum/.stratumrc.json
+{
+  "environments": {
+    "prod": {
+      "match": ["ssh:prod-*"],
+      "tier": "production",
+      "requirePlan": true
+    },
+    "staging": { "match": ["ssh:stg-*"], "tier": "staging" },
+    "lab":     { "match": ["ssh:dev-*"], "policy": "allow" }
+  }
+}
+```
+<p>Si una máquina encaja en varios, manda el más crítico.</p>
+
+<h2 id="niveles">2. Decide cuánto pregunta cada uno</h2>
+<div class="tscroll"><table class="dtable">
+<thead><tr><th>Opción</th><th>Qué hace</th></tr></thead>
+<tbody>
+<tr><td><code>policy: "allow"</code></td><td>No añade confirmaciones. Para máquinas de pruebas</td></tr>
+<tr><td><code>policy: "ask"</code></td><td>Pregunta antes de cambiar algo</td></tr>
+<tr><td><code>policy: "confirm-always"</code></td><td>Pregunta siempre, aunque hayas permitido todo en la sesión o uses <code>--allow-destructive</code></td></tr>
+<tr><td><code>requirePlan: true</code></td><td>Exige un plan aprobado antes de cambiar nada</td></tr>
+<tr><td><code>readOnly: true</code></td><td>No deja cambiar nada</td></tr>
+</tbody></table></div>
+<p>Si no pones <code>policy</code>, se elige según el <code>tier</code>.</p>
+<div class="callout"><b>Leer no pregunta.</b> Los entornos solo afectan a lo que cambia algo, así que puedes consultar logs en producción sin interrupciones. Si quieres confirmar también las lecturas, usa <code>confirmAll</code> en esa máquina.</div>
+
+<h2 id="comprobar">3. Comprueba que se aplica</h2>
+```stratum chat
+/env
+```
+<p>Enseña los entornos definidos. Mientras trabajas en uno, su nombre aparece en la barra de estado.</p>
+
+<h2 id="limitar">Limitar la sesión entera</h2>
+<p>Para una revisión en la que nada debe cambiar, combina el perfil de infraestructura con el modo de solo lectura:</p>
+```terminal
+stratum chat --infra --read-only
+```
+<p><code>--infra</code> quita las herramientas de edición de código. Con solo lectura, además, se rechaza cualquier comando que no sea de consulta.</p>
+
+<h2 id="cuenta">Y en el servidor</h2>
+<p>Estas reglas evitan descuidos, pero no sustituyen a los permisos del sistema. Si puedes, conecta a Stratum con una cuenta que solo tenga acceso a lo que necesita.</p>

@@ -1,0 +1,45 @@
+<!--{"description": "Abrir y entender la traza de una sesión de Stratum: llamadas al modelo, herramientas, tiempos y caché."}-->
+<p class="intro">Cada sesión deja una traza de todo lo que hizo el agente. Sirve para entender por qué tomó una decisión, en qué se fue el tiempo o qué se bloqueó.</p>
+
+<h2 id="abrir">Ábrela</h2>
+<p>Desde el chat, con la sesión en curso:</p>
+```stratum chat
+/auditor
+```
+<p>O una sesión pasada, desde la terminal:</p>
+```terminal
+stratum auditor          # la última
+stratum auditor list
+stratum auditor <id>
+```
+<p>Se abre en el navegador y se actualiza sola. En Desktop, el panel se muestra con <kbd>Ctrl+J</kbd>.</p>
+<figure><button class="shot tall" type="button"><img src="../assets/trayectoria/cli-2-modelo-resumen.png" alt="Visor de traza: tres carriles con los pasos de la sesión y, debajo, el detalle de una llamada al modelo" loading="lazy" /></button><figcaption>Una sesión real: dos turnos y dos herramientas a la vez.</figcaption></figure>
+
+<h2 id="leer">Lee los tres carriles</h2>
+<ul>
+<li><b>Entrada</b>: tus mensajes, las instrucciones y lo que añade Stratum.</li>
+<li><b>Modelo</b>: cada llamada, con la espera hasta la primera palabra y el tiempo que tarda en escribir.</li>
+<li><b>Herramientas</b>: lo que ejecutó, incluidos los subagentes.</li>
+</ul>
+<p>Pulsa un paso para ver sus argumentos, su salida y los tokens.</p>
+<figure><button class="shot tall" type="button"><img src="../assets/trayectoria/cli-3-modelo-vista-previa.png" alt="Detalle de una llamada al modelo con su razonamiento y las herramientas que pidió" loading="lazy" /></button><figcaption>El razonamiento de una llamada y las herramientas que pidió.</figcaption></figure>
+
+<h2 id="buscar">Qué mirar según el problema</h2>
+<div class="tscroll"><table class="dtable">
+<thead><tr><th>Si…</th><th>Mira</th></tr></thead>
+<tbody>
+<tr><td>Tarda mucho</td><td>El carril del modelo. Una espera larga antes de escribir suele ser contexto que no se aprovecha de la caché</td></tr>
+<tr><td>No hizo lo que pediste</td><td>La entrada de esa llamada: qué sabía en ese momento</td></tr>
+<tr><td>Se saltó un paso</td><td>Las herramientas bloqueadas, con el motivo</td></tr>
+<tr><td>Pone <code>n/d</code></td><td>Tu servidor no informa de ese dato. Stratum no lo estima</td></tr>
+</tbody></table></div>
+
+<h2 id="privacidad">Quién puede verla</h2>
+<p>Solo tú. El visor escucha en tu equipo, con una dirección que lleva una clave aleatoria, y no puede dar órdenes al agente. Los secretos que se reconocen se tapan antes de guardarla.</p>
+<p>Las trazas están en <code>~/.stratum/traces/</code> durante 30 días. El plazo se cambia con <code>trace.retentionDays</code> y se desactivan con <code>trace.enabled</code>.</p>
+
+<h2 id="estadisticas">Ver el conjunto</h2>
+```terminal
+stratum stats --days 7
+```
+<p>Resume tus sesiones recientes: herramientas, modelos y tokens. Se calcula en tu equipo y no se envía nada.</p>

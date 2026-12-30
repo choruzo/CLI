@@ -1,0 +1,25 @@
+<!--{"page":"guias","title":"Guías · Stratum","description":"Guías de Stratum: instalar, conectar un modelo, trabajar con servidores, y sacar partido a Desktop y a Dot."}-->
+    <header class="hero doc-hero">
+      <div class="wrap">
+        <h1 class="cmd doc-title">man stratum</h1>
+        <p class="lede">Cada guía resuelve una cosa, de principio a fin.</p>
+        <label class="find">
+          <span class="p">grep</span>
+          <input id="guide-search" type="search" placeholder="ssh, ollama, producción…" aria-label="Buscar en las guías" />
+        </label>
+        <p class="find-count" id="guide-count" role="status"></p>
+      </div>
+    </header>
+
+    <main id="main" class="wrap">
+      <section id="tasks" class="tasks" aria-labelledby="h-tasks">
+        <h2 id="h-tasks">¿Qué quieres hacer?</h2>
+        <div class="rows">
+        {{tareas}}
+        </div>
+      </section>
+      <div class="hub">
+      {{guias}}
+      </div>
+    </main>
+

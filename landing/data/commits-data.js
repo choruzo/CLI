@@ -1,8 +1,98 @@
 window.__STRATUM_COMMITS__ = {
-  "generatedAt": "2026-12-27T19:27:47.6984969+01:00",
+  "generatedAt": "2026-12-30T15:25:08.7946357+01:00",
   "repository": "choruzo/CLI",
   "branch": "main",
   "commits": [
+    {
+      "sha": "155ca186c1403e793da950755feada047fbc2b25",
+      "date": "2026-12-29T22:20:44+01:00",
+      "author": "Javi_1",
+      "subject": "feat(infra): aplica la memoria de incidentes al diagnóstico (19.7)",
+      "add": 3807,
+      "del": 88,
+      "files": 28
+    },
+    {
+      "sha": "58671d8c4a3734300e4fd913b91f76cf3ec4114b",
+      "date": "2026-12-29T17:13:02+01:00",
+      "author": "Javi_1",
+      "subject": "feat(infra): añade seguimiento reanudable y memoria de intervenciones (19.6)",
+      "add": 4081,
+      "del": 273,
+      "files": 36
+    },
+    {
+      "sha": "764662f4c5b9ef1996ed6bdf9821b0cf277faf3f",
+      "date": "2026-12-29T15:05:47+01:00",
+      "author": "Javi_1",
+      "subject": "feat(infra): verifica servicios, pods y Docker por SSH y registra recaídas",
+      "add": 3464,
+      "del": 359,
+      "files": 38
+    },
+    {
+      "sha": "e1de887705e49b1c1dbf14dc83bdf027027af86a",
+      "date": "2026-12-29T13:52:55+01:00",
+      "author": "Javi_1",
+      "subject": "feat(infra): adapta el diagnóstico y verifica la recuperación en Docker",
+      "add": 2402,
+      "del": 33,
+      "files": 29
+    },
+    {
+      "sha": "10385ceaf1633808a94d0369130ccc996ae921f3",
+      "date": "2026-12-29T12:23:07+01:00",
+      "author": "Javi_1",
+      "subject": "feat(infra): correlaciona incidentes entre servidores y propone planes reversibles",
+      "add": 2986,
+      "del": 59,
+      "files": 30
+    },
+    {
+      "sha": "6eda8b400029398d5fe5bf290565ffee4daf2ae7",
+      "date": "2026-12-29T10:53:30+01:00",
+      "author": "Javi_1",
+      "subject": "feat(infra): diagnostica varias causas en paralelo y revisa el post mortem",
+      "add": 3664,
+      "del": 182,
+      "files": 38
+    },
+    {
+      "sha": "a34bbea3e878531ef1974645b8ef346545eaaa38",
+      "date": "2026-12-29T09:19:43+01:00",
+      "author": "Javi_1",
+      "subject": "feat(infra): amplía el diagnóstico autónomo en solo lectura y los informes post mortem",
+      "add": 4701,
+      "del": 123,
+      "files": 44
+    },
+    {
+      "sha": "4ef902a14e321ec853b39d83d56da2a1dac88346",
+      "date": "2026-12-28T18:16:07+01:00",
+      "author": "Javi_1",
+      "subject": "feat(infra): añade observación local y SSH y diagnóstico de incidentes en solo lectura",
+      "add": 5450,
+      "del": 71,
+      "files": 52
+    },
+    {
+      "sha": "6b40fb8a15a59a1ede9e8649f97a30e7f1643b5a",
+      "date": "2026-12-27T19:40:18+01:00",
+      "author": "Javi_1",
+      "subject": "docs(landing): actualiza descargas y guías de CLI 0.22.0 y Desktop 0.14.0",
+      "add": 213,
+      "del": 186,
+      "files": 7
+    },
+    {
+      "sha": "8a04d1687935b55adb6b977e0d1f2f4fb16168af",
+      "date": "2026-12-27T19:31:26+01:00",
+      "author": "Javi_1",
+      "subject": "style(desktop): ordena el módulo de conectores con rustfmt",
+      "add": 1,
+      "del": 1,
+      "files": 1
+    },
     {
       "sha": "02527047dcc66679e04a8593336c00a59dc7d1e0",
       "date": "2026-12-27T19:25:15+01:00",
@@ -4411,96 +4501,6 @@ window.__STRATUM_COMMITS__ = {
       "subject": "feat: capture stderr from MCP server to improve UI cleanliness and diagnostics",
       "add": 26,
       "del": 0,
-      "files": 1
-    },
-    {
-      "sha": "9771436b6a088bd18eb925f4d22bc06c0d59e9f4",
-      "date": "2026-06-17T20:34:58+02:00",
-      "author": "Javi_1",
-      "subject": "feat: enhance decision memory with indexing and error handling",
-      "add": 1119,
-      "del": 23,
-      "files": 5
-    },
-    {
-      "sha": "45d5ed75cd611d73b1484d1bc4f37af5763fa6d6",
-      "date": "2026-06-17T17:12:27+02:00",
-      "author": "jmartinb",
-      "subject": "feat: enhance McpServerSchema validation and ensure command presence when package is absent",
-      "add": 26,
-      "del": 19,
-      "files": 2
-    },
-    {
-      "sha": "54c3b0d068f9dae3d0188791dc3ebf5f9d826a94",
-      "date": "2026-06-17T10:03:02+02:00",
-      "author": "Javi_1",
-      "subject": "feat: update embedding configuration with new parameters for enhanced performance",
-      "add": 9,
-      "del": 0,
-      "files": 1
-    },
-    {
-      "sha": "259c3a731931c15357dcd774e6eda0847fb14f1d",
-      "date": "2026-06-16T20:45:11+02:00",
-      "author": "Javi_1",
-      "subject": "Actualiza la documentación de los módulos `memory`, `providers` y `tools` para reflejar los cambios en los hitos y la implementación. Se completa el Hito 5 con la integración de `DecisionStore`, `EmbeddingService` y `VectorStore`. Se añaden nuevas herramientas y funcionalidades en el módulo `tools`, incluyendo mejoras en la gestión de MCP. Se ajustan las fechas y se detallan las nuevas características y comandos en el roadmap.",
-      "add": 628,
-      "del": 385,
-      "files": 10
-    },
-    {
-      "sha": "1ed9b63d6663ba313dece68d71f08edb0d0427d3",
-      "date": "2026-06-16T18:28:46+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add UI enhancements for memory commands and visual indicators",
-      "add": 472,
-      "del": 0,
-      "files": 3
-    },
-    {
-      "sha": "d41ee772df54fc56dfa8ab2bf6cc11a9c34fce0a",
-      "date": "2026-06-16T18:12:27+02:00",
-      "author": "Javi_1",
-      "subject": "feat: enhance memory management with new commands and retrieval features",
-      "add": 171,
-      "del": 1,
-      "files": 9
-    },
-    {
-      "sha": "64e85d2197eec70e2b3a32b4141f698752912622",
-      "date": "2026-06-16T18:09:25+02:00",
-      "author": "Javi_1",
-      "subject": "Remove obsolete test files and configuration for MCP tools and CLI build",
-      "add": 0,
-      "del": 1044,
-      "files": 6
-    },
-    {
-      "sha": "389313223fd4d93542ea6049b75cdc4bbd5cf26c",
-      "date": "2026-06-16T17:50:55+02:00",
-      "author": "Javi_1",
-      "subject": "feat: add recall_decisions tool for retrieving past technical decisions",
-      "add": 52,
-      "del": 0,
-      "files": 1
-    },
-    {
-      "sha": "33ade0748c5ce92e58e0eb78005684ed49e2c179",
-      "date": "2026-06-16T17:50:42+02:00",
-      "author": "Javi_1",
-      "subject": "feat(mcp): implement McpManager and related tools with comprehensive tests",
-      "add": 3034,
-      "del": 132,
-      "files": 29
-    },
-    {
-      "sha": "6be3e749ef2dc03621e27593927dee3a57a88bf5",
-      "date": "2026-06-16T17:08:34+02:00",
-      "author": "Javi_1",
-      "subject": "feat: update milestone for MCP Client integration and tool registration",
-      "add": 5,
-      "del": 5,
       "files": 1
     }
   ],

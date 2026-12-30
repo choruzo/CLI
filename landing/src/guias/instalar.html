@@ -1,0 +1,72 @@
+<!--{"description": "Instalar Stratum CLI y Desktop en Windows, Linux y macOS con el instalador, con npm o desde el código."}-->
+<p class="intro">Al terminar tendrás el comando <code>stratum</code> y, si quieres, un modelo ya conectado. El instalador hace las dos cosas.</p>
+<ul class="facts"><li><b>Necesitas</b> Node.js 22 o superior; el instalador lo ofrece si falta</li><li><b>Sirve en</b> Windows, Linux y macOS</li></ul>
+
+<h2 id="instalador">1. Lanza el instalador</h2>
+```Linux y macOS
+curl -fsSL https://taskplatform.pro/install.sh | sh
+```
+```Windows (PowerShell)
+irm https://taskplatform.pro/install.ps1 | iex
+```
+<p>Instala la CLI desde npm y te pregunta qué modelo quieres usar. Lo que contestes queda en <code>~/.stratum/.stratumrc.json</code>, que también usan Desktop y Dot. Si ya tenías ese archivo, no lo toca.</p>
+<p>Puedes <a href="https://github.com/choruzo/CLI/tree/main/install" target="_blank" rel="noreferrer">leer los dos scripts ↗</a> antes de ejecutarlos.</p>
+
+<h2 id="comprobar">2. Comprueba que está</h2>
+```terminal
+stratum --version
+stratum provider list
+```
+<p>El segundo comando dice si el modelo responde. Si aún no has conectado ninguno, sigue con <a href="./conectar-un-modelo.html">Conectar un modelo</a>.</p>
+
+<h2 id="npm">Si prefieres npm</h2>
+```terminal
+npm install -g stratum-cli
+```
+<p>Para probarlo sin instalar nada, usa <code>npx stratum-cli chat</code>.</p>
+
+<h2 id="actualizar">Actualizar</h2>
+<p>Vuelve a lanzar el instalador, o usa npm:</p>
+```terminal
+npm install -g stratum-cli@latest
+```
+
+<h2 id="opciones">Instalar sin preguntas</h2>
+<p>El instalador admite opciones para dejarlo todo hecho de una vez. Este ejemplo instala la CLI y Desktop, y conecta Ollama:</p>
+```Linux y macOS
+curl -fsSL https://taskplatform.pro/install.sh | sh -s -- \
+  --desktop --yes --base-url http://localhost:11434/v1 --provider ollama
+```
+```Windows (PowerShell)
+& ([scriptblock]::Create((irm https://taskplatform.pro/install.ps1))) `
+  -Desktop -Yes -BaseUrl http://localhost:11434/v1 -Provider ollama
+```
+<div class="tscroll">
+<table class="dtable">
+  <thead><tr><th>Linux / macOS</th><th>Windows</th><th>Qué hace</th></tr></thead>
+  <tbody>
+    <tr><td><code>--desktop</code></td><td><code>-Desktop</code></td><td>Instala también Stratum Desktop y verifica su SHA-256</td></tr>
+    <tr><td><code>--no-cli</code></td><td><code>-NoCli</code></td><td>No instala la CLI</td></tr>
+    <tr><td><code>--channel beta</code></td><td><code>-Channel beta</code></td><td>Canal beta en vez del estable</td></tr>
+    <tr><td><code>--version</code>, <code>--desktop-version</code></td><td><code>-Version</code>, <code>-DesktopVersion</code></td><td>Una versión concreta</td></tr>
+    <tr><td><code>--base-url</code>, <code>--provider</code>, <code>--model</code></td><td><code>-BaseUrl</code>, <code>-Provider</code>, <code>-Model</code></td><td>Da de alta el provider en la configuración global y lo deja activo</td></tr>
+    <tr><td><code>--api-key-env VAR</code></td><td><code>-ApiKeyEnv VAR</code></td><td>La key se guarda como <code>${VAR}</code></td></tr>
+    <tr><td><code>--api-key</code></td><td><code>-ApiKey</code></td><td>Key literal: queda en claro en el fichero</td></tr>
+    <tr><td><code>--config ruta|url</code></td><td><code>-Config</code></td><td>Instala un <code>.stratumrc.json</code> ya preparado, con copia del anterior</td></tr>
+    <tr><td><code>--no-config</code></td><td><code>-NoConfig</code></td><td>No pregunta ni toca la configuración</td></tr>
+    <tr><td><code>--yes</code></td><td><code>-Yes</code></td><td>No pregunta nada</td></tr>
+    <tr><td><code>--dry-run</code></td><td><code>-DryRun</code></td><td>Muestra lo que haría sin hacerlo</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Cada opción tiene también su variable de entorno <code>STRATUM_INSTALL_*</code>.</p>
+
+<h2 id="codigo">Desde el código fuente</h2>
+```terminal
+git clone https://github.com/choruzo/CLI.git
+cd CLI/stratum-cli
+npm install
+npm run build
+npm link
+```
+<div class="callout"><b>¿Falla alguna dependencia opcional?</b> La búsqueda en la memoria usa módulos nativos. Si no se pueden compilar, Stratum funciona igual con una búsqueda más sencilla y no pierdes nada de lo guardado.</div>

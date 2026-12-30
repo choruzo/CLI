@@ -1,0 +1,73 @@
+<!--{"description": "Programar rutinas del asistente de Dot, conectar Telegram y activar conectores como Home Assistant o Google."}-->
+<p class="intro">Con el asistente en marcha, puedes darle acceso a tus servicios, hablar con él desde el móvil y encargarle cosas que se repiten.</p>
+<ul class="facts"><li><b>Necesitas</b> el <a href="./asistente.html">asistente en marcha</a> y la clave de aprobación</li></ul>
+
+<h2 id="conectores">Activar un conector</h2>
+```terminal
+stratum connectors list
+```
+<p>Hay para el tiempo (Open-Meteo y AEMET), el transporte (Renfe y Madrid), Home Assistant, Google, Google Drive y Grocy. Los del tiempo y el transporte no piden nada:</p>
+```terminal
+stratum connectors enable renfe
+```
+<p>Los que necesitan una clave se configuran antes, siempre en la terminal:</p>
+```terminal
+stratum connectors setup home-assistant
+stratum connectors enable home-assistant
+```
+<p>También puedes activarlos desde Dot. Corren en una caja aparte, a la que el asistente no tiene acceso, así que no puede ver tus claves. Lo que cambia algo, como encender una luz, se confirma.</p>
+<h3>Google</h3>
+<p>Necesitas un cliente OAuth propio, de tipo «App de escritorio», creado en Google Cloud. Descarga su JSON y pásalo así:</p>
+```terminal
+stratum connectors setup google --client-file cliente.json
+```
+<p>Lee el correo y prepara borradores, pero nunca envía. También maneja tareas y calendario.</p>
+
+<h2 id="telegram">Hablar por Telegram</h2>
+<ol>
+<li>En Telegram, crea un bot con <b>@BotFather</b> y copia su token.</li>
+<li>Guárdalo en Stratum. No se verá al pegarlo:
+```terminal
+stratum channels telegram setup
+```
+</li>
+<li>Empareja tu chat y sigue las instrucciones:
+```terminal
+stratum channels telegram pair
+```
+</li>
+</ol>
+<p>Es la misma conversación que en Dot. También te llegan las aprobaciones, con botones; las más delicadas solo se pueden aprobar en Dot. A quien no esté emparejado, el bot no le contesta.</p>
+
+<h2 id="rutinas">Crear una rutina</h2>
+<p>Lo más fácil es pedirla en el chat:</p>
+```Dot
+Todos los días laborables a las 8, dime el tiempo que va a hacer
+y si hay retrasos en mi línea de Cercanías.
+```
+<p>El asistente la propone y no existe hasta que la apruebas. También puedes crearla tú:</p>
+```terminal
+stratum routines add --name "Buenos días" --schedule "0 8 * * 1-5" \
+  --prompt "Dime el tiempo de hoy y los avisos de Cercanías."
+stratum routines list
+stratum routines run "Buenos días"
+```
+<p>El horario puede ser un intervalo, como <code>30m</code> o <code>2h</code>, o una expresión cron. Si el equipo estaba apagado a esa hora, esa vez se pierde.</p>
+
+<h2 id="vigilantes">Que te avise cuando algo cambie</h2>
+<p>Un vigilante comprueba un dato cada cierto tiempo sin usar el modelo, y solo te molesta si se cumple la condición. Pídelo igual, en el chat:</p>
+```Dot
+Avísame si la puerta del garaje lleva más de 10 minutos abierta.
+```
+<p>Con <code>stratum watches checks</code> ves qué se puede vigilar con tus conectores.</p>
+
+<h2 id="recordatorios">Recordatorios</h2>
+<p>«Recuérdame mañana a las 10 llamar al taller». Te avisa en Dot y en Telegram. Tus recordatorios, rutinas y vigilantes están juntos en <b>Today</b>.</p>
+
+<h2 id="voz">Notas de voz</h2>
+<p>Se transcriben en tu equipo. Hay que descargar el modelo una vez, y ocupa unos 4 GB:</p>
+```terminal
+stratum voice download
+stratum config set voice.enabled true --global
+```
+<p>En Dot, mantén <kbd>Ctrl+Alt+D</kbd>, habla y suelta: el texto queda en el campo para que lo revises. En Telegram, manda una nota de voz normal.</p>

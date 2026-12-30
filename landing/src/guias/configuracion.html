@@ -1,0 +1,68 @@
+<!--{"description": "Dónde vive la configuración de Stratum, cómo cambiarla y qué controla cada sección de .stratumrc.json."}-->
+<p class="intro">Todo se guarda en un archivo JSON. Puedes cambiarlo con comandos, con un menú o a mano.</p>
+
+<h2 id="donde">Dónde está</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Fichero</th><th>Alcance</th></tr></thead>
+    <tbody>
+      <tr><td><code>~/.stratum/.stratumrc.json</code></td><td>Global: vale para todos los proyectos y es la que usa Desktop</td></tr>
+      <tr><td><code>./.stratumrc.json</code></td><td>Proyecto: se fusiona sobre la global y gana en caso de conflicto</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="cambiar">Cambiar algo</h2>
+```terminal
+stratum config                                      # menú interactivo
+stratum config get provider.default
+stratum config set agents.maxConcurrency 2
+stratum config set box.enabled true --global        # solo en el archivo global
+stratum config unset agents.maxConcurrency --global # vuelve al valor por defecto
+```
+<p>Los comandos comprueban el valor antes de guardarlo. Si editas a mano y hay un error, Stratum te dice el archivo y la clave al arrancar.</p>
+
+<h2 id="minimo">El archivo más pequeño</h2>
+```~/.stratum/.stratumrc.json
+{
+  "provider": {
+    "default": "local-ollama",
+    "providers": {
+      "local-ollama": {
+        "type": "openai-compatible",
+        "baseUrl": "http://localhost:11434/v1",
+        "apiKey": "ollama",
+        "model": "qwen3.5:9b"
+      }
+    }
+  }
+}
+```
+<p>Para no escribir una clave, usa el nombre de una variable de entorno: <code>"apiKey": "${OPENAI_API_KEY}"</code>. Se lee en cada arranque.</p>
+
+<h2 id="secciones">Qué hay en cada sección</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Sección</th><th>Qué controla</th></tr></thead>
+    <tbody>
+      <tr><td><code>provider</code></td><td>Providers, modelo por defecto, timeouts. El orden decide cuál se prueba si falla el activo</td></tr>
+      <tr><td><code>memory</code></td><td>Rutas de <code>STRATUM.md</code>, decisiones e índice semántico; extracción automática</td></tr>
+      <tr><td><code>tools</code></td><td>Confirmaciones, comandos vigilados, búsqueda web, auditoría, redacción de secretos, <code>testCommand</code></td></tr>
+      <tr><td><code>mcp</code></td><td>Servidores MCP y modo de arranque (<code>lazy</code> / <code>eager</code>)</td></tr>
+      <tr><td><code>agents</code></td><td>Perfil por defecto y subagentes en paralelo (<code>maxConcurrency</code>)</td></tr>
+      <tr><td><code>ssh</code></td><td><a href="./ssh.html">Servidores remotos</a></td></tr>
+      <tr><td><code>environments</code></td><td><a href="./produccion.html">Reglas por entorno</a></td></tr>
+      <tr><td><code>session</code></td><td>Perfil de sesión (<code>auto</code>, <code>code</code>, <code>infra</code>, <code>full</code>) y retención de planes</td></tr>
+      <tr><td><code>logging</code></td><td>Nivel y fichero de logs</td></tr>
+      <tr><td><code>desktop</code></td><td>Preferencias de Stratum Desktop</td></tr>
+      <tr><td><code>box</code></td><td>La caja del asistente. Solo en la configuración global</td></tr>
+      <tr><td><code>voice</code></td><td>Notas de voz. Solo en la configuración global</td></tr>
+      <tr><td><code>trace</code></td><td>La <a href="./traza.html">traza</a> de cada sesión y cuánto se conserva</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>El <a href="https://github.com/choruzo/CLI/blob/main/stratum-cli/.stratumrc.json.example" target="_blank" rel="noreferrer">archivo de ejemplo ↗</a> tiene todas las claves.</p>
+
+<h2 id="memoria">Memoria del proyecto</h2>
+<p><code>STRATUM.md</code>, en la raíz del proyecto, son las instrucciones que se cargan en cada sesión. Lo crea <code>stratum init</code> y puedes editarlo. Hay otro en <code>~/.stratum/STRATUM.md</code> para lo que vale en todos tus proyectos.</p>
+<p>Además, Stratum guarda decisiones sueltas, como «usamos pnpm», y las busca cuando vienen al caso. Se consultan y se borran con <code>stratum memory</code>.</p>

@@ -1,0 +1,67 @@
+<!--{"page":"inicio","title":"Stratum","description":"Stratum es un agente que trabaja en tu terminal, con tu modelo, y pide permiso para lo delicado. CLI, Desktop y Dot.","scripts":["js/inicio.js"]}-->
+    <header class="hero" id="top">
+      <div class="wrap">
+        <h1 class="logo" id="logo">STRATUM</h1>
+        <p class="pitch">Un agente que trabaja en tu terminal y pide permiso para lo delicado.</p>
+        <p class="lede">Con tu modelo, local o remoto: Ollama, llama.cpp, vLLM, LiteLLM u OpenAI.</p>
+        <div class="install">
+          <div class="install-box">
+            <span class="p" aria-hidden="true">❯</span>
+            <code id="install-cmd">curl -fsSL https://taskplatform.pro/install.sh | sh</code>
+            <button class="tbtn copy" id="install-copy" type="button" data-copy="curl -fsSL https://taskplatform.pro/install.sh | sh">⧉ copiar</button>
+          </div>
+          <a href="./guias/instalar.html" id="install-other">windows y npm</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="section" id="demo" aria-labelledby="h-demo">
+        <div class="wrap">
+          <h2 class="cmd" id="h-demo" data-cmd="stratum chat --demo">stratum chat --demo</h2>
+          <div class="term" id="term">
+            <div class="term-bar">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="term-title">stratum chat</span>
+              <button class="tbtn" id="demo-pause" type="button" aria-pressed="false">❚❚ pausa</button>
+            </div>
+            <div class="scenario-tabs" role="tablist" aria-label="Escenarios de la demo" id="scenario-tabs"></div>
+            <div class="term-body" id="term-body" role="log" aria-live="off" aria-label="Demo de Stratum" tabindex="0"></div>
+            <div class="term-status" id="term-status">
+              <span><span class="ok">●</span> litellm</span><span class="sep">│</span><span>qwen3.6-35b-a3b</span>
+              <span class="sb-mode" id="sb-mode"></span>
+              <span class="grow"></span>
+              <span>Σ <span id="sb-tokens">0</span></span><span class="sep">│</span><span>ctx <span class="ok" id="sb-ctx">4%</span></span>
+            </div>
+            <form class="term-input" id="term-form" autocomplete="off">
+              <label for="term-in" class="p">❯❯</label>
+              <input id="term-in" type="text" spellcheck="false" placeholder="escribe help" aria-label="Comando de la demo" />
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="h-apps">
+        <div class="wrap">
+          <h2 class="cmd" id="h-apps" data-cmd="ls apps/">ls apps/</h2>
+          <div class="rows">
+            <a class="row" href="./cli.html"><b>CLI</b><span>El agente en tu terminal, para código y servidores.</span><i>ver la CLI →</i></a>
+            <a class="row" href="./desktop.html"><b>Desktop</b><span>Conversaciones, archivos y proyectos en una ventana. Usa la CLI instalada.</span><i>ver Desktop →</i></a>
+            <a class="row" href="./dot.html"><b>Dot <span class="pre-tag">beta</span></b><span>Tu asistente del día a día: rutinas, documentos y aprobaciones.</span><i>ver Dot →</i></a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="h-man">
+        <div class="wrap">
+          <h2 class="cmd" id="h-man" data-cmd="man stratum">man stratum</h2>
+          <div class="rows">
+            <a class="row" href="./guias/instalar.html"><b>Primeros pasos</b><span>Instalar, conectar un modelo y lanzar la primera tarea.</span><i>leer →</i></a>
+            <a class="row" href="./guias/ssh.html"><b>Servidores</b><span>Conectar una máquina por SSH y proteger producción.</span><i>leer →</i></a>
+            <a class="row" href="./guias.html"><b>Todas las guías</b><span>CLI, Desktop, Dot y problemas frecuentes.</span><i>ver índice →</i></a>
+          </div>
+          <p class="latest">Última versión: CLI {{cli}}, {{fecha}}. {{resumen}} <a href="./novedades.html">Novedades</a></p>
+        </div>
+      </section>
+    </main>
+

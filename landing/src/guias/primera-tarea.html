@@ -1,0 +1,43 @@
+<!--{"description": "De una pregunta sobre tu proyecto a un cambio revisado con Stratum CLI, y cómo deshacerlo."}-->
+<p class="intro">Vas a abrir Stratum en un proyecto tuyo, preguntarle algo, pedirle un cambio pequeño y revisarlo. Si no te convence, lo deshaces.</p>
+<ul class="facts"><li><b>Necesitas</b> un <a href="./conectar-un-modelo.html">modelo conectado</a> y un proyecto con git</li></ul>
+
+<h2 id="presentar">1. Preséntale el proyecto</h2>
+```terminal
+cd mi-proyecto
+stratum init
+```
+<p>Recorre el código y escribe <code>STRATUM.md</code>: qué es el proyecto, cómo se prueba y qué normas sigue. Se carga en cada sesión, así que merece la pena leerlo y corregir lo que no sea cierto.</p>
+
+<h2 id="preguntar">2. Pregunta algo</h2>
+```terminal
+stratum chat
+```
+<p>Empieza por algo que sepas contestar tú. Así ves cómo trabaja y si el modelo da la talla:</p>
+```stratum chat
+¿Dónde se valida la configuración y qué pasa si falta una clave?
+```
+<p>Verás qué archivos lee antes de responder. Con <kbd>Tab</kbd> recorres esos pasos y con <kbd>Space</kbd> abres uno. Para hablar de un archivo concreto, nómbralo con <code>@</code>: <code>Revisa @src/main.ts</code>.</p>
+
+<h2 id="pedir">3. Pide un cambio pequeño</h2>
+```stratum chat
+Añade un mensaje de error claro cuando falte la clave y un test que lo compruebe.
+```
+<p>Di también cómo se comprueba, como aquí con el test. Si quieres corregirlo a mitad de camino, escribe sin más: tu mensaje le llega en cuanto acabe el paso en curso.</p>
+
+<h2 id="revisar">4. Revisa lo que ha hecho</h2>
+```stratum chat
+/changes
+```
+<p>Muestra los archivos cambiados y cuántas líneas. Para ver el detalle, usa <code>git diff</code> como siempre.</p>
+
+<h2 id="deshacer">5. Deshaz si no te convence</h2>
+<p><code>/undo</code> devuelve los archivos a como estaban antes del último turno, y te enseña la lista antes de hacerlo. Con <code>/rewind</code> eliges un turno anterior.</p>
+<div class="callout"><b>Qué se puede deshacer.</b> Solo archivos de un proyecto con git, durante siete días. No deshace lo que hayan provocado los comandos fuera de esos archivos, como una base de datos modificada.</div>
+
+<h2 id="sin-chat">Una tarea suelta, sin conversación</h2>
+<p>Para un encargo de una sola vez, o desde un script:</p>
+```terminal
+stratum run "Analiza ./src y resume la arquitectura"
+```
+<p>Si no hay nadie delante para contestar, por ejemplo en integración continua, las operaciones destructivas se deniegan.</p>

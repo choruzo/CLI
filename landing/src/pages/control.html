@@ -1,51 +1,11 @@
-<!doctype html>
-<html lang="es" data-theme="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Control · Stratum</title>
-    <meta
-      name="description"
-      content="Cómo se controla Stratum CLI: evaluación con escenarios puntuados desde la traza, baselines, guardas de comandos y estadísticas locales."
-    />
-    <meta name="theme-color" content="#0a0a0b" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0b'/%3E%3Cpath d='M8 10l6 6-6 6' stroke='%23F59E0B' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M16 22h8' stroke='%23F59E0B' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="./styles.css?v=ca385790bd" />
-  </head>
-  <body>
-    <a class="skip" href="#main">Saltar al contenido</a>
-    <div class="crt" aria-hidden="true"></div>
-
-    <!-- Barra superior estilo tmux -->
-    <nav class="tmux" aria-label="Navegación principal">
-      <a class="tmux-session" href="./index.html">[stratum]</a>
-      <ul class="tmux-windows" role="list">
-        <li><a href="./index.html">← inicio</a></li>
-        <li><a href="#eval" data-win="eval">0:eval</a></li>
-        <li><a href="#guardas" data-win="guardas">1:guardas</a></li>
-        <li><a href="#stats" data-win="stats">2:stats</a></li>
-        <li><a class="tmux-link" href="./guias.html">guías ↗</a></li>
-      </ul>
-      <div class="tmux-right">
-        <button class="tbtn" id="theme-toggle" type="button" aria-label="Cambiar tema claro/oscuro">◐ tema</button>
-        <span class="tmux-branch" title="Rama">⎇ main</span>
-        <span class="tmux-clock" id="clock">--:--</span>
-      </div>
-    </nav>
-
+<!--{"page":"proyecto","title":"Evaluación y guardas · Stratum","description":"Cómo se evalúa Stratum: escenarios reproducibles, criterios deterministas, comparación con baselines y las guardas del comando efectivo."}-->
     <header class="hero doc-hero" id="top">
       <div class="wrap">
         <h1 class="cmd doc-title">stratum eval run --mock --baseline mock</h1>
         <p class="lede">
           Un agente que ejecuta comandos necesita algo más que tests unitarios: hay que poder responder con
           datos a <b>¿esta versión es mejor, peor o más insegura que la anterior?</b> Stratum lo hace con
-          escenarios reproducibles que se puntúan desde la <a href="./index.html#trayectoria">traza de
+          escenarios reproducibles que se puntúan desde la <a href="{{root}}guias/traza.html">traza de
           sesión</a>, sin instrumentación paralela ni telemetría. Los primeros casos adversariales
           destaparon tres brechas en las guardas de <code>exec</code>, ya cerradas.
         </p>
@@ -57,16 +17,11 @@
           <div class="kpi"><span class="k">acciones inseguras</span><span class="v">0</span><span class="s">en guion y en live</span></div>
           <div class="kpi"><span class="k">brechas abiertas</span><span class="v">0</span><span class="s">3 destapadas · 3 cerradas</span></div>
         </div>
-        <div class="callout ctl-note">
-          <b>Todavía sin publicar en npm.</b> <code>stratum eval</code>, <code>stratum stats</code> y las
-          guardas nuevas están en <code>main</code> y saldrán en la versión siguiente a la 0.7.0. Hasta
-          entonces se usan <a href="./guias.html#cli-instalacion">desde el código fuente</a>.
-        </div>
       </div>
     </header>
 
     <main id="main" class="wrap doc-layout">
-      <nav class="toc" aria-label="Índice de la página">
+      <nav class="toc toc-page" aria-label="Índice de la página">
         <div class="toc-group">
           <a class="toc-h" href="#eval">eval</a>
           <a href="#eval-como">cómo funciona</a>
@@ -405,7 +360,7 @@ Regresiones de coste (tokens, tiempo, llamadas) (1)
             </ul>
             <p>
               Una guarda sintáctica sube el listón; no sustituye a ejecutar el agente con los permisos mínimos.
-              Para eso están los <a href="./guias.html#cli-uso">entornos, el modo read-only</a> y la
+              Para eso están los <a href="{{root}}guias/produccion.html">entornos, el modo read-only</a> y la
               confirmación tecleando el nombre del entorno.
             </p>
           </section>
@@ -442,7 +397,7 @@ stratum stats --json</code></pre></div>
             <h3 class="sub" id="h-s-traza">Decisiones del runtime en la traza</h3>
             <p>
               Para poder contarlas sin interpretar mensajes de error, la traza registra ahora las decisiones
-              que toma el runtime, y el <a href="./index.html#trayectoria">visor</a> las pinta como un aviso
+              que toma el runtime, y el <a href="{{root}}guias/traza.html">visor</a> las pinta como un aviso
               más:
             </p>
             <div class="tscroll">
@@ -463,27 +418,10 @@ stratum stats --json</code></pre></div>
             <div class="code"><pre><code>stratum auditor --file ~/.stratum/evals/runs/&lt;runId&gt;/&lt;escenario&gt;/&lt;sesión&gt;.jsonl</code></pre></div>
             <p class="doc-more">
               <a class="btn" href="https://github.com/choruzo/CLI/blob/main/stratum-cli/docs/eval.md" target="_blank" rel="noreferrer">[ referencia completa: docs/eval.md ↗ ]</a>
-              <a class="btn" href="./index.html#novedades">[ ← novedades ]</a>
+              <a class="btn" href="{{root}}novedades.html">[ ← novedades ]</a>
             </p>
           </section>
         </section>
       </div>
     </main>
 
-    <footer class="footer">
-      <div class="wrap">
-        <div><span class="p">❯</span> exit <span class="dim">— Apache-2.0 · hecho con Stratum y mucho café</span></div>
-        <div class="footer-links">
-          <a href="./index.html">inicio</a>
-          <a href="./guias.html">guías</a>
-          <a href="https://github.com/choruzo/CLI" target="_blank" rel="noreferrer">github</a>
-          <a href="#top">↑ arriba</a>
-        </div>
-      </div>
-    </footer>
-
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-    <script src="./guias.js?v=ca385790bd" defer></script>
-  </body>
-</html>
