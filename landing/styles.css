@@ -128,6 +128,11 @@ kbd { color: var(--accent); }
 .tmux-right { margin-left: auto; display: flex; gap: 12px; align-items: center; }
 .tmux .tbtn { color: inherit; border-color: rgba(0,0,0,0.35); }
 :root[data-theme="light"] .tmux .tbtn { border-color: rgba(255,255,255,0.5); }
+/* La barra es del color de acento: el realce general dejaría el texto invisible. */
+.tmux .tbtn:hover { background: #0a0a0b; border-color: #0a0a0b; color: var(--accent); text-decoration: none; }
+:root[data-theme="light"] .tmux .tbtn:hover { background: #fff; border-color: #fff; color: var(--accent); }
+.tmux :focus-visible { outline-color: #0a0a0b; }
+:root[data-theme="light"] .tmux :focus-visible { outline-color: #fff; }
 
 
 .tbtn {
