@@ -1,0 +1,102 @@
+<!--{"description": "Common errors in Stratum CLI, Desktop and Dot, and how to solve them."}-->
+<p class="intro">Look for the message or the symptom. If it's about the assistant, start with <code>stratum doctor</code>, which checks everything at once.</p>
+
+<h2 id="modelo">The model</h2>
+<details class="faq">
+  <summary>The provider doesn't respond or gives a 401</summary>
+  <p>
+    Check connectivity with <code>stratum provider list</code>. If the key was saved as
+    <code>${VAR}</code>, the variable has to exist in the environment you launch Stratum from;
+    if not, it is replaced with an empty value and you are warned on startup. The base URL must include <code>/v1</code>.
+  </p>
+</details>
+<details class="faq">
+  <summary><code>run</code> stops and lists several models</summary>
+  <p>
+    The provider has no model set and the server exposes more than one. Choose with
+    <code>--model &lt;id&gt;</code> or set it with <code>stratum provider models --set &lt;id&gt;</code>.
+  </p>
+</details>
+<details class="faq">
+  <summary>The agent loses track in long conversations</summary>
+  <p>
+    It is usually a wrongly declared context window. See the real usage with <code>/context</code> and
+    set <code>contextWindow</code> to the value you started the server with.
+  </p>
+</details>
+<details class="faq">
+  <summary>The status bar shows <code>Σ n/d</code></summary>
+  <p>
+    The server doesn't return token usage («n/d» means no data). Stratum doesn't estimate it: everything
+    else works the same and limits are controlled by iterations and time.
+  </p>
+</details>
+
+<h2 id="cli">The CLI and servers</h2>
+<details class="faq">
+  <summary>“Config error” on startup</summary>
+  <p>
+    The message gives the file, the line and the key that fails. If it's a JSON error, check commas
+    and quotes; if it's a validation error, compare the key with the
+    <a href="https://github.com/choruzo/CLI/blob/main/stratum-cli/.stratumrc.json.example" target="_blank" rel="noreferrer">example ↗</a>.
+    Remember that the project file is merged over the global one.
+  </p>
+</details>
+<details class="faq">
+  <summary>An SSH connection is aborted because of the server's fingerprint</summary>
+  <p>
+    The saved key doesn't match the one the server presents. If the host was reinstalled, trust
+    the new one with <code>stratum ssh trust &lt;alias&gt; --force</code>. If you weren't expecting the
+    change, don't accept it.
+  </p>
+</details>
+<details class="faq">
+  <summary>A task in a script doesn't do its job</summary>
+  <p>With nobody to answer, destructive actions are denied. See <a href="./permisos.html#sin-nadie">what options you have</a>.</p>
+</details>
+
+<h2 id="desktop">Desktop</h2>
+<details class="faq">
+  <summary>Desktop: the agent won't start</summary>
+  <p>
+    The failure screen shows the reason and the last lines of the log, with «Reintentar» (retry) and
+    «Ver logs» (see logs). If it's a configuration problem, «Abrir ajustes» (open settings) lets you fix
+    it without leaving.
+  </p>
+</details>
+<details class="faq">
+  <summary>Desktop on Linux: the global shortcut doesn't work</summary>
+  <p>
+    The global shortcut needs X11 (or XWayland). In a native Wayland session registration fails and
+    Settings → System («Ajustes → Sistema») says so. If another application already uses the
+    combination, choose a different one.
+  </p>
+</details>
+<details class="faq">
+  <summary>Desktop: a conversation's files appear as «caducado» (expired)</summary>
+  <p>
+    The retention period for deletion has passed. The text of the conversation is still there, but the
+    files can't be recovered; attach them again.
+  </p>
+</details>
+
+<h2 id="dot">Dot</h2>
+<details class="faq">
+  <summary>Dot can't find the CLI</summary>
+  <p>It needs the <code>stratum</code> command to start the daemon. Install the CLI with <code>npm install -g stratum-cli</code> and press <b>Retry</b>.</p>
+</details>
+<details class="faq">
+  <summary>It warns that the daemon is older</summary>
+  <p>You updated the CLI with the daemon running. When there are no active tasks, run <code>stratum daemon stop</code> and then <code>stratum daemon start</code>.</p>
+</details>
+<details class="faq">
+  <summary>The assistant says it can't run anything</summary>
+  <p>Its box is stopped or not enabled. Check <code>stratum box status</code> and go over <a href="./asistente.html#caja">how to prepare it</a>. Podman or Docker has to be running.</p>
+</details>
+<details class="faq">
+  <summary>It won't let me approve</summary>
+  <p>The key is missing. Choose it with <code>stratum approvals set-key</code> and unlock approvals in Dot.</p>
+</details>
+
+<h2 id="ayuda">Not here?</h2>
+<p>Open an <a href="https://github.com/choruzo/CLI/issues" target="_blank" rel="noreferrer">issue on GitHub ↗</a> and say what you did and what you expected. Attach the output of <code>stratum logs tail</code>, after checking that it contains nothing private.</p>

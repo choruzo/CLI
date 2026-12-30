@@ -1,0 +1,30 @@
+<!--{"description": "Share PDF and office documents with Dot's assistant, compare versions and receive reports."}-->
+<p class="intro">You can give the assistant invoices, contracts or spreadsheets, ask about them and receive a report. It always works with copies, inside its box.</p>
+<ul class="facts"><li><b>You need</b> the <a href="./asistente.html">assistant running</a></li><li><b>Accepts</b> PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, PNG and JPEG</li></ul>
+
+<h2 id="compartir">1. Share the files</h2>
+<p>Drag them onto Dot's window, up to ten at a time and 10 MB each. Check the list and press <b>Share with box</b>. They are added to your message so you can write the question.</p>
+<p>On Telegram, send them <b>as a file</b> and write the question in the caption.</p>
+
+<h2 id="preguntar">2. Ask, and request citations</h2>
+```Dot
+Compare the two invoices. Tell me which item changes, the old and new
+amounts, and cite the page or cell for each figure.
+```
+<p>With the citation you can check it yourself in a moment.</p>
+
+<h2 id="escaneos">3. If it is a scan</h2>
+<p>The text is recognised on your machine, in Spanish and English. Say which pages you care about. Doubtful words are marked as <code>[?word]</code>, but the absence of marks doesn't guarantee that everything is right: check the amounts.</p>
+<p>To interpret charts or colours, the model has to be able to <a href="./asistente.html#pantalla">see images</a>.</p>
+
+<h2 id="recibir">4. Receive the result</h2>
+```Dot
+Create an expenses sheet with the item and the amount, export the summary to PDF
+and share both files with me.
+```
+<p>It creates XLSX, DOCX and PDF. Dot asks for confirmation for each file; once you approve it, the button to download it appears.</p>
+<div class="callout"><b>If you have Telegram connected</b>, approving a delivery also sends the file to every chat you have paired.</div>
+<p>When editing an existing document, the content is rebuilt with new styles. Images, headers and layout may be lost. Use it with simple documents and keep the original.</p>
+
+<h2 id="privacidad">Where the copies are kept</h2>
+<p>In <code>~/.stratum/companion/exchange</code>, until you delete them. Files are read on your machine, but the text reaches the model you have configured: if it is an external service, it leaves your machine.</p>

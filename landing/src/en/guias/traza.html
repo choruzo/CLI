@@ -1,0 +1,45 @@
+<!--{"description": "Open and understand the trace of a Stratum session: model calls, tools, timings and cache."}-->
+<p class="intro">Each session leaves a trace of everything the agent did. It helps you understand why it made a decision, where the time went or what was blocked.</p>
+
+<h2 id="abrir">Open it</h2>
+<p>From the chat, with the session running:</p>
+```stratum chat
+/auditor
+```
+<p>Or a past session, from the terminal:</p>
+```terminal
+stratum auditor          # the last one
+stratum auditor list
+stratum auditor <id>
+```
+<p>It opens in the browser and updates itself. In Desktop, the panel is shown with <kbd>Ctrl+J</kbd>.</p>
+<figure><button class="shot tall" type="button"><img src="../../assets/trayectoria/cli-2-modelo-resumen.png" alt="Trace viewer, in Spanish: three lanes with the session's steps and, on the right, the details of a model call" loading="lazy" /></button><figcaption>A real session: it reads the project, fixes a test, runs it and deletes a folder with permission. The viewer is in Spanish for now.</figcaption></figure>
+
+<h2 id="leer">Read the three lanes</h2>
+<ul>
+<li><b>Input</b> («Entrada»): your messages, the instructions and what Stratum adds.</li>
+<li><b>Model</b> («Modelo»): each call, with the wait until the first word and the time it takes to write.</li>
+<li><b>Tools</b> («Herramientas»): what it ran, subagents included.</li>
+</ul>
+<p>Click a step to see its arguments, its output and the tokens.</p>
+<figure><button class="shot tall" type="button"><img src="../../assets/trayectoria/cli-3-modelo-vista-previa.png" alt="Details of a model call with its reasoning and the tools it asked for" loading="lazy" /></button><figcaption>The reasoning of a call, what it answered and the change it asked for.</figcaption></figure>
+
+<h2 id="buscar">What to look at for each problem</h2>
+<div class="tscroll"><table class="dtable">
+<thead><tr><th>If…</th><th>Look at</th></tr></thead>
+<tbody>
+<tr><td>It takes too long</td><td>The model lane. A long wait before writing is usually context that isn't being reused from the cache</td></tr>
+<tr><td>It didn't do what you asked</td><td>The input of that call: what it knew at that moment</td></tr>
+<tr><td>It skipped a step</td><td>The blocked tools, with the reason</td></tr>
+<tr><td>It says <code>n/d</code> (no data)</td><td>Your server doesn't report that figure. Stratum doesn't estimate it</td></tr>
+</tbody></table></div>
+
+<h2 id="privacidad">Who can see it</h2>
+<p>Only you. The viewer listens on your machine, at an address with a random key, and can't give the agent orders. Secrets that are recognised are masked before it is saved.</p>
+<p>Traces stay in <code>~/.stratum/traces/</code> for 30 days. The period is changed with <code>trace.retentionDays</code> and they are turned off with <code>trace.enabled</code>.</p>
+
+<h2 id="estadisticas">See the whole picture</h2>
+```terminal
+stratum stats --days 7
+```
+<p>It sums up your recent sessions: tools, models and tokens. It is computed on your machine and nothing is sent.</p>

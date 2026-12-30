@@ -1,0 +1,53 @@
+<!--{"description": "Connect Stratum to Ollama, llama.cpp, vLLM, LiteLLM or OpenAI and choose the default model."}-->
+<p class="intro">Stratum works with any server that speaks the OpenAI API. It only needs its address and, if required, a key.</p>
+<ul class="facts"><li><b>You need</b> the <a href="./instalar.html">CLI installed</a> and a running server</li></ul>
+
+<h2 id="anadir">1. Add the server</h2>
+<p>The wizard asks for what it needs:</p>
+```terminal
+stratum provider add
+```
+<p>You can also give it everything on one line. For a model on your machine with Ollama:</p>
+```terminal
+stratum provider add ollama --base-url http://localhost:11434/v1 --api-key ollama --default
+```
+<p>For a service with a key, keep it in an environment variable and give its name. That way the key isn't written to the file:</p>
+```terminal
+stratum provider add hosted --base-url https://api.example.com/v1 --api-key-env EXAMPLE_API_KEY
+```
+<p>The address must include <code>/v1</code>.</p>
+
+<h2 id="elegir">2. Choose the model</h2>
+```terminal
+stratum provider models               # the ones the server offers
+stratum provider models --set <id>    # sets the default one
+```
+<p>If you don't set one, <code>stratum chat</code> lets you choose when it opens. <code>stratum run</code> uses the only one there is; if there are several, it stops and lists them.</p>
+
+<h2 id="comprobar">3. Check the connection</h2>
+```terminal
+stratum provider list
+```
+<p>If it doesn't respond or gives a 401 error, see <a href="./problemas.html#modelo">Troubleshooting</a>.</p>
+
+<h2 id="contexto">Set the context window</h2>
+<p>Stratum summarises the conversation when it gets close to the model's limit. For that it has to know what the limit is. If your server doesn't declare it, give it yourself, with the <b>real</b> value you started it with:</p>
+```terminal
+stratum config set provider.providers.ollama.contextWindow 32768 --global
+```
+<p>If the number is higher than the real one, the agent will lose track in long conversations.</p>
+
+<h2 id="razonar">If it answers without thinking</h2>
+<p>Some servers run the model without reasoning, and then it answers without looking things up or makes data up. You can ask it to reason; it will take longer:</p>
+```terminal
+stratum config set provider.providers.ollama.models.qwen4.reasoningEffort medium --global
+```
+<p>Replace <code>ollama</code> and <code>qwen4</code> with yours. Inside the chat, <code>/reasoning</code> changes it for that session only.</p>
+
+<h2 id="varios">Having several</h2>
+<p>You can add as many as you like. If the active one fails, Stratum tries the next in the order of the file.</p>
+```terminal
+stratum provider use <alias>          # changes the active one
+stratum provider remove <alias>
+```
+<p>In the chat, <code>/provider</code> and <code>/model</code> switch between them without leaving.</p>

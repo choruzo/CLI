@@ -5,6 +5,10 @@ const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* ═══ Utilidades ═══════════════════════════════════════════════════════════ */
 
+// Las páginas en inglés cargan estos mismos scripts.
+const EN = document.documentElement.lang === "en";
+const T = (es, en) => (EN ? en : es);
+
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -29,9 +33,9 @@ function toast(msg) {
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
-    toast("✓ copiado al portapapeles");
+    toast(T("✓ copiado al portapapeles", "✓ copied to clipboard"));
   } catch {
-    toast("no se pudo copiar: selecciónalo a mano");
+    toast(T("no se pudo copiar: selecciónalo a mano", "couldn't copy: select it by hand"));
   }
 }
 
@@ -75,6 +79,17 @@ function initTheme() {
   const saved = storage("stratum-landing-theme");
   if (saved === "light" || saved === "dark") setTheme(saved);
   $("#theme-toggle").addEventListener("click", toggleTheme);
+}
+
+// El enlace al otro idioma conserva el ancla y recuerda la elección. La vuelta al
+// español la apunta el script en línea de cada página (?lang=es), que llega antes.
+function initLanguage() {
+  if (/[?&]lang=es\b/.test(location.search)) history.replaceState(null, "", location.pathname + location.hash);
+  const link = $("#lang-toggle");
+  link.addEventListener("click", () => {
+    if (!EN) storage("stratum-landing-lang", "en");
+    link.hash = location.hash;
+  });
 }
 
 // En móvil la barra se desplaza en horizontal: la ventana activa tiene que verse.
@@ -127,7 +142,7 @@ function initInstall() {
   if (!/win/i.test(platform)) return;
   cmd.textContent = "irm https://taskplatform.pro/install.ps1 | iex";
   $("#install-copy").dataset.copy = cmd.textContent;
-  $("#install-other").textContent = "linux, macos y npm";
+  $("#install-other").textContent = T("linux, macos y npm", "linux, macos and npm");
 }
 
 function initCopy() {
@@ -136,8 +151,8 @@ function initCopy() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tbtn code-copy";
-    btn.textContent = "⧉ copiar";
-    btn.setAttribute("aria-label", "Copiar el bloque de código");
+    btn.textContent = T("⧉ copiar", "⧉ copy");
+    btn.setAttribute("aria-label", T("Copiar el bloque de código", "Copy the code block"));
     btn.addEventListener("click", () => copyText($("pre", block).textContent));
     block.prepend(btn);
   });
@@ -153,8 +168,8 @@ function initLightbox() {
   lb.hidden = true;
   lb.setAttribute("role", "dialog");
   lb.setAttribute("aria-modal", "true");
-  lb.setAttribute("aria-label", "Vista ampliada");
-  lb.innerHTML = `<button class="tbtn lightbox-close" type="button">[x] cerrar</button><img class="lightbox-img" alt="" />`;
+  lb.setAttribute("aria-label", T("Vista ampliada", "Enlarged view"));
+  lb.innerHTML = `<button class="tbtn lightbox-close" type="button">${T("[x] cerrar", "[x] close")}</button><img class="lightbox-img" alt="" />`;
   document.body.append(lb);
   const img = $("img", lb);
   let opener = null;
@@ -203,7 +218,7 @@ function initGuideSearch() {
     $$(".hub section").forEach((s) => { s.hidden = !$("[data-find]:not([hidden])", s); });
     $("#tasks").hidden = words.length > 0;
     const n = guides.filter((g) => !g.el.hidden).length;
-    $("#guide-count").textContent = !words.length ? "" : n ? `${n} ${n === 1 ? "guía" : "guías"}` : "grep: sin coincidencias. Prueba con otra palabra.";
+    $("#guide-count").textContent = !words.length ? "" : n ? `${n} ${n === 1 ? T("guía", "guide") : T("guías", "guides")}` : T("grep: sin coincidencias. Prueba con otra palabra.", "grep: no matches. Try another word.");
   };
   input.addEventListener("input", filter);
   filter();
@@ -232,6 +247,7 @@ async function initDownloads() {
 
 followMoved();
 initTheme();
+initLanguage();
 initBar();
 initInstall();
 initCopy();

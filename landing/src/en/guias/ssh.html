@@ -1,0 +1,70 @@
+<!--{"description": "Connect a server to Stratum over SSH: inventory, host fingerprint, checking it and going through a bastion."}-->
+<p class="intro">By the end you will be able to ask Stratum to look at or change something on a remote machine. The agent will only know it by its alias: credentials never go through the model.</p>
+<ul class="facts"><li><b>You need</b> the CLI and an SSH key that already works</li><li><b>Works on</b> Windows, Linux and macOS</li></ul>
+
+<h2 id="anadir">1. Add the server</h2>
+<p>Stratum has its own SSH client and doesn't read the system's configuration, so each machine is declared here. The name you choose, <code>prod-web</code> in this case, is the one you'll use when talking to the agent.</p>
+```~/.stratum/.stratumrc.json
+{
+  "ssh": {
+    "hosts": {
+      "prod-web": {
+        "host": "192.168.1.10",
+        "user": "javi",
+        "privateKey": "~/.ssh/id_ed25519",
+        "confirmAll": true
+      }
+    }
+  }
+}
+```
+<p>If the file already has other sections, add <code>ssh</code> next to them.</p>
+<p><code>confirmAll</code> makes it ask before <b>every</b> command on that machine. It is the real defence in production: detecting dangerous commands helps with slips, but it can be bypassed.</p>
+
+<h2 id="huella">2. Trust its fingerprint</h2>
+```terminal
+stratum ssh trust prod-web
+```
+<p>You will see the server's fingerprint. Compare it with the one you know before accepting it. From then on it is checked automatically on each connection.</p>
+<div class="callout"><b>If the fingerprint changes, the connection is cut.</b> If you have reinstalled the server, accept the new one with <code>stratum ssh trust prod-web --force</code>. If you weren't expecting the change, don't accept it.</div>
+
+<h2 id="comprobar">3. Check the connection</h2>
+```terminal
+stratum ssh list
+```
+<p>The list shows your servers and whether they respond.</p>
+
+<h2 id="pedir">4. Ask it for something</h2>
+```stratum chat
+How much disk is left on prod-web?
+```
+<p>With <code>confirmAll</code>, it will ask for permission to read too. Every command is recorded in <code>~/.stratum/logs/exec-audit.jsonl</code>.</p>
+
+<h2 id="contrasena">If you use a password</h2>
+<p>Don't write it in the file. Keep it in an environment variable and give its name. This also works for a key's passphrase, with <code>passphrase</code>:</p>
+```~/.stratum/.stratumrc.json
+"password": "env:PROD_WEB_PASSWORD"
+```
+
+<h2 id="bastion">If you go through a bastion</h2>
+<p>Declare the bastion as one more server and point to its alias:</p>
+```~/.stratum/.stratumrc.json
+{
+  "ssh": {
+    "hosts": {
+      "bastion": {
+        "host": "bastion.example.com",
+        "user": "javi",
+        "privateKey": "~/.ssh/id_ed25519"
+      },
+      "prod-web": {
+        "host": "192.168.1.10",
+        "user": "javi",
+        "privateKey": "~/.ssh/id_ed25519",
+        "jumpHost": "bastion",
+        "confirmAll": true
+      }
+    }
+  }
+}
+```

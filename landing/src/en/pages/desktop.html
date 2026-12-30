@@ -1,0 +1,61 @@
+<!--{"page":"desktop","title":"Stratum Desktop","description":"Stratum Desktop: conversations, files and code projects in a window, for Windows and Linux."}-->
+    <main id="main">
+      <div class="wrap">
+        <header class="prod">
+          <div>
+            <h1 class="page-title">Desktop</h1>
+            <p>Stratum in a window. In Chat you work with your files; in Code, on a project folder. It runs on Windows and Linux and needs the CLI installed. Its interface is in Spanish for now.</p>
+          </div>
+          <a class="btn btn-primary" href="./guias/desktop.html#instalar">download <span data-version>{{desktop}}</span></a>
+        </header>
+        <div class="desk" role="img" aria-label="Translated recreation of the Stratum Desktop window: a conversation that summarises a spreadsheet and delivers a report">
+          <div class="desk-bar"><span class="dots"><i></i><i></i><i></i></span><span>Stratum Desktop</span></div>
+          <div class="desk-body">
+            <div class="desk-side">
+              <div class="desk-new">＋ New conversation</div>
+              <div class="desk-group">pinned</div>
+              <div class="desk-conv on">Quarterly report</div>
+              <div class="desk-group">today</div>
+              <div class="desk-conv">PDF summary <span class="q">running</span></div>
+              <div class="desk-conv">Translate contract</div>
+            </div>
+            <div class="desk-main">
+              <div class="desk-msg user">Summarise <span class="file">inputs/sales-q3.xlsx</span> and leave a report in outputs/</div>
+              <div class="desk-msg bot">
+                <div class="tool"><span class="ok">✓</span> read_file <span class="dim">inputs/sales-q3.xlsx</span></div>
+                <div class="tool"><span class="ok">✓</span> write_file <span class="dim">outputs/report-q3.md</span></div>
+                Done. Sales are up 12% on Q2; the breakdown by region is in the report.
+                <div class="desk-files"><span>report-q3.md</span><span class="dim">Open · Save as…</span></div>
+              </div>
+              <div class="desk-input">Write a message…</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section class="section" aria-labelledby="h-help">
+        <div class="wrap">
+          <h2 class="cmd" id="h-help" data-cmd="stratum-desktop --help">stratum-desktop --help</h2>
+          <dl class="feats">
+            <div><dt>One folder per conversation</dt><dd>You attach files and collect the results. In Chat, the assistant never leaves that folder or runs commands.</dd></div>
+            <div><dt>Code mode</dt><dd>The CLI's agent on a project, with git changes, background processes and the option to undo turns.</dd></div>
+            <div><dt>The agent's browser</dt><dd>You watch live what it opens to check its work. Going to an external site is confirmed.</dd></div>
+            <div><dt>Everything carries on when you close it</dt><dd>Sessions live in the daemon. You also see the ones in your terminal and can move one to Desktop with <code>/desktop</code>.</dd></div>
+            <div><dt>Permission for a while</dt><dd>Approve one tool and one target for 10, 30 or 60 minutes, and revoke it whenever you like.</dd></div>
+            <div><dt>A model per conversation</dt><dd>You choose it from the message field. In the settings, how much each one reasons.</dd></div>
+            <div><dt>Memory in view</dt><dd>The assistant's memories, sorted by section, so you can correct or delete them.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="h-man">
+        <div class="wrap">
+          <h2 class="cmd" id="h-man" data-cmd="man stratum-desktop">man stratum-desktop</h2>
+          <div class="rows">
+            <a class="row" href="./guias/desktop.html"><b>Chat and Code</b><span>Install it, connect a model and work with files.</span><i>read →</i></a>
+            <a class="row" href="./guias/traza.html"><b>Read the trace</b><span>See what the agent did, step by step, with <kbd>Ctrl+J</kbd>.</span><i>read →</i></a>
+            <a class="row" href="./guias/problemas.html#desktop"><b>If something fails</b><span>The agent won't start, the shortcut doesn't respond or a file is missing.</span><i>look up →</i></a>
+          </div>
+        </div>
+      </section>
+    </main>

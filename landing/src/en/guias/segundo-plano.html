@@ -1,0 +1,44 @@
+<!--{"description": "Leave Stratum tasks in the daemon, close the terminal, pick them up again and answer what they ask."}-->
+<p class="intro">Stratum can work without an open terminal. It does so in <code>stratumd</code>, a local process that hosts sessions and that Desktop and Dot also connect to.</p>
+
+<h2 id="lanzar">1. Launch the task</h2>
+```terminal
+stratum run --background "Review the failing tests and propose a fix"
+```
+<p>The command ends right away and gives you the session's identifier. If the daemon wasn't running, it starts it.</p>
+
+<h2 id="ver">2. See how it's going</h2>
+```terminal
+stratum ps            # live sessions
+stratum ps --watch    # updates itself
+```
+
+<h2 id="retomar">3. Pick it up</h2>
+```terminal
+stratum attach <id>
+```
+<p>From there you can read what it has done and keep talking. <code>/quit</code> disconnects you and the task carries on.</p>
+
+<h2 id="contestar">4. Answer what it asks</h2>
+<p>If it needs permission, it waits. To approve from another terminal or from Dot you need a key, which you choose only once:</p>
+```terminal
+stratum approvals set-key
+```
+<p>And then:</p>
+```terminal
+stratum approvals list
+stratum approvals approve <id>
+stratum approvals deny <id>
+```
+<p>If you answer from two places, the first answer counts.</p>
+
+<h2 id="pasar">Move a chat you already have open</h2>
+<p>Wait for the turn to end and type <code>/detach</code>. The conversation carries on in the daemon with the same history. <code>/desktop</code> leaves it ready to continue in Desktop, in Code.</p>
+<p>That terminal's environment variables and processes don't move with it.</p>
+
+<h2 id="arranque">Keep it always running</h2>
+```terminal
+stratum daemon autostart on
+stratum daemon status
+```
+<div class="callout"><b>Shutting down the machine does interrupt the work.</b> The conversation is kept, but a turn that was halfway through is cut off.</div>

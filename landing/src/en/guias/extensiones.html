@@ -1,0 +1,55 @@
+<!--{"description": "Add npm plugins and MCP servers to Stratum CLI, and trust the ones in a project."}-->
+<p class="intro">There are two ways to extend Stratum. An <b>MCP server</b> adds tools and usually comes ready-made. A <b>plugin</b> can also add commands and panels.</p>
+
+<h2 id="mcp">Add an MCP server</h2>
+<p>Declare it in the configuration. With <code>package</code>, Stratum installs it once and starts it directly:</p>
+```.stratumrc.json
+{
+  "mcp": {
+    "servers": [
+      {
+        "name": "filesystem",
+        "package": "@modelcontextprotocol/server-filesystem@2025.8.21",
+        "args": ["/home/user/projects"]
+      },
+      { "name": "other", "command": "npx", "args": ["-y", "some-mcp-server@latest"] }
+    ]
+  }
+}
+```
+```terminal
+stratum mcp install
+stratum mcp list
+```
+<p>The list shows which tools each one provides. In the chat they appear as <code>mcp__server__tool</code>, and <code>/mcp reload</code> restarts them.</p>
+
+<h2 id="plugin">Install a plugin</h2>
+```terminal
+stratum plugin add <npm-package>
+stratum plugin list
+stratum plugin update
+stratum plugin remove <id>
+```
+<div class="callout"><b>A plugin runs code on your machine</b>, with the same permissions as Stratum. Only install ones you know. If something goes wrong, <code>stratum chat --no-plugins</code> opens a session without any.</div>
+
+<h2 id="proyecto">Plugins that come with a project</h2>
+<p>A repository can bring its own in <code>.stratum/plugins/</code>. They aren't loaded until you trust them:</p>
+```terminal
+stratum plugin trust
+```
+<p>Review the code first. If it changes later, you will have to trust it again.</p>
+
+<h2 id="comando">Create a command without programming</h2>
+<p>A text file is enough to have your own <code>/review</code>:</p>
+```~/.stratum/commands/review.md
+---
+description: Reviews a file and points out risks
+---
+Review $ARGUMENTS and propose tests for the changes you suggest.
+```
+```stratum chat
+/review @src/index.ts
+```
+
+<h2 id="crear">Write a plugin</h2>
+<p>The <a href="https://github.com/choruzo/CLI/blob/main/stratum-cli/README.md#crear-un-plugin" target="_blank" rel="noreferrer">CLI's README ↗</a>, in Spanish, has a complete example to copy, with a command and a tool.</p>

@@ -1,0 +1,31 @@
+<!--{"page":"novedades","title":"News · Stratum","description":"What each version of Stratum CLI, Desktop and Dot brings.","scripts":["data/commits-data.js","js/proyecto-en.js","js/proyecto.js"]}-->
+    <header class="hero doc-hero">
+      <div class="wrap">
+        <h1 class="page-title">News</h1>
+        <p class="lede">The latest versions are CLI {{cli}}, Desktop {{desktop}} and Dot {{dot}} beta. Full details are in the changelogs, in Spanish:
+          <a href="https://github.com/choruzo/CLI/blob/main/stratum-cli/CHANGELOG.md" target="_blank" rel="noreferrer">CLI ↗</a>,
+          <a href="https://github.com/choruzo/CLI/blob/main/stratum-desktop/CHANGELOG.md" target="_blank" rel="noreferrer">Desktop ↗</a> and
+          <a href="https://github.com/choruzo/CLI/blob/main/stratum-dot/CHANGELOG.md" target="_blank" rel="noreferrer">Dot ↗</a>.</p>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="section" aria-labelledby="h-nov">
+        <div class="wrap">
+          <h2 class="cmd" id="h-nov" data-cmd="stratum changelog">stratum changelog</h2>
+          <div class="news" id="news"></div>
+          <details class="faq fold">
+            <summary>Earlier versions</summary>
+            <div class="news" id="news-old"></div>
+          </details>
+          <details class="faq fold">
+            <summary>Every published tag</summary>
+            <div class="releases" id="releases"></div>
+          </details>
+          <details class="faq fold">
+            <summary>Pull requests (titles in Spanish)</summary>
+            <div id="prs" class="prs"></div>
+          </details>
+        </div>
+      </section>
+    </main>

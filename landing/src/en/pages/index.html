@@ -1,0 +1,67 @@
+<!--{"page":"inicio","title":"Stratum","description":"Stratum is an agent that works in your terminal, with your model, and asks before doing anything risky. CLI, Desktop and Dot.","scripts":["js/inicio.js"]}-->
+    <header class="hero" id="top">
+      <div class="wrap">
+        <h1 class="logo" id="logo">STRATUM</h1>
+        <p class="pitch">An agent that works in your terminal and asks before doing anything risky.</p>
+        <p class="lede">With your model, local or remote: Ollama, llama.cpp, vLLM, LiteLLM or OpenAI.</p>
+        <div class="install">
+          <div class="install-box">
+            <span class="p" aria-hidden="true">❯</span>
+            <code id="install-cmd">curl -fsSL https://taskplatform.pro/install.sh | sh</code>
+            <button class="tbtn copy" id="install-copy" type="button" data-copy="curl -fsSL https://taskplatform.pro/install.sh | sh">⧉ copy</button>
+          </div>
+          <a href="./guias/instalar.html" id="install-other">windows and npm</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="section" id="demo" aria-labelledby="h-demo">
+        <div class="wrap">
+          <h2 class="cmd" id="h-demo" data-cmd="stratum chat --demo">stratum chat --demo</h2>
+          <div class="term" id="term">
+            <div class="term-bar">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="term-title">stratum chat</span>
+              <button class="tbtn" id="demo-pause" type="button" aria-pressed="false">❚❚ pause</button>
+            </div>
+            <div class="scenario-tabs" role="tablist" aria-label="Demo scenarios" id="scenario-tabs"></div>
+            <div class="term-body" id="term-body" role="log" aria-live="off" aria-label="Stratum demo" tabindex="0"></div>
+            <div class="term-status" id="term-status">
+              <span><span class="ok">●</span> litellm</span><span class="sep">│</span><span>qwen3.6-35b-a3b</span>
+              <span class="sb-mode" id="sb-mode"></span>
+              <span class="grow"></span>
+              <span>Σ <span id="sb-tokens">0</span></span><span class="sep">│</span><span>ctx <span class="ok" id="sb-ctx">4%</span></span>
+            </div>
+            <form class="term-input" id="term-form" autocomplete="off">
+              <label for="term-in" class="p">❯❯</label>
+              <input id="term-in" type="text" spellcheck="false" placeholder="type help" aria-label="Demo command" />
+            </form>
+          </div>
+          <p class="latest">This demo is translated. For now, the CLI and Desktop show their menus and messages in Spanish; the agent answers in the language you write in.</p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="h-apps">
+        <div class="wrap">
+          <h2 class="cmd" id="h-apps" data-cmd="ls apps/">ls apps/</h2>
+          <div class="rows">
+            <a class="row" href="./cli.html"><b>CLI</b><span>The agent in your terminal, for code and servers.</span><i>see the CLI →</i></a>
+            <a class="row" href="./desktop.html"><b>Desktop</b><span>Conversations, files and projects in a window. Uses the CLI you have installed.</span><i>see Desktop →</i></a>
+            <a class="row" href="./dot.html"><b>Dot <span class="pre-tag">beta</span></b><span>Your everyday assistant: routines, documents and approvals.</span><i>see Dot →</i></a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="h-man">
+        <div class="wrap">
+          <h2 class="cmd" id="h-man" data-cmd="man stratum">man stratum</h2>
+          <div class="rows">
+            <a class="row" href="./guias/instalar.html"><b>First steps</b><span>Install it, connect a model and run your first task.</span><i>read →</i></a>
+            <a class="row" href="./guias/ssh.html"><b>Servers</b><span>Connect a machine over SSH and protect production.</span><i>read →</i></a>
+            <a class="row" href="./guias.html"><b>All guides</b><span>CLI, Desktop, Dot and troubleshooting.</span><i>see the index →</i></a>
+          </div>
+          <p class="latest">Latest release: CLI {{cli}}, {{fecha}}. {{resumen}} <a href="./novedades.html">News</a></p>
+        </div>
+      </section>
+    </main>

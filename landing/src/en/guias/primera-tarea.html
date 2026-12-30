@@ -1,0 +1,43 @@
+<!--{"description": "From a question about your project to a reviewed change with Stratum CLI, and how to undo it."}-->
+<p class="intro">You are going to open Stratum in one of your projects, ask it something, request a small change and review it. If you don't like it, you undo it.</p>
+<ul class="facts"><li><b>You need</b> a <a href="./conectar-un-modelo.html">connected model</a> and a project with git</li></ul>
+
+<h2 id="presentar">1. Introduce the project</h2>
+```terminal
+cd my-project
+stratum init
+```
+<p>It goes through the code and writes <code>STRATUM.md</code>: what the project is, how it's tested and which rules it follows. It is loaded in every session, so it's worth reading it and correcting anything that isn't true.</p>
+
+<h2 id="preguntar">2. Ask something</h2>
+```terminal
+stratum chat
+```
+<p>Start with something you know the answer to. That way you see how it works and whether the model is up to it:</p>
+```stratum chat
+Where is the configuration validated, and what happens if a key is missing?
+```
+<p>You will see which files it reads before answering. <kbd>Tab</kbd> moves through those steps and <kbd>Space</kbd> opens one. To talk about a specific file, name it with <code>@</code>: <code>Review @src/main.ts</code>.</p>
+
+<h2 id="pedir">3. Request a small change</h2>
+```stratum chat
+Add a clear error message for when the key is missing, and a test that checks it.
+```
+<p>Say how it should be checked too, as here with the test. If you want to correct it halfway through, just write: your message reaches it as soon as the current step ends.</p>
+
+<h2 id="revisar">4. Review what it did</h2>
+```stratum chat
+/changes
+```
+<p>It shows the changed files and how many lines. For the details, use <code>git diff</code> as usual.</p>
+
+<h2 id="deshacer">5. Undo it if you don't like it</h2>
+<p><code>/undo</code> puts the files back to how they were before the last turn, and shows you the list before doing it. <code>/rewind</code> lets you choose an earlier turn.</p>
+<div class="callout"><b>What can be undone.</b> Only files in a project with git, for seven days. It doesn't undo what commands caused outside those files, such as a modified database.</div>
+
+<h2 id="sin-chat">A one-off task, without a conversation</h2>
+<p>For a single job, or from a script:</p>
+```terminal
+stratum run "Analyse ./src and summarise the architecture"
+```
+<p>If nobody is there to answer, for example in continuous integration, destructive operations are denied.</p>

@@ -1,0 +1,34 @@
+<!--{"description": "Use Stratum CLI's plan mode: investigate without touching anything, review the steps and run them."}-->
+<p class="intro">For a change that touches many files, ask for a plan first. Stratum investigates without modifying anything, shows you the steps and doesn't start until you approve them.</p>
+
+<h2 id="pedir">1. Ask for the plan</h2>
+```stratum chat
+/plan move the console.log calls in the commands to src/logging
+```
+<p>Or straight from the terminal:</p>
+```terminal
+stratum run --plan "Refactor the authentication module"
+```
+
+<h2 id="leer">2. Read it before approving</h2>
+<p>Look at three things:</p>
+<ul>
+<li><b>Which files it touches.</b> If there is one you didn't expect, ask why.</li>
+<li><b>How it is checked.</b> A good plan ends with the tests or some other way of verifying it.</li>
+<li><b>What it takes for granted.</b> This is the time to clear up a misunderstanding.</li>
+</ul>
+<p>Press <kbd>A</kbd> to approve it, <kbd>E</kbd> to change, add or remove steps, or <kbd>R</kbd> to reject it.</p>
+
+<h2 id="seguir">3. Follow the execution</h2>
+<p>Steps are ticked off as they are completed. Approving the plan doesn't lift the guards: destructive actions are still confirmed.</p>
+
+<h2 id="solo-lectura">If you only want it to look</h2>
+<p>Read-only mode doesn't allow writing files and only accepts commands that change nothing. It is useful for reviewing a project you don't know:</p>
+```terminal
+stratum chat --read-only
+stratum run --read-only "Look for code that is no longer used"
+```
+<p>Inside the chat, turn it on with <code>/readonly</code>.</p>
+
+<h2 id="obligatorio">Make it mandatory</h2>
+<p>In production you can require a plan before any change. It is explained in <a href="./produccion.html">Protect production</a>.</p>

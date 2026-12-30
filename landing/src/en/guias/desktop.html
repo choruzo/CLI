@@ -1,0 +1,90 @@
+<!--{"description": "Install Stratum Desktop, connect a model and work with files in Chat and with projects in Code."}-->
+<p class="intro">Desktop has two modes. In <b>Chat</b> you give it files and collect results. In <b>Code</b> you work on a project folder, as in the terminal.</p>
+<ul class="facts"><li><b>You need</b> the <a href="./instalar.html">CLI installed</a></li><li><b>Works on</b> Windows and Linux</li></ul>
+<div class="callout"><b>Its interface is in Spanish for now.</b> When a label matters, this guide gives it as it appears on screen: «Código» is Code and «Ajustes» is Settings.</div>
+
+<h2 id="instalar">1. Install it</h2>
+<div class="downloads" data-release="desktop-v">
+<a class="btn btn-primary" data-asset="-setup.exe" href="https://github.com/choruzo/CLI/releases/download/desktop-v{{desktop}}/Stratum_{{desktop}}_x64-setup.exe">Windows · .exe</a>
+<a class="btn" data-asset=".msi" href="https://github.com/choruzo/CLI/releases/download/desktop-v{{desktop}}/Stratum_{{desktop}}_x64_en-US.msi">Windows · .msi</a>
+<a class="btn" data-asset=".deb" href="https://github.com/choruzo/CLI/releases/download/desktop-v{{desktop}}/Stratum_{{desktop}}_amd64.deb">Linux · .deb</a>
+<a class="btn" data-asset=".AppImage" href="https://github.com/choruzo/CLI/releases/download/desktop-v{{desktop}}/Stratum_{{desktop}}_amd64.AppImage">Linux · .AppImage</a>
+<a class="btn" data-all href="https://github.com/choruzo/CLI/releases/tag/desktop-v{{desktop}}" target="_blank" rel="noreferrer">all downloads ↗</a>
+</div>
+<p>On Windows, if SmartScreen warns you, press “More info” and “Run anyway”. On Linux, install the <code>.deb</code> with <code>sudo apt install ./file.deb</code>, or make the <code>.AppImage</code> executable and open it. Each download includes <code>SHA256SUMS.txt</code> so you can check it.</p>
+<p>The app tells you when there is a new version and never installs it unless you ask.</p>
+
+<h2 id="modelo">2. Connect a model</h2>
+<p>If you already connected one in the CLI, there is nothing to do: they share the configuration. If not, the app asks for the address, the key and the model the first time you open it.</p>
+
+<h2 id="chat">3. Work with files in Chat</h2>
+<ol>
+<li>Drag a file into the conversation.</li>
+<li>Say what you want and in which format: “Summarise these sales and leave a report in Markdown”.</li>
+<li>The result appears as a card, to open or save wherever you like.</li>
+</ol>
+<p>Each conversation has its own folder and the assistant never leaves it. The limit is 25 MB per file and 250 MB per conversation.</p>
+<div class="callout"><b>Save what matters to you.</b> After 7 days without use, the folder is compressed, and it is restored when you write again. After 5 months the files are deleted and only the text remains. The periods can be changed in Settings, and <code>0</code> turns them off.</div>
+
+<h2 id="codigo">4. Work on a project with Code</h2>
+<p>Switch to <b>Code</b> («Código») in the title bar and choose the folder. Here the agent does run commands, with the <a href="./permisos.html">same confirmations</a> as in the terminal. In view you have the git changes, the background processes and the option to undo turns.</p>
+<p>To continue a chat you have in the terminal, type <code>/desktop</code> in it and open it from Code.</p>
+
+<h2 id="ajustes">Settings</h2>
+<p>They open with <kbd>Ctrl+,</kbd>.</p>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Type of setting</th><th>How it is changed</th></tr></thead>
+    <tbody>
+      <tr><td>Preferences (default model, limits, interface, Desktop…)</td><td>Saved at once</td></tr>
+      <tr><td>Anything that changes what the agent can do (confirmations and permissions, providers and keys, remote memory, screenshots in the trace…), marked with a padlock</td><td>A separate window opens to confirm the change; if you close it, nothing is written. Guarded commands and destructive words can only be made stricter</td></tr>
+      <tr><td>Anything that runs code or opens access (plugins, MCP servers, SSH, the box, channels, test command, paths)</td><td>Only from the CLI (<code>stratum config</code>); Desktop tells you whether something is defined, never what</td></tr>
+    </tbody>
+  </table>
+</div>
+<ul>
+<li><b>How much each model reasons</b>: Settings → Providers → Models, timeouts and cache → Settings per model («Ajustes → Providers → Modelos, plazos y caché → Ajustes por modelo»).</li>
+<li><b>Connectors</b>: the plug icon, in the sidebar. They are turned on separately for Chat and Code, and need the connector box running.</li>
+</ul>
+
+<h2 id="atajos">Commands and shortcuts</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>/new</code></td><td>Starts a new conversation</td></tr>
+      <tr><td><code>/clear</code></td><td>Empties the conversation; its files are kept</td></tr>
+      <tr><td><code>/compact</code></td><td>Compresses the context now</td></tr>
+      <tr><td><code>/model [model]</code></td><td>Shows or changes this conversation's model</td></tr>
+      <tr><td><code>/memory</code></td><td>Shows and edits the global memory</td></tr>
+      <tr><td><code>/settings</code></td><td>Opens Settings</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Key</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>Ctrl+N</kbd></td><td>New conversation</td></tr>
+      <tr><td><kbd>Ctrl+K</kbd></td><td>Search conversations</td></tr>
+      <tr><td><kbd>Ctrl+B</kbd></td><td>Collapse the side panel</td></tr>
+      <tr><td><kbd>Ctrl+L</kbd></td><td>Empty the conversation (asks for confirmation)</td></tr>
+      <tr><td><kbd>Ctrl+,</kbd></td><td>Settings</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Stop the current answer</td></tr>
+      <tr><td><kbd>Ctrl+Shift+Space</kbd></td><td>Global shortcut: brings the window to the front from any application (configurable)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="datos">Where everything is kept</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Path</th><th>Contents</th></tr></thead>
+    <tbody>
+      <tr><td><code>~/.stratum/.stratumrc.json</code></td><td>Configuration (shared with the CLI)</td></tr>
+      <tr><td><code>~/.stratum/desktop/conversations/</code></td><td>Title and visible messages of each conversation</td></tr>
+      <tr><td><code>~/.stratum/desktop/workspaces/</code></td><td>Files of each conversation</td></tr>
+      <tr><td><code>~/.stratum/desktop/memory/</code></td><td>The assistant's memory, separate from any project's</td></tr>
+    </tbody>
+  </table>
+</div>

@@ -1,0 +1,108 @@
+<!--{"description": "Quick reference for Stratum CLI's commands, options and keyboard shortcuts."}-->
+<p class="intro">For looking things up when you already know what you want. <code>stratum --help</code> and <code>stratum &lt;command&gt; --help</code> give the full list.</p>
+
+<h2 id="modos">Ways to launch it</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Command</th><th>What for</th></tr></thead>
+    <tbody>
+      <tr><td><code>stratum chat</code></td><td>Interactive conversation; saves the session at the end of each turn</td></tr>
+      <tr><td><code>stratum chat --resume &lt;id&gt;</code></td><td>Continues a saved session</td></tr>
+      <tr><td><code>stratum chat --daemon</code></td><td>Chat hosted in <code>stratumd</code>: it carries on if you close the terminal; pick it up with <code>stratum attach &lt;id&gt;</code></td></tr>
+      <tr><td><code>stratum run "&lt;task&gt;"</code></td><td>One task and it ends. Good for scripts and CI</td></tr>
+      <tr><td><code>stratum run --background "&lt;task&gt;"</code></td><td>Leaves it running in <code>stratumd</code> and returns its identifiers</td></tr>
+      <tr><td><code>stratum run --plan "&lt;task&gt;"</code></td><td>Investigates, proposes a plan, waits for your approval and runs it step by step. <code>--yes</code> approves it without asking</td></tr>
+      <tr><td><code>stratum run --agent &lt;profile&gt;</code></td><td>Uses a profile as the main agent</td></tr>
+      <tr><td><code>stratum run --delegate &lt;profile&gt;</code></td><td>Hands the task straight to a subagent</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="opciones">Options for chat and run</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Option</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td><code>--provider &lt;alias&gt;</code> · <code>--model &lt;id&gt;</code></td><td>Provider and model for this run only</td></tr>
+      <tr><td><code>--read-only</code></td><td>Observation only: doesn't write files and only accepts read commands</td></tr>
+      <tr><td><code>--profile &lt;name&gt;</code> · <code>--code</code> · <code>--infra</code></td><td>Session profile: which family of tools the agent sees</td></tr>
+      <tr><td><code>--allow-destructive</code> · <code>--deny-destructive</code></td><td>Only in <code>run</code>: approves or denies destructive operations without asking</td></tr>
+      <tr><td><code>--debug</code> · <code>--log-level &lt;level&gt;</code></td><td>Detailed logs</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>What is confirmed and what is always vetoed is explained in <a href="./permisos.html">What it can do without asking</a>.</p>
+
+<h2 id="chat">Inside the chat</h2>
+<p>Type <kbd>/</kbd> to open the palette, with <kbd>Tab</kbd> completion.</p>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>/help</code></td><td>Lists every command</td></tr>
+      <tr><td><code>/init</code></td><td>Creates or updates <code>STRATUM.md</code></td></tr>
+      <tr><td><code>/plan &lt;task&gt;</code></td><td>Plans, asks for approval and runs</td></tr>
+      <tr><td><code>/model</code> · <code>/provider &lt;alias&gt;</code></td><td>Changes the session's model or provider</td></tr>
+      <tr><td><code>/config_provider</code></td><td>Edits the active provider and saves it</td></tr>
+      <tr><td><code>/agents</code> · <code>/agent &lt;profile&gt;</code> · <code>/agent off</code></td><td>Lists the profiles and makes one the main agent</td></tr>
+      <tr><td><code>@profile &lt;task&gt;</code></td><td>Gives the task to a subagent</td></tr>
+      <tr><td><code>/subagents</code></td><td>Inspects what each subagent did</td></tr>
+      <tr><td><code>/readonly</code> · <code>/profile</code> · <code>/env</code></td><td>Read-only mode, session profile and defined environments</td></tr>
+      <tr><td><code>/memory show|list|search|forget</code></td><td>Project memory and saved decisions</td></tr>
+      <tr><td><code>/context</code> · <code>/compact</code> · <code>/clear</code></td><td>Context usage, immediate compression and emptying the conversation</td></tr>
+      <tr><td><code>/reasoning</code> · <code>/theme</code></td><td>Reasoning effort, if the model supports it, and colour theme</td></tr>
+      <tr><td><code>/undo</code> · <code>/rewind</code></td><td>Undoes the file changes of the last turn, or from the turn you choose</td></tr>
+      <tr><td><code>/jobs</code></td><td>The session's background processes</td></tr>
+      <tr><td><code>/auditor</code></td><td>Opens the session's <a href="./traza.html">trace</a></td></tr>
+      <tr><td><code>/changes</code> · <code>/todo</code></td><td>Working tree changes and the task panel</td></tr>
+      <tr><td><code>/tools</code> · <code>/mcp reload</code></td><td>Available tools and restarting the MCP servers</td></tr>
+      <tr><td><code>/sessions list|resume|delete</code></td><td>Saved sessions, without leaving the chat</td></tr>
+      <tr><td><code>/sessions live</code> · <code>/desktop</code></td><td>Live sessions in the daemon, and moving this chat to Desktop</td></tr>
+      <tr><td><code>/panels</code></td><td>Panels and extensions provided by plugins</td></tr>
+      <tr><td><code>/config get|set</code></td><td>Reads or changes a configuration key</td></tr>
+      <tr><td><code>/debug</code></td><td>Shows the model's full reasoning</td></tr>
+      <tr><td><code>/quit</code></td><td>Saves and exits</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="atajos">Keyboard shortcuts</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Key</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>History of sent messages</td></tr>
+      <tr><td><kbd>Tab</kbd> · <kbd>Space</kbd></td><td>Moves through the tool blocks and expands the selected one</td></tr>
+      <tr><td><kbd>Ctrl+L</kbd></td><td>Empties the conversation (same as <code>/clear</code>)</td></tr>
+      <tr><td><kbd>Ctrl+U</kbd></td><td>Deletes what you have typed</td></tr>
+      <tr><td><kbd>Ctrl+T</kbd></td><td>Collapses or expands the task panel</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="gestion">Manage sessions, memory and logs</h2>
+```terminal
+stratum sessions list
+stratum chat --resume <id>
+stratum sessions prune --older 30d
+
+stratum memory list
+stratum memory search "why we chose sqlite"
+stratum memory forget <id>
+
+stratum logs path            # to attach to an issue
+stratum logs tail 100
+```
+
+<h2 id="servicios">Daemon and assistant</h2>
+<div class="tscroll"><table class="dtable">
+<thead><tr><th>Command</th><th>What for</th></tr></thead>
+<tbody>
+<tr><td><code>stratum daemon start|stop|status</code></td><td>The process that hosts sessions. <a href="./segundo-plano.html">How to use it</a></td></tr>
+<tr><td><code>stratum ps</code> · <code>attach</code> · <code>detach</code></td><td>See live sessions, enter one or leave it in the daemon</td></tr>
+<tr><td><code>stratum approvals</code></td><td>What sessions are waiting for, and answering it</td></tr>
+<tr><td><code>stratum doctor</code></td><td>Checks the assistant and its services</td></tr>
+<tr><td><code>stratum box</code> · <code>connectors</code> · <code>channels</code></td><td>The assistant's box, its connectors and Telegram</td></tr>
+<tr><td><code>stratum routines</code> · <code>watches</code> · <code>reminders</code></td><td>Routines, watches and reminders</td></tr>
+<tr><td><code>stratum stats</code> · <code>eval</code></td><td>Your local statistics and model <a href="../control.html">evaluation</a></td></tr>
+</tbody></table></div>

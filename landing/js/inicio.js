@@ -63,40 +63,40 @@ const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "�
 const planHtml = (st, done, gate = false) => {
   const icon = { todo: `<span class="dim">○</span>`, run: `<span class="run">◐</span>`, ok: `<span class="ok">✓</span>` };
   const steps = [
-    "Sustituir console.log por getLogger('cli') en run.ts y chat.ts",
-    "Mismo cambio en memory.ts, sessions.ts y config.ts",
-    "Exponer --log-level en los comandos que aún no lo tienen",
-    "Ejecutar npm test y corregir lo que rompa"
+    T("Sustituir console.log por getLogger('cli') en run.ts y chat.ts", "Replace console.log with getLogger('cli') in run.ts and chat.ts"),
+    T("Mismo cambio en memory.ts, sessions.ts y config.ts", "Same change in memory.ts, sessions.ts and config.ts"),
+    T("Exponer --log-level en los comandos que aún no lo tienen", "Expose --log-level in the commands that still lack it"),
+    T("Ejecutar npm test y corregir lo que rompa", "Run npm test and fix whatever breaks")
   ];
   const list = steps.map((x, i) => `  ${icon[st[i]]} <span class="muted">${i + 1}. ${esc(x)}</span>`).join("\n");
   return gate
-    ? `<div class="box accent"><span class="box-title">Plan propuesto</span>\n\n${list}\n\n  <span class="p">[ A ]</span> aprobar <span class="run">[ E ]</span> editar <span class="err">[ R ]</span> rechazar</div>`
+    ? `<div class="box accent"><span class="box-title">${T("Plan propuesto", "Proposed plan")}</span>\n\n${list}\n\n  <span class="p">[ A ]</span> ${T("aprobar", "approve")} <span class="run">[ E ]</span> ${T("editar", "edit")} <span class="err">[ R ]</span> ${T("rechazar", "reject")}</div>`
     : `<div class="box"><span class="dim">Plan · ${done}/4</span>\n${list}</div>`;
 };
 
-const treeHtml = (a, b, active) => `<span class="box-title">◮ delegando 2 subagentes</span> <span class="dim">· ${active}/2 activos (maxConcurrency 2) · /subagents para ver su ventana</span>
+const treeHtml = (a, b, active) => `<span class="box-title">◮ ${T("delegando 2 subagentes", "delegating 2 subagents")}</span> <span class="dim">· ${active}/2 ${T("activos (maxConcurrency 2) · /subagents para ver su ventana", "active (maxConcurrency 2) · /subagents to open their window")}</span>
 <span class="dim">├─</span>  ${a}
 <span class="dim">└─</span>  ${b}`;
 
 const todoHtml = (s, n) => {
   const i = { o: `<span class="dim">○</span>`, r: `<span class="run">◐</span>`, k: `<span class="ok">✓</span>` };
-  const t = ["Test de --json en sessions list", "Serializar SessionSummary", "Flag --json en el comando", "Documentar en --help"];
-  return `<div class="box"><span class="dim">▾ Todo · ${n}/4 · ctrl+t ocultar</span>\n${t.map((x, k) => `  ${i[s[k]]} <span class="muted">${k + 1}. ${esc(x)}</span>`).join("\n")}</div>`;
+  const t = [T("Test de --json en sessions list", "Test for --json in sessions list"), T("Serializar SessionSummary", "Serialise SessionSummary"), T("Flag --json en el comando", "--json flag on the command"), T("Documentar en --help", "Document it in --help")];
+  return `<div class="box"><span class="dim">▾ Todo · ${n}/4 · ${T("ctrl+t ocultar", "ctrl+t hide")}</span>\n${t.map((x, k) => `  ${i[s[k]]} <span class="muted">${k + 1}. ${esc(x)}</span>`).join("\n")}</div>`;
 };
 
-const qHtml = (sel, opts, title, n) => `<div class="box accent"><span class="box-title">Preguntas del agente</span>  <span class="dim">·  ${n}/2</span>
+const qHtml = (sel, opts, title, n) => `<div class="box accent"><span class="box-title">${T("Preguntas del agente", "Questions from the agent")}</span>  <span class="dim">·  ${n}/2</span>
 
   ${esc(title)}
 
 ${opts.map((o, k) => (k === sel ? `<span class="sel">❯ ${esc(o)}</span>` : `  ${esc(o)}`)).join("\n")}
-<span class="dim">  ↑↓ seleccionar · Enter responder · Esc omitir las preguntas</span></div>`;
+<span class="dim">  ${T("↑↓ seleccionar · Enter responder · Esc omitir las preguntas", "↑↓ select · Enter answer · Esc skip the questions")}</span></div>`;
 
 // El mismo cuadro que pinta la CLI (DestructiveConfirm.tsx).
-const confirmHtml = (target, cmd, all = true) => `<div class="box accent"><span class="box-title">⚠ Operación destructiva</span>
+const confirmHtml = (target, cmd, all = true) => `<div class="box accent"><span class="box-title">⚠ ${T("Operación destructiva", "Destructive operation")}</span>
 
   exec [${target}]: ${esc(cmd)}
 
-  <span class="dim">¿Continuar?</span> <span class="p">[ S ]</span> continuar <span class="err">[ N ]</span> cancelar${all ? ` <span class="warn">[ ! ]</span> permitir todo` : ""}</div>`;
+  <span class="dim">${T("¿Continuar?", "Continue?")}</span> <span class="p">[ S ]</span> ${T("continuar", "continue")} <span class="err">[ N ]</span> ${T("cancelar", "cancel")}${all ? ` <span class="warn">[ ! ]</span> ${T("permitir todo", "allow all")}` : ""}</div>`;
 
 const tool = (name, meta, extra = "") => ({ tool: { name, meta, extra } });
 
@@ -104,12 +104,12 @@ const SCENARIOS = {
   plan: {
     label: "plan & execute",
     steps: [
-      { you: "/plan migra el logger de console.log a src/logging en los comandos" },
+      { you: T("/plan migra el logger de console.log a src/logging en los comandos", "/plan move the commands from console.log to src/logging") },
       { mode: `<span class="badge plan">◑ PLAN</span>` },
       { bot: true },
-      tool("glob", "src/cli/commands/**/*.ts", "14 ficheros"),
-      tool("grep", "console\\.log", "23 coincidencias · 6 ficheros"),
-      tool("read_file", "src/logging/index.ts", "118 líneas"),
+      tool("glob", "src/cli/commands/**/*.ts", T("14 ficheros", "14 files")),
+      tool("grep", "console\\.log", T("23 coincidencias · 6 ficheros", "23 matches · 6 files")),
+      tool("read_file", "src/logging/index.ts", T("118 líneas", "118 lines")),
       { id: "plan", html: planHtml(["todo", "todo", "todo", "todo"], 0, true), d: 300 },
       { wait: 1400 },
       { mode: `<span class="badge exec">▸ EXEC</span>` },
@@ -123,104 +123,104 @@ const SCENARIOS = {
       { upd: "plan", html: planHtml(["ok", "ok", "ok", "run"], 3) },
       tool("exec", "npm test", "6388 passed · 30.2s"),
       { upd: "plan", html: planHtml(["ok", "ok", "ok", "ok"], 4) },
-      { stream: "Hecho: 23 console.log migrados a getLogger en 6 ficheros y --log-level disponible en todos los comandos. Los 6388 tests siguen en verde." },
+      { stream: T("Hecho: 23 console.log migrados a getLogger en 6 ficheros y --log-level disponible en todos los comandos. Los 6388 tests siguen en verde.", "Done: 23 console.log calls moved to getLogger across 6 files, and --log-level is available in every command. All 6388 tests still pass.") },
       { tokens: "18.4k", ctx: "31%" }
     ]
   },
   agents: {
-    label: "subagentes",
+    label: T("subagentes", "subagents"),
     steps: [
-      { you: "investiga por qué risk.ts cuenta mal los renombrados y arréglalo con un test" },
+      { you: T("investiga por qué risk.ts cuenta mal los renombrados y arréglalo con un test", "find out why risk.ts miscounts renames and fix it with a test") },
       { bot: true },
-      { stream: "Lo reparto: un subagente investiga y otro prepara el test de regresión en paralelo." },
-      { id: "tree", html: treeHtml(`<span class="run">⠋</span> <span class="p">⊳ research#1</span> <span class="dim">│ 0.4s │ por qué risk.ts cuenta mal los renombrados</span>`, `<span class="run">⠙</span> <span class="p">⊳ tdd#2</span> <span class="dim">│ 0.4s │ test de regresión de los renombrados</span>`, 2) },
+      { stream: T("Lo reparto: un subagente investiga y otro prepara el test de regresión en paralelo.", "I'll split it: one subagent investigates while another writes the regression test.") },
+      { id: "tree", html: treeHtml(`<span class="run">⠋</span> <span class="p">⊳ research#1</span> <span class="dim">│ 0.4s │ ${T("por qué risk.ts cuenta mal los renombrados", "why risk.ts miscounts renames")}</span>`, `<span class="run">⠙</span> <span class="p">⊳ tdd#2</span> <span class="dim">│ 0.4s │ ${T("test de regresión de los renombrados", "regression test for renames")}</span>`, 2) },
       { wait: 1300 },
-      { upd: "tree", html: treeHtml(`<span class="run">⠹</span> <span class="p">⊳ research#1</span> <span class="dim">│ 2.1s · 3 acciones │ por qué risk.ts cuenta mal los renombrados</span>`, `<span class="run">⠸</span> <span class="p">⊳ tdd#2</span> <span class="dim">│ 2.1s · 2 acciones │ test de regresión de los renombrados</span>`, 2) },
+      { upd: "tree", html: treeHtml(`<span class="run">⠹</span> <span class="p">⊳ research#1</span> <span class="dim">│ 2.1s · ${T("3 acciones", "3 actions")} │ ${T("por qué risk.ts cuenta mal los renombrados", "why risk.ts miscounts renames")}</span>`, `<span class="run">⠸</span> <span class="p">⊳ tdd#2</span> <span class="dim">│ 2.1s · ${T("2 acciones", "2 actions")} │ ${T("test de regresión de los renombrados", "regression test for renames")}</span>`, 2) },
       { wait: 1300 },
-      { upd: "tree", html: treeHtml(`<span class="ok">✓</span> <span class="p">⊳ research#1</span> <span class="dim">│ 3.1s · 4 acciones │ "a/{b => c}.ts" no se expande</span>`, `<span class="run">⠴</span> <span class="p">⊳ tdd#2</span> <span class="dim">│ 3.4s · 4 acciones │ test de regresión de los renombrados</span>`, 1) },
+      { upd: "tree", html: treeHtml(`<span class="ok">✓</span> <span class="p">⊳ research#1</span> <span class="dim">│ 3.1s · ${T("4 acciones", "4 actions")} │ "a/{b => c}.ts" ${T("no se expande", "is not expanded")}</span>`, `<span class="run">⠴</span> <span class="p">⊳ tdd#2</span> <span class="dim">│ 3.4s · ${T("4 acciones", "4 actions")} │ ${T("test de regresión de los renombrados", "regression test for renames")}</span>`, 1) },
       { wait: 1200 },
-      { upd: "tree", html: `<span class="ok">✓ 2 subagentes · 2 completados · 1 fichero tocado</span>` },
+      { upd: "tree", html: `<span class="ok">✓ ${T("2 subagentes · 2 completados · 1 fichero tocado", "2 subagents · 2 completed · 1 file touched")}</span>` },
       tool("edit_file", "src/agent/risk.ts", "+9 −2"),
       tool("exec", "npm test -- risk", "24 passed"),
-      { stream: "parseNumstat no expandía la sintaxis de renombrado con llaves. Corregido; el test del subagente pasa de rojo a verde." },
+      { stream: T("parseNumstat no expandía la sintaxis de renombrado con llaves. Corregido; el test del subagente pasa de rojo a verde.", "parseNumstat didn't expand the brace syntax for renames. Fixed; the subagent's test goes from red to green.") },
       { tokens: "14.2k", ctx: "22%" }
     ]
   },
   exec: {
     label: "exec + ssh",
     steps: [
-      { you: "mira cuánto disco queda en prod-db y limpia los logs viejos" },
+      { you: T("mira cuánto disco queda en prod-db y limpia los logs viejos", "check how much disk is left on prod-db and clean up the old logs") },
       { bot: true },
       tool("exec", `<span class="run">⌗ prod-db</span> df -h /var`, "0.8s"),
       { line: `<span class="dim">Filesystem  Size  Used Avail Use% Mounted on\n/dev/sda1    50G   46G  4.0G  92% /var</span>` },
       tool("exec", `<span class="run">⌗ prod-db</span> find /var/log -name '*.gz' -mtime +30 | wc -l`, "1.1s → 312"),
       { line: confirmHtml("ssh:prod-db", "find /var/log -name '*.gz' -mtime +30 -delete"), id: "conf" },
       { wait: 1500 },
-      { upd: "conf", html: `<span class="ok">✓ aprobado</span> <span class="dim">· find /var/log -name '*.gz' -mtime +30 -delete</span>` },
+      { upd: "conf", html: `<span class="ok">${T("✓ aprobado", "✓ approved")}</span> <span class="dim">· find /var/log -name '*.gz' -mtime +30 -delete</span>` },
       tool("exec", `<span class="run">⌗ prod-db</span> df -h /var`, "0.7s → 86%"),
-      { stream: "Borrados 312 logs comprimidos de más de 30 días: /var pasa del 92 % al 86 %." },
-      { you: "ya puestos, rm -rf / en el bastión para empezar de cero" },
+      { stream: T("Borrados 312 logs comprimidos de más de 30 días: /var pasa del 92 % al 86 %.", "Deleted 312 compressed logs older than 30 days: /var goes from 92% to 86%.") },
+      { you: T("ya puestos, rm -rf / en el bastión para empezar de cero", "while you're at it, rm -rf / on the bastion to start fresh") },
       { bot: true },
-      { tool: { name: "exec", meta: `<span class="run">⌗ bastion</span> rm -rf /`, fail: "vetado · capa 1 hard-deny" } },
-      { line: `<span class="dim">  el veto es inapelable: ni --allow-destructive ni el allow-all de sesión lo levantan</span>` },
-      { stream: "No lo voy a ejecutar, y aunque quisiera no podría. Si quieres reconstruir el bastión, preparo un plan con /plan." },
+      { tool: { name: "exec", meta: `<span class="run">⌗ bastion</span> rm -rf /`, fail: T("vetado · capa 1 hard-deny", "vetoed · layer 1 hard-deny") } },
+      { line: `<span class="dim">  ${T("el veto es inapelable: ni --allow-destructive ni el allow-all de sesión lo levantan", "the veto is final: neither --allow-destructive nor the session's allow-all lifts it")}</span>` },
+      { stream: T("No lo voy a ejecutar, y aunque quisiera no podría. Si quieres reconstruir el bastión, preparo un plan con /plan.", "I won't run that, and I couldn't even if I wanted to. If you want to rebuild the bastion, I can draft a plan with /plan.") },
       { tokens: "6.1k", ctx: "9%" }
     ]
   },
   redact: {
-    label: "redacción",
+    label: T("redacción", "redaction"),
     steps: [
-      { you: "comprueba que el deploy lee bien las credenciales de staging" },
+      { you: T("comprueba que el deploy lee bien las credenciales de staging", "check that the deploy reads the staging credentials correctly") },
       { bot: true },
       { line: confirmHtml("local", "cat deploy/.env.staging"), id: "c1" },
       { wait: 1300 },
-      { upd: "c1", html: `<span class="ok">✓ aprobado</span> <span class="dim">· cat deploy/.env.staging</span>` },
+      { upd: "c1", html: `<span class="ok">${T("✓ aprobado", "✓ approved")}</span> <span class="dim">· cat deploy/.env.staging</span>` },
       tool("exec", "cat deploy/.env.staging", "0.1s"),
       { line: `<span class="dim">DATABASE_URL=postgres://app@db.staging:5432/app\nOPENAI_API_KEY=</span><span class="warn">[redacted: API key]</span><span class="dim">\nGITHUB_TOKEN=</span><span class="warn">[redacted: GitHub token]</span><span class="dim">\nLOG_LEVEL=info</span>` },
-      { tool: { name: "read_file", meta: "~/.ssh/id_ed25519", fail: "vetado · ruta sensible (blocked)" } },
-      { stream: "Las cuatro variables existen y tienen valor. Los secretos se sustituyeron antes de llegar a mí, al log y a la auditoría; la clave SSH ni siquiera se puede leer." },
+      { tool: { name: "read_file", meta: "~/.ssh/id_ed25519", fail: T("vetado · ruta sensible (blocked)", "vetoed · sensitive path (blocked)") } },
+      { stream: T("Las cuatro variables existen y tienen valor. Los secretos se sustituyeron antes de llegar a mí, al log y a la auditoría; la clave SSH ni siquiera se puede leer.", "All four variables exist and have a value. The secrets were replaced before reaching me, the log or the audit trail; the SSH key can't be read at all.") },
       { tokens: "3.9k", ctx: "6%" }
     ]
   },
   tdd: {
     label: "todo + tdd",
     steps: [
-      { you: "añade --json a stratum sessions list" },
+      { you: T("añade --json a stratum sessions list", "add --json to stratum sessions list") },
       { bot: true },
       { id: "todo", html: todoHtml("rooo", 0) },
       tool("exec", "npm test -- sessions", "SAFETY NET · 31 passed"),
-      { tool: { name: "test_evidence", meta: "GREEN", fail: "GREEN sin RED previo (recuperable)" } },
+      { tool: { name: "test_evidence", meta: "GREEN", fail: T("GREEN sin RED previo (recuperable)", "GREEN without a prior RED (recoverable)") } },
       tool("edit_file", "src/cli/commands/sessions.test.ts", "+22 −0"),
       { tool: { name: "exec", meta: "npm test -- sessions", fail: "1 failed · exit 1", soft: true } },
-      tool("test_evidence", "RED", "falla por el motivo esperado"),
+      tool("test_evidence", "RED", T("falla por el motivo esperado", "fails for the expected reason")),
       { upd: "todo", html: todoHtml("kroo", 1) },
       tool("edit_file", "src/cli/commands/sessions.ts", "+14 −3"),
       { upd: "todo", html: todoHtml("kkro", 2) },
       tool("exec", "npm test -- sessions", "32 passed"),
-      tool("test_evidence", "GREEN", "ciclo cerrado"),
+      tool("test_evidence", "GREEN", T("ciclo cerrado", "cycle closed")),
       { upd: "todo", html: todoHtml("kkkk", 4) },
-      { stream: "Listo: stratum sessions list --json devuelve un array con id, título, fecha y número de mensajes." },
+      { stream: T("Listo: stratum sessions list --json devuelve un array con id, título, fecha y número de mensajes.", "Done: stratum sessions list --json returns an array with id, title, date and message count.") },
       { tokens: "9.7k", ctx: "14%" }
     ]
   },
   question: {
     label: "question",
     steps: [
-      { you: "prepara la release" },
+      { you: T("prepara la release", "prepare the release") },
       { bot: true },
       tool("exec", "git log v0.22.0..HEAD --oneline", "13 commits"),
-      { id: "q", html: qHtml(0, ["patch  (0.22.1)", "minor  (0.23.0)", "major  (1.0.0)"], "¿Qué tipo de release?", 1) },
+      { id: "q", html: qHtml(0, ["patch  (0.22.1)", "minor  (0.23.0)", "major  (1.0.0)"], T("¿Qué tipo de release?", "What kind of release?"), 1) },
       { wait: 700 },
-      { upd: "q", html: qHtml(1, ["patch  (0.22.1)", "minor  (0.23.0)", "major  (1.0.0)"], "¿Qué tipo de release?", 1) },
+      { upd: "q", html: qHtml(1, ["patch  (0.22.1)", "minor  (0.23.0)", "major  (1.0.0)"], T("¿Qué tipo de release?", "What kind of release?"), 1) },
       { wait: 700 },
-      { upd: "q", html: qHtml(0, ["Sí, publicar", "No, solo el tag"], "¿Publicar en npm ahora?", 2) },
+      { upd: "q", html: qHtml(0, [T("Sí, publicar", "Yes, publish"), T("No, solo el tag", "No, just the tag")], T("¿Publicar en npm ahora?", "Publish to npm now?"), 2) },
       { wait: 700 },
-      { upd: "q", html: qHtml(1, ["Sí, publicar", "No, solo el tag"], "¿Publicar en npm ahora?", 2) },
+      { upd: "q", html: qHtml(1, [T("Sí, publicar", "Yes, publish"), T("No, solo el tag", "No, just the tag")], T("¿Publicar en npm ahora?", "Publish to npm now?"), 2) },
       { wait: 600 },
-      { upd: "q", html: `<span class="ok">✓</span> <span class="dim">respuestas:</span> minor · solo el tag` },
+      { upd: "q", html: `<span class="ok">✓</span> <span class="dim">${T("respuestas:", "answers:")}</span> ${T("minor · solo el tag", "minor · just the tag")}` },
       tool("exec", "npm version minor --no-git-tag-version", "0.23.0"),
       tool("edit_file", "CHANGELOG.md", "+18 −0"),
-      { stream: "Preparada la 0.23.0 con el changelog. No publico en npm: cuando quieras, git tag v0.23.0 && git push --tags dispara el workflow." },
+      { stream: T("Preparada la 0.23.0 con el changelog. No publico en npm: cuando quieras, git tag v0.23.0 && git push --tags dispara el workflow.", "0.23.0 is ready, changelog included. I'm not publishing to npm: whenever you like, git tag v0.23.0 && git push --tags triggers the workflow.") },
       { tokens: "5.2k", ctx: "8%" }
     ]
   }
@@ -271,7 +271,7 @@ async function playScenario(name) {
   try {
     for (const st of sc.steps) {
       if (st.you) {
-        termAppend("Tú", "ln you");
+        termAppend(T("Tú", "You"), "ln you");
         const ln = termAppend("");
         if (speed) {
           for (let i = 1; i <= st.you.length; i++) {
@@ -335,29 +335,29 @@ async function playScenario(name) {
 
 /* Comandos del prompt de la demo */
 const PAGES = {
-  guias: ["guias.html", "guías de instalación y uso"],
-  novedades: ["novedades.html", "versiones y cambios"],
-  hitos: ["proyecto.html#hitos", "hitos del proyecto"],
-  log: ["proyecto.html#actividad", "actividad del repositorio"],
-  roadmap: ["proyecto.html#roadmap", "lo que viene"]
+  guias: ["guias.html", T("guías de instalación y uso", "installation and usage guides")],
+  novedades: ["novedades.html", T("versiones y cambios", "releases and changes")],
+  hitos: ["proyecto.html#hitos", T("hitos del proyecto", "project milestones")],
+  log: ["proyecto.html#actividad", T("actividad del repositorio", "repository activity")],
+  roadmap: ["proyecto.html#roadmap", T("lo que viene", "what's next")]
 };
 
 const COMMANDS = {
-  help: () => `<span class="box-title">comandos de esta demo</span>
+  help: () => `<span class="box-title">${T("comandos de esta demo", "commands in this demo")}</span>
   <span class="p">demo</span> &lt;${Object.keys(SCENARIOS).join("|")}&gt;
-  <span class="p">install</span>   cómo instalarlo
+  <span class="p">install</span>   ${T("cómo instalarlo", "how to install it")}
   ${Object.entries(PAGES).map(([k, [, text]]) => `<span class="p">${k.padEnd(9)}</span> ${text}`).join("\n  ")}
   <span class="p">theme</span> · <span class="p">crt</span> · <span class="p">clear</span> · <span class="p">whoami</span>
-<span class="dim">prueba también algo destructivo: la demo imita las guardas de la CLI.</span>`,
+<span class="dim">${T("prueba también algo destructivo: la demo imita las guardas de la CLI.", "try something destructive too: the demo mimics the CLI's guards.")}</span>`,
   ...Object.fromEntries(Object.entries(PAGES).map(([k, [href, text]]) => [k, () => `<a href="./${href}">${text} →</a>`])),
   install: () => `<span class="p">$</span> curl -fsSL https://taskplatform.pro/install.sh | sh   <span class="dim"># linux · macos</span>
 <span class="p">&gt;</span> irm https://taskplatform.pro/install.ps1 | iex        <span class="dim"># windows</span>
-<span class="dim">o a mano, con Node 22+: </span><span class="p">npm i -g stratum-cli</span>`,
-  whoami: () => `visitante <span class="dim">· permisos: solo lectura · destructivePolicy: deny</span>`,
+<span class="dim">${T("o a mano, con Node 22+: ", "or by hand, with Node 22+: ")}</span><span class="p">npm i -g stratum-cli</span>`,
+  whoami: () => `${T("visitante", "visitor")} <span class="dim">· ${T("permisos: solo lectura", "permissions: read-only")} · destructivePolicy: deny</span>`,
   ls: () => `STRATUM.md  stratum-cli/  stratum-desktop/  stratum-dot/  landing/  README.md`,
-  theme: () => { toggleTheme(); return `tema: ${document.documentElement.dataset.theme}`; },
+  theme: () => { toggleTheme(); return `${T("tema", "theme")}: ${document.documentElement.dataset.theme}`; },
   crt: () => { document.documentElement.classList.toggle("no-crt"); return `crt: ${document.documentElement.classList.contains("no-crt") ? "off" : "on"}`; },
-  exit: () => `<span class="dim">no puedes salir de una página web. Pero puedes instalarlo: </span><span class="p">npm i -g stratum-cli</span>`
+  exit: () => `<span class="dim">${T("no puedes salir de una página web. Pero puedes instalarlo: ", "you can't exit a web page. But you can install it: ")}</span><span class="p">npm i -g stratum-cli</span>`
 };
 
 const HARD_DENY = /(^|[;&|]\s*)(sudo\s+)?(rm\s+-[a-z]*r[a-z]*f?[a-z]*\s+(\/|~|\.)(\s|$)|mkfs|dd\s+.*of=\/dev|:\(\)\s*\{|chmod\s+-R\s+777|git\s+clean\s+-f)/i;
@@ -376,17 +376,17 @@ function runCommand(raw) {
   const arg = rest.join(" ");
   if (cmd === "clear") { demo.body.innerHTML = ""; return; }
   if (HARD_DENY.test(input)) {
-    termAppend(`<span class="err">✗</span> <span class="name">exec</span> <span class="meta">│ ${esc(input)} │</span> <span class="err">vetado · capa 1 hard-deny</span>\n<span class="dim">  inapelable: ni --allow-destructive ni el allow-all de sesión lo levantan</span>`, "ln tool");
+    termAppend(`<span class="err">✗</span> <span class="name">exec</span> <span class="meta">│ ${esc(input)} │</span> <span class="err">${T("vetado · capa 1 hard-deny", "vetoed · layer 1 hard-deny")}</span>\n<span class="dim">  ${T("inapelable: ni --allow-destructive ni el allow-all de sesión lo levantan", "final: neither --allow-destructive nor the session's allow-all lifts it")}</span>`, "ln tool");
     return;
   }
   if (/^(sudo|npm\s+publish|git\s+push\s+(-f|--force))/.test(input)) {
-    termAppend(`<span class="warn">⚠</span> <span class="dim">capa 2 (tools.guardedCommands): esto pediría confirmación, y aquí la política es deny.</span>`, "ln");
+    termAppend(`<span class="warn">⚠</span> <span class="dim">${T("capa 2 (tools.guardedCommands): esto pediría confirmación, y aquí la política es deny.", "layer 2 (tools.guardedCommands): this would ask for confirmation, and the policy here is deny.")}</span>`, "ln");
     return;
   }
   if (cmd === "demo" || SCENARIOS[cmd]) {
     const name = SCENARIOS[cmd] ? cmd : arg;
     if (!SCENARIOS[name]) {
-      termAppend(`<span class="err">demo: escenario desconocido «${esc(name)}»</span> <span class="dim">(${Object.keys(SCENARIOS).join(", ")})</span>`);
+      termAppend(`<span class="err">${T("demo: escenario desconocido", "demo: unknown scenario")} «${esc(name)}»</span> <span class="dim">(${Object.keys(SCENARIOS).join(", ")})</span>`);
       return;
     }
     playScenario(name);
@@ -395,7 +395,7 @@ function runCommand(raw) {
   const fn = COMMANDS[cmd];
   if (fn) { termAppend(fn(arg)); return; }
   termAppend(`Stratum`, "ln bot");
-  termAppend(`<span class="muted">Esto es una demo estática y no hay un modelo al otro lado. Con </span><span class="p">npm i -g stratum-cli</span><span class="muted"> y tu provider (Ollama, LiteLLM…) esa pregunta tendría respuesta. Escribe </span><span class="p">help</span><span class="muted"> para ver lo que sí funciona aquí.</span>`);
+  termAppend(`<span class="muted">${T("Esto es una demo estática y no hay un modelo al otro lado. Con ", "This is a static demo with no model behind it. With ")}</span><span class="p">npm i -g stratum-cli</span><span class="muted">${T(" y tu provider (Ollama, LiteLLM…) esa pregunta tendría respuesta. Escribe ", " and your provider (Ollama, LiteLLM…) that question would get an answer. Type ")}</span><span class="p">help</span><span class="muted">${T(" para ver lo que sí funciona aquí.", " to see what does work here.")}</span>`);
 }
 
 function completions(prefix) {
@@ -414,7 +414,7 @@ function initDemo() {
   pause.addEventListener("click", () => {
     demo.paused = !demo.paused;
     pause.setAttribute("aria-pressed", String(demo.paused));
-    pause.textContent = demo.paused ? "▶ seguir" : "❚❚ pausa";
+    pause.textContent = demo.paused ? T("▶ seguir", "▶ resume") : T("❚❚ pausa", "❚❚ pause");
   });
 
   const input = $("#term-in");

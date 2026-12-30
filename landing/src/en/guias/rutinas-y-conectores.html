@@ -1,0 +1,73 @@
+<!--{"description": "Schedule routines for Dot's assistant, connect Telegram and turn on connectors such as Home Assistant or Google."}-->
+<p class="intro">With the assistant running, you can give it access to your services, talk to it from your phone and hand it things that repeat.</p>
+<ul class="facts"><li><b>You need</b> the <a href="./asistente.html">assistant running</a> and the approval key</li></ul>
+
+<h2 id="conectores">Turn on a connector</h2>
+```terminal
+stratum connectors list
+```
+<p>There are connectors for the weather (Open-Meteo and Spain's AEMET), transport in Spain (Renfe and Madrid), Home Assistant, Google, Google Drive and Grocy. The weather and transport ones ask for nothing:</p>
+```terminal
+stratum connectors enable renfe
+```
+<p>The ones that need a key are set up first, always in the terminal:</p>
+```terminal
+stratum connectors setup home-assistant
+stratum connectors enable home-assistant
+```
+<p>You can also turn them on from Dot. They run in a separate box that the assistant can't access, so it can't see your keys. Anything that changes something, such as turning on a light, is confirmed.</p>
+<h3>Google</h3>
+<p>You need your own OAuth client, of type “Desktop app”, created in Google Cloud. Download its JSON and pass it like this:</p>
+```terminal
+stratum connectors setup google --client-file client.json
+```
+<p>It reads mail and prepares drafts, but never sends. It also handles tasks and calendar.</p>
+
+<h2 id="telegram">Talk over Telegram</h2>
+<ol>
+<li>In Telegram, create a bot with <b>@BotFather</b> and copy its token.</li>
+<li>Save it in Stratum. It won't be shown when you paste it:
+```terminal
+stratum channels telegram setup
+```
+</li>
+<li>Pair your chat and follow the instructions:
+```terminal
+stratum channels telegram pair
+```
+</li>
+</ol>
+<p>It is the same conversation as in Dot. Approvals reach you too, with buttons; the most delicate ones can only be approved in Dot. The bot doesn't answer anyone who isn't paired.</p>
+
+<h2 id="rutinas">Create a routine</h2>
+<p>The easiest way is to ask for it in the chat:</p>
+```Dot
+Every weekday at 8, tell me what the weather will be like
+and whether there are delays on my commuter train line.
+```
+<p>The assistant proposes it, and it doesn't exist until you approve it. You can also create it yourself:</p>
+```terminal
+stratum routines add --name "Good morning" --schedule "0 8 * * 1-5" \
+  --prompt "Tell me today's weather and the commuter train alerts."
+stratum routines list
+stratum routines run "Good morning"
+```
+<p>The schedule can be an interval, such as <code>30m</code> or <code>2h</code>, or a cron expression. If the machine was off at that time, that run is lost.</p>
+
+<h2 id="vigilantes">Be told when something changes</h2>
+<p>A watch checks a piece of data every so often without using the model, and only bothers you if the condition is met. Ask for it the same way, in the chat:</p>
+```Dot
+Tell me if the garage door has been open for more than 10 minutes.
+```
+<p><code>stratum watches checks</code> shows what can be watched with your connectors.</p>
+
+<h2 id="recordatorios">Reminders</h2>
+<p>“Remind me tomorrow at 10 to call the garage”. It tells you in Dot and on Telegram. Your reminders, routines and watches are together in <b>Today</b>.</p>
+
+<h2 id="voz">Voice notes</h2>
+<p>They are transcribed on your machine. The model has to be downloaded once, and takes up about 4 GB:</p>
+```terminal
+stratum voice download
+stratum config set voice.enabled true --global
+```
+<p>In Dot, hold <kbd>Ctrl+Alt+D</kbd>, talk and release: the text is left in the field for you to check. On Telegram, send a normal voice note.</p>

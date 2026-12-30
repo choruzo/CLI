@@ -1,0 +1,62 @@
+<!--{"description": "Install Stratum Dot, prepare the assistant's box and choose the approval key."}-->
+<p class="intro">Dot comes with an assistant that has its own computer: an isolated container we call <b>the box</b>. It runs whatever it needs there, without touching your machine.</p>
+<ul class="facts"><li><b>You need</b> the CLI with a <a href="./conectar-un-modelo.html">connected model</a>, and Podman or Docker</li><li><b>Works on</b> Windows and Linux</li></ul>
+
+<h2 id="instalar">1. Install Dot</h2>
+<div class="downloads" data-release="dot-v">
+<a class="btn btn-primary" data-asset="-setup.exe" href="https://github.com/choruzo/CLI/releases/tag/dot-v{{dot}}">Windows · .exe</a>
+<a class="btn" data-asset=".deb" href="https://github.com/choruzo/CLI/releases/tag/dot-v{{dot}}">Linux · .deb</a>
+<a class="btn" data-asset=".AppImage" href="https://github.com/choruzo/CLI/releases/tag/dot-v{{dot}}">Linux · .AppImage</a>
+<a class="btn" data-all href="https://github.com/choruzo/CLI/releases/tag/dot-v{{dot}}" target="_blank" rel="noreferrer">all downloads ↗</a>
+</div>
+<p>This is a preliminary version. On Windows, SmartScreen will warn you because the installer is unsigned: “More info” and “Run anyway”.</p>
+
+<h2 id="clave">2. Choose your approval key</h2>
+```terminal
+stratum approvals set-key
+```
+<p>It must have at least eight characters. Dot asks for it in a separate window when you are about to approve something. Without it you can talk, but not give permission.</p>
+
+<h2 id="caja">3. Prepare the box</h2>
+```terminal
+stratum config set box.enabled true --global
+stratum box start
+```
+<p>The first time takes a few minutes because it builds the image. If you have both Podman and Docker, it uses Podman.</p>
+<p>The box only sees its own disk and an exchange folder, <code>~/.stratum/companion/exchange</code>. Your documents and configuration stay out. It does have internet access.</p>
+
+<h2 id="comprobar">4. Check that everything is ready</h2>
+```terminal
+stratum doctor
+```
+<p>It checks the daemon, the box and the model. It only looks: if something fails, it tells you and you fix it.</p>
+
+<h2 id="hablar">5. Talk to it</h2>
+<p>Open Dot, go to <b>Chat</b> and ask for something that needs its box:</p>
+```Dot
+Download the table on this page and tell me which row has the highest value.
+```
+<p>It is always the same conversation: it carries on even if you close Dot. What it remembers is in <b>Memory</b>, where you can correct or delete it.</p>
+
+<h2 id="pantalla">Have it use its screen</h2>
+<p>The box has a desktop with a browser. To drive it, the model has to be able to see images, and that is declared by hand:</p>
+```~/.stratum/.stratumrc.json
+"provider": {
+  "providers": {
+    "<alias>": {
+      "models": {
+        "<model>": { "vision": { "coordinates": "pixels" } }
+      }
+    }
+  }
+}
+```
+<p>Add it to what you already have in that provider. Some models give positions from 0 to 1000; in that case, use <code>norm1000</code>.</p>
+<p>You can watch it live from Dot and stop it with <b>Stop</b>.</p>
+
+<h2 id="reiniciar">Stop the box or start from scratch</h2>
+```terminal
+stratum box status
+stratum box stop     # keeps its disk
+stratum box reset    # deletes the box and its disk
+```

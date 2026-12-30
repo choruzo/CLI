@@ -1,0 +1,48 @@
+<!--{"description": "Create agent profiles, delegate to subagents and write skills for Stratum CLI."}-->
+<p class="intro">A <b>profile</b> decides who does the task and with which tools. A <b>skill</b> explains how it's done. Both are text files you can keep with the project.</p>
+
+<h2 id="perfil">Create a profile</h2>
+<p>This one searches the code and can't modify it:</p>
+```.stratum/agents/investigate.md
+---
+description: Searches the code and summarises what it finds, with file and line.
+allowedTools: [read_file, glob, list_directory, grep]
+---
+Investigate without modifying anything. Return a short summary
+and cite each finding as `path:line`.
+```
+<p>The description matters: Stratum uses it to decide when to hand it something. If you save it in <code>~/.stratum/agents/</code>, it works for all your projects.</p>
+```terminal
+stratum agents list    # also shows the ones with an error
+```
+
+<h2 id="usar">Give it a task</h2>
+```stratum chat
+@investigate who still uses the old API?
+```
+<p>It works separately and gives you the summary, without filling your conversation with everything it read. <code>/subagents</code> shows what it did. Stratum can also split work on its own.</p>
+<p>To have one run the whole session, add <code>mode: all</code> to its header and turn it on with <code>/agent investigate</code>. <code>/agent off</code> goes back to normal.</p>
+
+<h2 id="paralelo">Several at once</h2>
+<p>By default they work one at a time. If your server can take more, raise it:</p>
+```terminal
+stratum config set agents.maxConcurrency 2
+```
+
+<h2 id="skill">Write a skill</h2>
+<p>If you find yourself explaining the same thing over and over, turn it into a skill:</p>
+```.stratum/skills/release/SKILL.md
+---
+name: release
+description: Use it when the user asks to publish a version.
+---
+1. Run the tests. If any fails, stop and say so.
+2. Update CHANGELOG.md with what changes for the people using it.
+3. Bump the version in package.json.
+4. Show the summary and wait for confirmation before creating the tag.
+```
+<p>Stratum only sees the name and description until it needs it. Write concrete steps and what it couldn't know by itself; leave the theory out.</p>
+```terminal
+stratum skills list
+```
+<p>A new skill is loaded in the next session.</p>

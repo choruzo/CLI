@@ -1,0 +1,24 @@
+<!--{"page":"guias","title":"Guides · Stratum","description":"Stratum guides: install it, connect a model, work with servers, and get the most out of Desktop and Dot."}-->
+    <header class="hero doc-hero">
+      <div class="wrap">
+        <h1 class="cmd doc-title">man stratum</h1>
+        <p class="lede">Each guide solves one thing, from start to finish.</p>
+        <label class="find">
+          <span class="p">grep</span>
+          <input id="guide-search" type="search" placeholder="ssh, ollama, production…" aria-label="Search the guides" />
+        </label>
+        <p class="find-count" id="guide-count" role="status"></p>
+      </div>
+    </header>
+
+    <main id="main" class="wrap">
+      <section id="tasks" class="tasks" aria-labelledby="h-tasks">
+        <h2 id="h-tasks">What do you want to do?</h2>
+        <div class="rows">
+        {{tareas}}
+        </div>
+      </section>
+      <div class="hub">
+      {{guias}}
+      </div>
+    </main>

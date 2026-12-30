@@ -1,0 +1,108 @@
+<!--{"page":"proyecto","title":"Project · Stratum","description":"The state of Stratum: figures, milestones, repository activity and what's next.","scripts":["data/commits-data.js","js/proyecto-en.js","js/proyecto.js"]}-->
+    <header class="hero doc-hero">
+      <div class="wrap">
+        <h1 class="page-title">Project</h1>
+        <p class="lede">Stratum from the inside: what has been done, what is being worked on and how we check that it works.</p>
+        <nav class="jump" aria-label="On this page"><a href="#hitos">milestones</a><a href="#actividad">activity</a><a href="#roadmap">what's next</a><a href="{{root}}control.html">evaluation and guards</a></nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="section" id="status" aria-labelledby="h-status">
+        <div class="wrap">
+          <h2 class="cmd" id="h-status" data-cmd="stratum status">stratum status</h2>
+          <div class="kpis" id="kpis">
+            <div class="kpi"><span class="k">npm version</span><span class="v" id="k-version">{{cli}}</span><span class="s" id="k-version-src">snapshot</span></div>
+            <div class="kpi"><span class="k">evaluation scenarios</span><span class="v">99</span><span class="s">87 passing · 12 skipped on Windows</span></div>
+            <div class="kpi"><span class="k">commits</span><span class="v" id="k-commits">—</span><span class="s" id="k-commits-30">— in 30 days</span></div>
+            <div class="kpi"><span class="k">lines</span><span class="v"><span class="add" id="k-add">+0</span></span><span class="s"><span class="del" id="k-del">−0</span> deleted</span></div>
+            <div class="kpi"><span class="k">tests</span><span class="v">6388</span><span class="s">469 files · vitest</span></div>
+            <div class="kpi"><span class="k">desktop</span><span class="v">{{desktop}}</span><span class="s">stratumd client · auto-update</span></div>
+            <div class="kpi"><span class="k">dot</span><span class="v">{{dot}} <span class="pre-tag">beta</span></span><span class="s">assistant · documents · voice</span></div>
+            <div class="kpi"><span class="k">last commit</span><span class="v" id="k-last">—</span><span class="s" id="k-last-sha">—</span></div>
+            <div class="kpi"><span class="k">project days</span><span class="v" id="k-days">—</span><span class="s">since 2026-05-27</span></div>
+          </div>
+          <p class="source-line" id="source-line">
+            <span class="dot"></span> data: local snapshot
+          </p>
+        </div>
+      </section>
+
+      <section class="section" id="hitos" aria-labelledby="h-hitos">
+        <div class="wrap">
+          <h2 class="cmd" id="h-hitos" data-cmd="git log --graph --oneline milestones">git log --graph --oneline milestones</h2>
+          <div class="progress-row">
+            <div class="progress" aria-label="CLI progress">
+              <span class="progress-label">cli</span>
+              <span class="bar" id="bar-cli"></span>
+              <span class="progress-num" id="num-cli"></span>
+            </div>
+            <div class="progress" aria-label="Desktop progress">
+              <span class="progress-label">desktop</span>
+              <span class="bar" id="bar-desktop"></span>
+              <span class="progress-num" id="num-desktop"></span>
+            </div>
+            <div class="progress" aria-label="Control plane and Dot progress">
+              <span class="progress-label">dot</span>
+              <span class="bar" id="bar-dot"></span>
+              <span class="progress-num" id="num-dot"></span>
+            </div>
+          </div>
+          <div class="filters" role="group" aria-label="Filter milestones" id="hito-filters">
+            <button type="button" class="chip on" data-f="all">--all</button>
+            <button type="button" class="chip" data-f="cli">--cli</button>
+            <button type="button" class="chip" data-f="desktop">--desktop</button>
+            <button type="button" class="chip" data-f="dot">--dot</button>
+            <button type="button" class="chip" data-f="next">--pending</button>
+          </div>
+          <ol class="graph" id="graph"></ol>
+        </div>
+      </section>
+
+      <section class="section" id="actividad" aria-labelledby="h-act">
+        <div class="wrap">
+          <h2 class="cmd" id="h-act" data-cmd="git log --stat --since=2026-05-27">git log --stat --since=2026-05-27</h2>
+
+          <div class="panel">
+            <div class="panel-head"><span>daily activity</span><span class="dim" id="heat-range"></span></div>
+            <div class="heat-wrap"><div class="heat" id="heat" role="img" aria-label="Heat map of commits per day"></div></div>
+            <div class="heat-legend"><span class="dim">less</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span class="dim">more</span></div>
+          </div>
+
+          <div class="split">
+            <div class="panel">
+              <div class="panel-head"><span>commits by type</span><span class="dim">conventional commits</span></div>
+              <div class="bars" id="type-bars"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><span>commits by month</span><span class="dim">+lines</span></div>
+              <div class="bars" id="month-bars"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span>latest commits <span class="dim">(in Spanish)</span></span>
+              <label class="grep">
+                <span class="p">grep</span>
+                <input id="commit-filter" type="search" placeholder="ssh, desktop, fix…" aria-label="Filter commits" />
+              </label>
+            </div>
+            <ul class="commits" id="commits"></ul>
+            <button class="tbtn more" id="commits-more" type="button">-- more --</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="roadmap" aria-labelledby="h-road">
+        <div class="wrap">
+          <h2 class="cmd" id="h-road" data-cmd="cat ROADMAP.md">cat ROADMAP.md</h2>
+          <p class="note">
+            The CLI is growing towards infrastructure. Incident diagnosis is the next thing to be released.
+          </p>
+          <div class="roadmap" id="roadmap-list"></div>
+        </div>
+      </section>
+
+      <div class="wrap dim small" id="generated"></div>
+    </main>

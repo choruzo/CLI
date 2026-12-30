@@ -1,0 +1,47 @@
+<!--{"description": "Investigate an incident with Stratum in read-only mode and keep a report with the evidence."}-->
+<div class="callout"><b>Coming in the next version.</b> It isn't in CLI {{cli}}, the one installed today. If you want to try it earlier, <a href="./instalar.html#codigo">install from source</a>.</div>
+<p class="intro">You describe the symptom and which machine it happens on. Stratum queries the system and the logs without changing anything, tests possible causes and keeps a report of what it saw.</p>
+<ul class="facts"><li><b>You need</b> a <a href="./ssh.html">connected server</a>, or to investigate your own machine</li></ul>
+
+<h2 id="describir">1. Describe the symptom</h2>
+```terminal
+stratum run --diagnose "ssh:prod-web has been slow since this morning. Investigate portal.service."
+```
+<p>Say three things: the machine, what you notice and since when. If you know which service is failing, name it exactly. For your own machine, start with <code>local</code>:</p>
+```terminal
+stratum run --diagnose "local What is using up the memory?"
+```
+<p>It also works with a container or a pod:</p>
+```terminal
+stratum run --diagnose "local Investigate the Docker container portal. It won't start."
+```
+<p>In the chat, use <code>/profile infra</code> and then <code>/diagnose</code>.</p>
+
+<h2 id="leer">2. Read the report</h2>
+<p>It is saved in <code>.stratum/incidents/</code>, in the folder you launched it from. It separates what was measured from what the model interprets. Each piece of data carries a number, <code>E1</code>, <code>E2</code>…, that points to the original excerpt.</p>
+<div class="tscroll"><table class="dtable">
+<thead><tr><th>Status</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td><code>open</code></td><td>In progress or interrupted</td></tr>
+<tr><td><code>closed</code></td><td>There is a <b>probable</b> cause, backed by at least one reading</td></tr>
+<tr><td><code>inconclusive</code></td><td>There wasn't enough data. The report says what was missing</td></tr>
+</tbody></table></div>
+<p>Check the excerpts before acting. A probable cause is not a certainty.</p>
+
+<h2 id="post-mortem">3. Ask for a post mortem</h2>
+<p>Add it to the request. The report will include the impact, how to check that it has recovered and a proposal so it doesn't happen again:</p>
+```terminal
+stratum run --diagnose "On ssh:prod-web the portal and the queue are failing. Investigate in parallel and write the post mortem."
+```
+
+<h2 id="reparar">4. Apply the fix yourself</h2>
+<p>The diagnosis repairs nothing. You can ask for a proposal with its rollback and decide whether to apply it. Afterwards, follow the recovery:</p>
+```terminal
+stratum incidents list
+stratum incidents verify --help
+stratum incidents report <id> --save
+```
+
+<h2 id="anteriores">Past incidents</h2>
+<p>If there have been similar cases in that project, Stratum compares them and suggests what to measure first. To have it ignore them, add “without using the incident memory” to the request.</p>
+<p>The <a href="https://github.com/choruzo/CLI/blob/main/stratum-cli/docs/diagnosis.md" target="_blank" rel="noreferrer">full documentation ↗</a>, in Spanish, covers several servers, Kubernetes and long-term tracking.</p>

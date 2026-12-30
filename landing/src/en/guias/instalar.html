@@ -1,0 +1,73 @@
+<!--{"description": "Install Stratum CLI and Desktop on Windows, Linux and macOS with the installer, with npm or from source."}-->
+<p class="intro">By the end you will have the <code>stratum</code> command and, if you want, a model already connected. The installer does both.</p>
+<ul class="facts"><li><b>You need</b> Node.js 22 or later; the installer offers it if it's missing</li><li><b>Works on</b> Windows, Linux and macOS</li></ul>
+
+<h2 id="instalador">1. Run the installer</h2>
+```Linux and macOS
+curl -fsSL https://taskplatform.pro/install.sh | sh
+```
+```Windows (PowerShell)
+irm https://taskplatform.pro/install.ps1 | iex
+```
+<p>It installs the CLI from npm and asks which model you want to use. Your answers go to <code>~/.stratum/.stratumrc.json</code>, which Desktop and Dot also use. If you already had that file, it leaves it alone.</p>
+<p>You can <a href="https://github.com/choruzo/CLI/tree/main/install" target="_blank" rel="noreferrer">read both scripts ↗</a> before running them.</p>
+<div class="callout"><b>For now, in Spanish.</b> The installer, the CLI and Desktop show their menus and messages in Spanish. Commands and options are the ones in these guides, and the agent answers in the language you write in.</div>
+
+<h2 id="comprobar">2. Check that it's there</h2>
+```terminal
+stratum --version
+stratum provider list
+```
+<p>The second command tells you whether the model responds. If you haven't connected one yet, go on to <a href="./conectar-un-modelo.html">Connect a model</a>.</p>
+
+<h2 id="npm">If you prefer npm</h2>
+```terminal
+npm install -g stratum-cli
+```
+<p>To try it without installing anything, use <code>npx stratum-cli chat</code>.</p>
+
+<h2 id="actualizar">Update</h2>
+<p>Run the installer again, or use npm:</p>
+```terminal
+npm install -g stratum-cli@latest
+```
+
+<h2 id="opciones">Install without questions</h2>
+<p>The installer takes options so you can do everything in one go. This example installs the CLI and Desktop, and connects Ollama:</p>
+```Linux and macOS
+curl -fsSL https://taskplatform.pro/install.sh | sh -s -- \
+  --desktop --yes --base-url http://localhost:11434/v1 --provider ollama
+```
+```Windows (PowerShell)
+& ([scriptblock]::Create((irm https://taskplatform.pro/install.ps1))) `
+  -Desktop -Yes -BaseUrl http://localhost:11434/v1 -Provider ollama
+```
+<div class="tscroll">
+<table class="dtable">
+  <thead><tr><th>Linux / macOS</th><th>Windows</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--desktop</code></td><td><code>-Desktop</code></td><td>Also installs Stratum Desktop and verifies its SHA-256</td></tr>
+    <tr><td><code>--no-cli</code></td><td><code>-NoCli</code></td><td>Doesn't install the CLI</td></tr>
+    <tr><td><code>--channel beta</code></td><td><code>-Channel beta</code></td><td>Beta channel instead of stable</td></tr>
+    <tr><td><code>--version</code>, <code>--desktop-version</code></td><td><code>-Version</code>, <code>-DesktopVersion</code></td><td>A specific version</td></tr>
+    <tr><td><code>--base-url</code>, <code>--provider</code>, <code>--model</code></td><td><code>-BaseUrl</code>, <code>-Provider</code>, <code>-Model</code></td><td>Adds the provider to the global configuration and makes it active</td></tr>
+    <tr><td><code>--api-key-env VAR</code></td><td><code>-ApiKeyEnv VAR</code></td><td>The key is saved as <code>${VAR}</code></td></tr>
+    <tr><td><code>--api-key</code></td><td><code>-ApiKey</code></td><td>Literal key: it is left in plain text in the file</td></tr>
+    <tr><td><code>--config path|url</code></td><td><code>-Config</code></td><td>Installs a ready-made <code>.stratumrc.json</code>, backing up the previous one</td></tr>
+    <tr><td><code>--no-config</code></td><td><code>-NoConfig</code></td><td>Doesn't ask about or touch the configuration</td></tr>
+    <tr><td><code>--yes</code></td><td><code>-Yes</code></td><td>Asks nothing</td></tr>
+    <tr><td><code>--dry-run</code></td><td><code>-DryRun</code></td><td>Shows what it would do without doing it</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Each option also has its own <code>STRATUM_INSTALL_*</code> environment variable.</p>
+
+<h2 id="codigo">From source</h2>
+```terminal
+git clone https://github.com/choruzo/CLI.git
+cd CLI/stratum-cli
+npm install
+npm run build
+npm link
+```
+<div class="callout"><b>Does an optional dependency fail?</b> Memory search uses native modules. If they can't be compiled, Stratum still works with a simpler search and you lose nothing you had saved.</div>

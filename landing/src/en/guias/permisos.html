@@ -1,0 +1,41 @@
+<!--{"description": "What Stratum runs without asking, what it confirms, what it always vetoes and how far its guards go."}-->
+<p class="intro">Stratum reads and searches on its own. For anything destructive it asks for permission, and there are operations it won't do even if you allow them.</p>
+
+<h2 id="tabla">What happens with each thing</h2>
+<div class="tscroll"><table class="dtable">
+<thead><tr><th>Decision</th><th>Examples</th></tr></thead>
+<tbody>
+<tr><td><span class="ok">✓</span> Doesn't ask</td><td>Reading files, searching, running tests, querying git</td></tr>
+<tr><td><span class="warn">?</span> Asks for permission</td><td>Deleting with <code>rm</code> or <code>find -delete</code>, <code>git push</code>, and commands that can't be fully read, such as <code>… | sh</code></td></tr>
+<tr><td><span class="del">✗</span> Never</td><td><code>rm -rf</code> on the root, your home folder or the current one; <code>mkfs</code>; <code>chmod -R 777</code>; reading private keys</td></tr>
+</tbody></table></div>
+<p>No option lifts the vetoes. Hiding the command with <code>sudo</code> or <code>sh -c</code> doesn't work either: what gets analysed is what is really going to run.</p>
+
+<h2 id="responder">How to answer</h2>
+<figure><button class="shot" type="button"><img src="../../assets/confirm.png" width="1296" height="828" alt="“Destructive operation” box, in Spanish, with the command that deletes a folder and the keys S, N and !" loading="lazy" /></button><figcaption>The box asks «¿Continuar?» (Continue?): S to continue, N to cancel, ! to allow everything.</figcaption></figure>
+<p>Read the command and the machine it is going to run on. Press <kbd>S</kbd> to approve it, <kbd>N</kbd> to deny it or <kbd>!</kbd> to allow everything in the session. A forced <code>git push</code> is always confirmed, even if you have allowed everything.</p>
+<p>If you deny it, the agent knows and looks for another way. Telling it why helps.</p>
+
+<h2 id="sin-nadie">When nobody is there</h2>
+<p>In a script or in continuous integration, <code>stratum run</code> denies whatever it would have to ask. You can decide beforehand:</p>
+```terminal
+stratum run --deny-destructive "…"     # denies without asking
+stratum run --allow-destructive "…"    # approves, except what is vetoed and what is always confirmed
+```
+
+<h2 id="secretos">What happens with your secrets</h2>
+<p>The keys and tokens it recognises in a command's output are replaced with <code>[redacted]</code> before reaching the model, the logs and the trace. It recognises the usual formats, not every possible one.</p>
+
+<h2 id="ajustar">Make it stricter or more convenient</h2>
+<ul>
+<li>For a session in which nothing should change, use <code>--read-only</code>.</li>
+<li>To treat each machine differently, define <a href="./produccion.html">environments</a>.</li>
+<li>If confirming every normal <code>git push</code> bothers you:</li>
+</ul>
+```terminal
+stratum config set tools.guardedCommands.gitPush allow
+```
+
+<h2 id="limites">How far it goes</h2>
+<p>The guards prevent the model's slips; they aren't an impassable barrier. They don't analyse, for example, a Python script that deletes files. For anything you can't afford to lose, use backups and an account with just the permissions it needs.</p>
+<p><a href="../control.html#guardas">Evaluation and guards</a> has the details of what is detected and how it is tested.</p>

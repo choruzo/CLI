@@ -1,0 +1,68 @@
+<!--{"description": "Where Stratum's configuration lives, how to change it and what each section of .stratumrc.json controls."}-->
+<p class="intro">Everything is kept in a JSON file. You can change it with commands, with a menu or by hand.</p>
+
+<h2 id="donde">Where it is</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>File</th><th>Scope</th></tr></thead>
+    <tbody>
+      <tr><td><code>~/.stratum/.stratumrc.json</code></td><td>Global: applies to every project and is the one Desktop uses</td></tr>
+      <tr><td><code>./.stratumrc.json</code></td><td>Project: merged over the global one, and wins if they conflict</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="cambiar">Change something</h2>
+```terminal
+stratum config                                      # interactive menu
+stratum config get provider.default
+stratum config set agents.maxConcurrency 2
+stratum config set box.enabled true --global        # only in the global file
+stratum config unset agents.maxConcurrency --global # back to the default
+```
+<p>The commands check the value before saving it. If you edit by hand and there is an error, Stratum tells you the file and the key on startup.</p>
+
+<h2 id="minimo">The smallest file</h2>
+```~/.stratum/.stratumrc.json
+{
+  "provider": {
+    "default": "local-ollama",
+    "providers": {
+      "local-ollama": {
+        "type": "openai-compatible",
+        "baseUrl": "http://localhost:11434/v1",
+        "apiKey": "ollama",
+        "model": "qwen3.5:9b"
+      }
+    }
+  }
+}
+```
+<p>To avoid writing a key, use the name of an environment variable: <code>"apiKey": "${OPENAI_API_KEY}"</code>. It is read on every start.</p>
+
+<h2 id="secciones">What is in each section</h2>
+<div class="tscroll">
+  <table class="dtable">
+    <thead><tr><th>Section</th><th>What it controls</th></tr></thead>
+    <tbody>
+      <tr><td><code>provider</code></td><td>Providers, default model, timeouts. The order decides which one is tried if the active one fails</td></tr>
+      <tr><td><code>memory</code></td><td>Paths for <code>STRATUM.md</code>, decisions and the semantic index; automatic extraction</td></tr>
+      <tr><td><code>tools</code></td><td>Confirmations, guarded commands, web search, auditing, secret redaction, <code>testCommand</code></td></tr>
+      <tr><td><code>mcp</code></td><td>MCP servers and start mode (<code>lazy</code> / <code>eager</code>)</td></tr>
+      <tr><td><code>agents</code></td><td>Default profile and parallel subagents (<code>maxConcurrency</code>)</td></tr>
+      <tr><td><code>ssh</code></td><td><a href="./ssh.html">Remote servers</a></td></tr>
+      <tr><td><code>environments</code></td><td><a href="./produccion.html">Rules per environment</a></td></tr>
+      <tr><td><code>session</code></td><td>Session profile (<code>auto</code>, <code>code</code>, <code>infra</code>, <code>full</code>) and plan retention</td></tr>
+      <tr><td><code>logging</code></td><td>Log level and file</td></tr>
+      <tr><td><code>desktop</code></td><td>Stratum Desktop preferences</td></tr>
+      <tr><td><code>box</code></td><td>The assistant's box. Only in the global configuration</td></tr>
+      <tr><td><code>voice</code></td><td>Voice notes. Only in the global configuration</td></tr>
+      <tr><td><code>trace</code></td><td>The <a href="./traza.html">trace</a> of each session and how long it is kept</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>The <a href="https://github.com/choruzo/CLI/blob/main/stratum-cli/.stratumrc.json.example" target="_blank" rel="noreferrer">example file ↗</a> has every key.</p>
+
+<h2 id="memoria">Project memory</h2>
+<p><code>STRATUM.md</code>, at the root of the project, holds the instructions loaded in every session. <code>stratum init</code> creates it and you can edit it. There is another one in <code>~/.stratum/STRATUM.md</code> for what applies to all your projects.</p>
+<p>Stratum also keeps individual decisions, such as “we use pnpm”, and looks them up when they are relevant. You see and delete them with <code>stratum memory</code>.</p>

@@ -226,9 +226,17 @@ const ROADMAP = [
     text: "Wrappers cloud y de virtualización con el contexto activo visible en la barra.",
     why: "lo más amplio y lo que más envejece" }
 ];
+/* En inglés, js/proyecto-en.js trae los textos de cada entrada, por su título en español. */
+const ENGLISH = window.__STRATUM_EN__;
+if (ENGLISH) {
+  for (const item of [...MILESTONES, ...NEWS, ...ROADMAP]) Object.assign(item, ENGLISH.items[item.title]);
+  for (const [number, details] of Object.entries(ENGLISH.prs)) PR_DETAILS[number] = details;
+}
+
 /* ═══ Utilidades ═══════════════════════════════════════════════════════════ */
 
-const fmt = (n) => Number(n).toLocaleString("es-ES");
+const LOCALE = T("es-ES", "en-GB");
+const fmt = (n) => Number(n).toLocaleString(LOCALE);
 const dayKey = (d) => {
   const x = new Date(d);
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
@@ -236,14 +244,14 @@ const dayKey = (d) => {
 
 function relTime(date) {
   const s = Math.round((Date.now() - new Date(date).getTime()) / 1000);
-  if (s < 60) return "hace un momento";
+  if (s < 60) return T("hace un momento", "just now");
   const m = Math.round(s / 60);
-  if (m < 60) return `hace ${m} min`;
+  if (m < 60) return T(`hace ${m} min`, `${m} min ago`);
   const h = Math.round(m / 60);
-  if (h < 24) return `hace ${h} h`;
+  if (h < 24) return T(`hace ${h} h`, `${h} h ago`);
   const d = Math.round(h / 24);
-  if (d < 31) return `hace ${d} d`;
-  return new Date(date).toLocaleDateString("es-ES");
+  if (d < 31) return T(`hace ${d} d`, `${d} d ago`);
+  return new Date(date).toLocaleDateString(LOCALE);
 }
 
 function commitType(subject = "") {
@@ -327,9 +335,9 @@ async function loadLive() {
   const src = $("#source-line");
   if (state.live) {
     src.classList.add("live");
-    src.innerHTML = `<span class="dot"></span> en vivo · api.github.com${state.liveNew ? ` · ${state.liveNew} commit(s) más recientes que el snapshot` : " · el snapshot está al día"}`;
+    src.innerHTML = `<span class="dot"></span> ${T("en vivo · api.github.com", "live · api.github.com")}${state.liveNew ? ` · ${state.liveNew}${T(" commit(s) más recientes que el snapshot", " commit(s) newer than the snapshot")}` : T(" · el snapshot está al día", " · the snapshot is up to date")}`;
   } else {
-    src.innerHTML = `<span class="dot"></span> sin conexión con GitHub · snapshot del ${new Date(state.generatedAt).toLocaleString("es-ES")}`;
+    src.innerHTML = `<span class="dot"></span> ${T("sin conexión con GitHub · snapshot del ", "GitHub unreachable · snapshot from ")}${new Date(state.generatedAt).toLocaleString(LOCALE)}`;
   }
   if (changed) {
     renderActivity();
@@ -355,7 +363,7 @@ function renderKpis() {
   const c = state.commits;
   const d30 = Date.now() - 30 * 864e5;
   countUp($("#k-commits"), c.length);
-  $("#k-commits-30").textContent = `${c.filter((x) => new Date(x.date).getTime() >= d30).length} en 30 días`;
+  $("#k-commits-30").textContent = `${c.filter((x) => new Date(x.date).getTime() >= d30).length}${T(" en 30 días", " in 30 days")}`;
   countUp($("#k-add"), c.reduce((a, x) => a + (x.add || 0), 0), "+");
   $("#k-del").textContent = "−" + fmt(c.reduce((a, x) => a + (x.del || 0), 0));
   const days = Math.floor((Date.now() - new Date(PROJECT_START).getTime()) / 864e5);
@@ -398,7 +406,7 @@ function renderHeatmap() {
     cells.push(`<i class="l${lvl}" data-tip="${k} · ${n} commit${n === 1 ? "" : "s"}" title="${k} · ${n} commit${n === 1 ? "" : "s"}"></i>`);
   }
   $("#heat").innerHTML = cells.join("");
-  $("#heat-range").textContent = `${PROJECT_START} → hoy · ${byDay.size} días activos`;
+  $("#heat-range").textContent = `${PROJECT_START}${T(" → hoy · ", " → today · ")}${byDay.size}${T(" días activos", " active days")}`;
 }
 
 function renderBars(root, rows, width = 26) {
@@ -427,7 +435,7 @@ function renderMonthBars() {
     e.add += c.add || 0;
     m.set(k, e);
   });
-  const names = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const names = [T("ene", "Jan"), T("feb", "Feb"), T("mar", "Mar"), T("abr", "Apr"), T("may", "May"), T("jun", "Jun"), T("jul", "Jul"), T("ago", "Aug"), T("sep", "Sep"), T("oct", "Oct"), T("nov", "Nov"), T("dic", "Dec")];
   const rows = [...m.entries()].sort().map(([k, e]) => ({
     label: `${names[Number(k.slice(5)) - 1]} ${k.slice(2, 4)}`,
     n: e.n,
@@ -456,19 +464,19 @@ function renderCommits() {
         const ls = c.add == null ? `<span class="dim">api</span>` : `<span class="add">+${fmt(c.add)}</span> <span class="del">−${fmt(c.del)}</span>`;
         return `<li>
           <a class="sha" href="https://github.com/${REPO}/commit/${c.sha}" target="_blank" rel="noreferrer">${c.sha.slice(0, 7)}</a>
-          <span class="when" title="${esc(new Date(c.date).toLocaleString("es-ES"))}">${relTime(c.date)}</span>
-          <span class="subj">${subj}${c.fresh ? `<span class="new-badge">nuevo</span>` : ""}</span>
+          <span class="when" title="${esc(new Date(c.date).toLocaleString(LOCALE))}">${relTime(c.date)}</span>
+          <span class="subj">${subj}${c.fresh ? `<span class="new-badge">${T("nuevo", "new")}</span>` : ""}</span>
           <span class="ls">${ls}</span>
         </li>`;
       }).join("")
-    : `<li><span class="dim">grep: sin coincidencias para «${esc(q)}»</span></li>`;
+    : `<li><span class="dim">${T("grep: sin coincidencias para", "grep: no matches for")} «${esc(q)}»</span></li>`;
   $("#commits-more").hidden = list.length <= commitLimit;
-  $("#commits-more").textContent = `-- más (${list.length - commitLimit}) --`;
+  $("#commits-more").textContent = `${T("-- más (", "-- more (")}${list.length - commitLimit}) --`;
 }
 
 /* ═══ Hitos ════════════════════════════════════════════════════════════════ */
 
-const STATUS_LABEL = { done: "hecho", current: "actual", wip: "implementado · sin publicar", next: "pendiente" };
+const STATUS_LABEL = { done: T("hecho", "done"), current: T("actual", "current"), wip: T("implementado · sin publicar", "implemented · unreleased"), next: T("pendiente", "pending") };
 
 function renderMilestones() {
   const cliDone = MILESTONES.filter((m) => m.track === "cli" && (m.status === "done" || m.status === "current")).length;
@@ -480,9 +488,9 @@ function renderMilestones() {
   const barW = window.innerWidth < 640 ? 18 : 40;
   const bar = (a, b) => `${asciiBar(a / b, barW)}<span class="rest">${"░".repeat(Math.max(0, barW - Math.ceil((a / b) * barW)))}</span>`;
   $("#bar-cli").innerHTML = bar(cliDone, cliTotal);
-  $("#num-cli").textContent = `${cliDone}/${cliTotal} hitos`;
+  $("#num-cli").textContent = `${cliDone}/${cliTotal} ${T("hitos", "milestones")}`;
   $("#bar-desktop").innerHTML = bar(deskDone, deskTotal);
-  $("#num-desktop").textContent = `${deskDone}/${deskTotal} (D0–D8 y PL)`;
+  $("#num-desktop").textContent = `${deskDone}/${deskTotal} ${T("(D0–D8 y PL)", "(D0–D8 and PL)")}`;
   $("#bar-dot").innerHTML = bar(dotDone, dotTotal);
   $("#num-dot").textContent = `${dotDone}/${dotTotal} (M0–M29)`;
 
@@ -494,7 +502,7 @@ function renderMilestones() {
         <summary>
           <span class="h-id">${esc(m.id)}</span>
           <span class="h-title">${esc(m.title)}</span>
-          <span class="h-tag ${m.status}">${m.status === "next" ? esc(m.date) : STATUS_LABEL[m.status]}</span>
+          <span class="h-tag ${m.status}">${STATUS_LABEL[m.status]}</span>
           ${m.release ? `<span class="h-tag current">${esc(m.release)}</span>` : ""}
           ${m.status === "next" ? "" : `<span class="h-date">${esc(m.date)}</span>`}
         </summary>
@@ -544,7 +552,7 @@ function renderNews() {
       <p>${esc(n.text)}</p>
       <pre class="pre">${esc(n.pre)}</pre>
       ${n.href ? `<a class="more" href="${esc(n.href)}">${esc(n.more)}</a>` : ""}
-      ${hits.length ? `<div class="stats">${hits.length} commit${hits.length > 1 ? "s" : ""} · <span class="add">+${fmt(add)}</span> líneas</div>` : ""}
+      ${hits.length ? `<div class="stats">${hits.length} commit${hits.length > 1 ? "s" : ""} · <span class="add">+${fmt(add)}</span> ${T("líneas", "lines")}</div>` : ""}
     </article>`;
   };
   $("#news").innerHTML = NEWS.slice(0, RECENT_NEWS).map(card).join("");
@@ -566,12 +574,12 @@ function renderNews() {
           <tbody>${det.table.slice(1).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : ""}
         </article>`;
       }).join("")
-    : `<p class="dim">Sin PRs en el snapshot. Ejecuta refresh-commits.ps1 con gh autenticado.</p>`;
+    : `<p class="dim">${T("Sin PRs en el snapshot. Ejecuta refresh-commits.ps1 con gh autenticado.", "No PRs in the snapshot. Run refresh-commits.ps1 with gh signed in.")}</p>`;
 }
 
 function renderRoadmap() {
   $("#roadmap-list").innerHTML = ROADMAP.map((r) => `<article class="road ${r.key ? "key" : ""} reveal">
-    <header><span class="h-id">${esc(r.id)}</span><span class="dim">${r.key ? "★ clave" : "previsto"}</span></header>
+    <header><span class="h-id">${esc(r.id)}</span><span class="dim">${r.key ? T("★ clave", "★ key") : T("previsto", "planned")}</span></header>
     <h4>${esc(r.title)}</h4><p>${esc(r.text)}</p><p class="why">${esc(r.why)}</p>
   </article>`).join("");
 }
@@ -587,11 +595,11 @@ if ($("#kpis")) {
   renderActivity();
   renderMilestones();
   renderRoadmap();
-  if (state.generatedAt) $("#generated").textContent = `snapshot generado ${new Date(state.generatedAt).toLocaleString("es-ES")}`;
+  if (state.generatedAt) $("#generated").textContent = `${T("snapshot generado ", "snapshot generated ")}${new Date(state.generatedAt).toLocaleString(LOCALE)}`;
   $("#commit-filter").addEventListener("input", () => { commitLimit = 15; renderCommits(); });
   $("#commits-more").addEventListener("click", () => { commitLimit += 20; renderCommits(); });
   loadLive().catch(() => {
-    $("#source-line").innerHTML = `<span class="dot"></span> sin conexión · snapshot local`;
+    $("#source-line").innerHTML = `<span class="dot"></span> ${T("sin conexión · snapshot local", "offline · local snapshot")}`;
   });
 }
 

@@ -1,8 +1,35 @@
 {
-  "generatedAt": "2026-12-30T15:25:08.7946357+01:00",
+  "generatedAt": "2026-12-30T16:24:50.8159591+01:00",
   "repository": "choruzo/CLI",
   "branch": "main",
   "commits": [
+    {
+      "sha": "505b271de269438dd673326ac2e2dafb72a9553b",
+      "date": "2026-12-30T16:24:34+01:00",
+      "author": "Javi_1",
+      "subject": "feat(landing): rehace las capturas de la CLI y pone al día demo, guías y cifras",
+      "add": 125,
+      "del": 88,
+      "files": 23
+    },
+    {
+      "sha": "37b3539ab25df23792f89b98de78b6aaa72647ab",
+      "date": "2026-12-30T15:31:58+01:00",
+      "author": "Javi_1",
+      "subject": "fix(landing): añade 404.html para no servir la portada en lugar de un script",
+      "add": 12,
+      "del": 3,
+      "files": 2
+    },
+    {
+      "sha": "260b7e7dd5a99e427dcbe5d80136c0a630433611",
+      "date": "2026-12-30T15:25:10+01:00",
+      "author": "Javi_1",
+      "subject": "feat(landing): aligera la portada y reparte el contenido en páginas y guías",
+      "add": 2875,
+      "del": 2485,
+      "files": 41
+    },
     {
       "sha": "155ca186c1403e793da950755feada047fbc2b25",
       "date": "2026-12-29T22:20:44+01:00",
@@ -4475,33 +4502,6 @@
       "add": 57,
       "del": 14,
       "files": 3
-    },
-    {
-      "sha": "67e75789e4234e7974ca2c3c6ea7f1370b329a1e",
-      "date": "2026-06-17T21:36:45+02:00",
-      "author": "Javi_1",
-      "subject": "feat(logging): implement structured logging with configurable levels and sinks",
-      "add": 1104,
-      "del": 6,
-      "files": 16
-    },
-    {
-      "sha": "515e7c1a9b999a8fe262bd5ca2db586c16145991",
-      "date": "2026-06-17T20:58:09+02:00",
-      "author": "Javi_1",
-      "subject": "feat: implement MCP diagnostic logging and integrate with McpManager",
-      "add": 78,
-      "del": 2,
-      "files": 2
-    },
-    {
-      "sha": "78b7ca4be4ff2a9aee1d9c9bed39b86b17f7f5de",
-      "date": "2026-06-17T20:55:00+02:00",
-      "author": "Javi_1",
-      "subject": "feat: capture stderr from MCP server to improve UI cleanliness and diagnostics",
-      "add": 26,
-      "del": 0,
-      "files": 1
     }
   ],
   "tags": [
