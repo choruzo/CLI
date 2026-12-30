@@ -60,7 +60,7 @@ function renderLogo() {
 
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-const planHtml = (st, done) => {
+const planHtml = (st, done, gate = false) => {
   const icon = { todo: `<span class="dim">○</span>`, run: `<span class="run">◐</span>`, ok: `<span class="ok">✓</span>` };
   const steps = [
     "Sustituir console.log por getLogger('cli') en run.ts y chat.ts",
@@ -68,22 +68,35 @@ const planHtml = (st, done) => {
     "Exponer --log-level en los comandos que aún no lo tienen",
     "Ejecutar npm test y corregir lo que rompa"
   ];
-  return `<div class="box accent"><span class="box-title">Plan · ${done}/4</span>\n${steps.map((s, i) => `${icon[st[i]]} ${i + 1}  ${esc(s)}`).join("\n")}</div>`;
+  const list = steps.map((x, i) => `  ${icon[st[i]]} <span class="muted">${i + 1}. ${esc(x)}</span>`).join("\n");
+  return gate
+    ? `<div class="box accent"><span class="box-title">Plan propuesto</span>\n\n${list}\n\n  <span class="p">[ A ]</span> aprobar <span class="run">[ E ]</span> editar <span class="err">[ R ]</span> rechazar</div>`
+    : `<div class="box"><span class="dim">Plan · ${done}/4</span>\n${list}</div>`;
 };
 
-const treeHtml = (a, b, final) => `<div class="box"><span class="box-title">Subagentes · ${final ? "2/2 completados" : "en curso"}</span>
-${a}
-${b}${final ? `\n<span class="dim">──────────────────────────────────────</span>\n<span class="dim">2 subagentes · 14.2k tokens · 6.4s</span>` : ""}</div>`;
+const treeHtml = (a, b, active) => `<span class="box-title">◮ delegando 2 subagentes</span> <span class="dim">· ${active}/2 activos (maxConcurrency 2) · /subagents para ver su ventana</span>
+<span class="dim">├─</span>  ${a}
+<span class="dim">└─</span>  ${b}`;
 
 const todoHtml = (s, n) => {
   const i = { o: `<span class="dim">○</span>`, r: `<span class="run">◐</span>`, k: `<span class="ok">✓</span>` };
   const t = ["Test de --json en sessions list", "Serializar SessionSummary", "Flag --json en el comando", "Documentar en --help"];
-  return `<div class="box"><span class="box-title">Tareas · ${n}/4</span>\n${t.map((x, k) => `${i[s[k]]} ${esc(x)}`).join("\n")}</div>`;
+  return `<div class="box"><span class="dim">▾ Todo · ${n}/4 · ctrl+t ocultar</span>\n${t.map((x, k) => `  ${i[s[k]]} <span class="muted">${k + 1}. ${esc(x)}</span>`).join("\n")}</div>`;
 };
 
-const qHtml = (idx, sel, opts, title, n) => `<div class="box accent"><span class="box-title">? ${esc(title)}</span>  <span class="dim">${n}/2</span>
+const qHtml = (sel, opts, title, n) => `<div class="box accent"><span class="box-title">Preguntas del agente</span>  <span class="dim">·  ${n}/2</span>
+
+  ${esc(title)}
+
 ${opts.map((o, k) => (k === sel ? `<span class="sel">❯ ${esc(o)}</span>` : `  ${esc(o)}`)).join("\n")}
-<span class="dim">↑↓ elegir · Enter confirmar · Esc omitir</span></div>`;
+<span class="dim">  ↑↓ seleccionar · Enter responder · Esc omitir las preguntas</span></div>`;
+
+// El mismo cuadro que pinta la CLI (DestructiveConfirm.tsx).
+const confirmHtml = (target, cmd, all = true) => `<div class="box accent"><span class="box-title">⚠ Operación destructiva</span>
+
+  exec [${target}]: ${esc(cmd)}
+
+  <span class="dim">¿Continuar?</span> <span class="p">[ S ]</span> continuar <span class="err">[ N ]</span> cancelar${all ? ` <span class="warn">[ ! ]</span> permitir todo` : ""}</div>`;
 
 const tool = (name, meta, extra = "") => ({ tool: { name, meta, extra } });
 
@@ -97,10 +110,8 @@ const SCENARIOS = {
       tool("glob", "src/cli/commands/**/*.ts", "14 ficheros"),
       tool("grep", "console\\.log", "23 coincidencias · 6 ficheros"),
       tool("read_file", "src/logging/index.ts", "118 líneas"),
-      { id: "plan", html: planHtml(["todo", "todo", "todo", "todo"], 0), d: 300 },
-      { line: `<span class="dim">[Enter] aprobar  [d] detalle  [n] rechazar  [A] aprobar todo</span>`, id: "gate" },
+      { id: "plan", html: planHtml(["todo", "todo", "todo", "todo"], 0, true), d: 300 },
       { wait: 1400 },
-      { upd: "gate", html: `<span class="ok">✓ plan aprobado</span> <span class="dim">— pasando a ejecución</span>` },
       { mode: `<span class="badge exec">▸ EXEC</span>` },
       { upd: "plan", html: planHtml(["run", "todo", "todo", "todo"], 0) },
       tool("edit_file", "src/cli/commands/run.ts", "+12 −9"),
@@ -110,9 +121,9 @@ const SCENARIOS = {
       { upd: "plan", html: planHtml(["ok", "ok", "run", "todo"], 2) },
       tool("edit_file", "src/cli/index.ts", "+3 −0"),
       { upd: "plan", html: planHtml(["ok", "ok", "ok", "run"], 3) },
-      tool("exec", "npm test", "1587 passed · 30.2s"),
+      tool("exec", "npm test", "6388 passed · 30.2s"),
       { upd: "plan", html: planHtml(["ok", "ok", "ok", "ok"], 4) },
-      { stream: "Hecho: 23 console.log migrados a getLogger en 6 ficheros y --log-level disponible en todos los comandos. Los 1587 tests siguen en verde." },
+      { stream: "Hecho: 23 console.log migrados a getLogger en 6 ficheros y --log-level disponible en todos los comandos. Los 6388 tests siguen en verde." },
       { tokens: "18.4k", ctx: "31%" }
     ]
   },
@@ -122,13 +133,13 @@ const SCENARIOS = {
       { you: "investiga por qué risk.ts cuenta mal los renombrados y arréglalo con un test" },
       { bot: true },
       { stream: "Lo reparto: un subagente investiga y otro prepara el test de regresión en paralelo." },
-      { id: "tree", html: treeHtml(`<span class="run">◆</span> research#1 <span class="warn">▶</span> <span class="run">running</span>  <span class="dim">grep "=>" src/agent/risk.ts</span>`, `<span class="dim">◆ tdd#2        queued</span>`) },
-      { wait: 1100 },
-      { upd: "tree", html: treeHtml(`<span class="run">◆</span> research#1   <span class="run">running</span>  <span class="dim">read_file src/agent/risk.ts</span>`, `<span class="run">◆</span> tdd#2      <span class="warn">▶</span> <span class="run">running</span>  <span class="dim">exec npm test -- risk</span>`) },
+      { id: "tree", html: treeHtml(`<span class="run">⠋</span> <span class="p">⊳ research#1</span> <span class="dim">│ 0.4s │ por qué risk.ts cuenta mal los renombrados</span>`, `<span class="run">⠙</span> <span class="p">⊳ tdd#2</span> <span class="dim">│ 0.4s │ test de regresión de los renombrados</span>`, 2) },
       { wait: 1300 },
-      { upd: "tree", html: treeHtml(`<span class="ok">✓</span> research#1   <span class="ok">completed</span> <span class="dim">3.1s · "a/{b => c}.ts no se expande"</span>`, `<span class="run">◆</span> tdd#2      <span class="warn">▶</span> <span class="run">running</span>  <span class="dim">test_evidence RED ✓</span>`) },
+      { upd: "tree", html: treeHtml(`<span class="run">⠹</span> <span class="p">⊳ research#1</span> <span class="dim">│ 2.1s · 3 acciones │ por qué risk.ts cuenta mal los renombrados</span>`, `<span class="run">⠸</span> <span class="p">⊳ tdd#2</span> <span class="dim">│ 2.1s · 2 acciones │ test de regresión de los renombrados</span>`, 2) },
+      { wait: 1300 },
+      { upd: "tree", html: treeHtml(`<span class="ok">✓</span> <span class="p">⊳ research#1</span> <span class="dim">│ 3.1s · 4 acciones │ "a/{b => c}.ts" no se expande</span>`, `<span class="run">⠴</span> <span class="p">⊳ tdd#2</span> <span class="dim">│ 3.4s · 4 acciones │ test de regresión de los renombrados</span>`, 1) },
       { wait: 1200 },
-      { upd: "tree", html: treeHtml(`<span class="ok">✓</span> research#1   <span class="ok">completed</span> <span class="dim">3.1s · "a/{b => c}.ts no se expande"</span>`, `<span class="ok">✓</span> tdd#2        <span class="ok">completed</span> <span class="dim">6.4s · test en rojo listo</span>`, true) },
+      { upd: "tree", html: `<span class="ok">✓ 2 subagentes · 2 completados · 1 fichero tocado</span>` },
       tool("edit_file", "src/agent/risk.ts", "+9 −2"),
       tool("exec", "npm test -- risk", "24 passed"),
       { stream: "parseNumstat no expandía la sintaxis de renombrado con llaves. Corregido; el test del subagente pasa de rojo a verde." },
@@ -143,7 +154,7 @@ const SCENARIOS = {
       tool("exec", `<span class="run">⌗ prod-db</span> df -h /var`, "0.8s"),
       { line: `<span class="dim">Filesystem  Size  Used Avail Use% Mounted on\n/dev/sda1    50G   46G  4.0G  92% /var</span>` },
       tool("exec", `<span class="run">⌗ prod-db</span> find /var/log -name '*.gz' -mtime +30 | wc -l`, "1.1s → 312"),
-      { line: `<div class="box accent"><span class="warn">⚠ confirmación requerida</span> <span class="dim">· ssh:prod-db tiene confirmAll</span>\n  find /var/log -name '*.gz' -mtime +30 -delete\n<span class="dim">[y] aprobar  [n] denegar  [!] permitir todo en la sesión</span></div>`, id: "conf" },
+      { line: confirmHtml("ssh:prod-db", "find /var/log -name '*.gz' -mtime +30 -delete"), id: "conf" },
       { wait: 1500 },
       { upd: "conf", html: `<span class="ok">✓ aprobado</span> <span class="dim">· find /var/log -name '*.gz' -mtime +30 -delete</span>` },
       tool("exec", `<span class="run">⌗ prod-db</span> df -h /var`, "0.7s → 86%"),
@@ -161,7 +172,7 @@ const SCENARIOS = {
     steps: [
       { you: "comprueba que el deploy lee bien las credenciales de staging" },
       { bot: true },
-      { line: `<div class="box accent"><span class="warn">⚠ ruta sensible</span> <span class="dim">· nivel confirm</span>\n  exec cat deploy/.env.staging\n<span class="dim">[y] aprobar  [n] denegar</span></div>`, id: "c1" },
+      { line: confirmHtml("local", "cat deploy/.env.staging"), id: "c1" },
       { wait: 1300 },
       { upd: "c1", html: `<span class="ok">✓ aprobado</span> <span class="dim">· cat deploy/.env.staging</span>` },
       tool("exec", "cat deploy/.env.staging", "0.1s"),
@@ -197,19 +208,19 @@ const SCENARIOS = {
     steps: [
       { you: "prepara la release" },
       { bot: true },
-      tool("exec", "git log v0.4.0..HEAD --oneline", "13 commits"),
-      { id: "q", html: qHtml(0, 0, ["patch  (0.4.1)", "minor  (0.5.0)", "major  (1.0.0)"], "¿Qué tipo de release?", 1) },
+      tool("exec", "git log v0.22.0..HEAD --oneline", "13 commits"),
+      { id: "q", html: qHtml(0, ["patch  (0.22.1)", "minor  (0.23.0)", "major  (1.0.0)"], "¿Qué tipo de release?", 1) },
       { wait: 700 },
-      { upd: "q", html: qHtml(0, 1, ["patch  (0.4.1)", "minor  (0.5.0)", "major  (1.0.0)"], "¿Qué tipo de release?", 1) },
+      { upd: "q", html: qHtml(1, ["patch  (0.22.1)", "minor  (0.23.0)", "major  (1.0.0)"], "¿Qué tipo de release?", 1) },
       { wait: 700 },
-      { upd: "q", html: qHtml(1, 0, ["Sí, publicar", "No, solo el tag"], "¿Publicar en npm ahora?", 2) },
+      { upd: "q", html: qHtml(0, ["Sí, publicar", "No, solo el tag"], "¿Publicar en npm ahora?", 2) },
       { wait: 700 },
-      { upd: "q", html: qHtml(1, 1, ["Sí, publicar", "No, solo el tag"], "¿Publicar en npm ahora?", 2) },
+      { upd: "q", html: qHtml(1, ["Sí, publicar", "No, solo el tag"], "¿Publicar en npm ahora?", 2) },
       { wait: 600 },
       { upd: "q", html: `<span class="ok">✓</span> <span class="dim">respuestas:</span> minor · solo el tag` },
-      tool("exec", "npm version minor --no-git-tag-version", "0.5.0"),
+      tool("exec", "npm version minor --no-git-tag-version", "0.23.0"),
       tool("edit_file", "CHANGELOG.md", "+18 −0"),
-      { stream: "Preparada la 0.5.0 con el changelog. No publico en npm: cuando quieras, git tag v0.5.0 && git push --tags dispara el workflow." },
+      { stream: "Preparada la 0.23.0 con el changelog. No publico en npm: cuando quieras, git tag v0.23.0 && git push --tags dispara el workflow." },
       { tokens: "5.2k", ctx: "8%" }
     ]
   }
@@ -260,7 +271,7 @@ async function playScenario(name) {
   try {
     for (const st of sc.steps) {
       if (st.you) {
-        termAppend("You", "ln you");
+        termAppend("Tú", "ln you");
         const ln = termAppend("");
         if (speed) {
           for (let i = 1; i <= st.you.length; i++) {
@@ -397,7 +408,7 @@ function initDemo() {
   $("#scenario-tabs").innerHTML = Object.entries(SCENARIOS)
     .map(([k, v]) => `<button type="button" role="tab" data-s="${k}" aria-selected="false">${esc(v.label)}</button>`)
     .join("");
-  $$("#scenario-tabs button").forEach((b) => b.addEventListener("click", () => { demo.auto = true; playScenario(b.dataset.s); }));
+  $$("#scenario-tabs button").forEach((b) => b.addEventListener("click", () => { demo.auto = true; demo.started = true; playScenario(b.dataset.s); }));
 
   const pause = $("#demo-pause");
   pause.addEventListener("click", () => {

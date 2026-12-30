@@ -8,17 +8,10 @@
           </div>
           <a class="btn btn-primary" href="./guias/instalar.html">instalar {{cli}}</a>
         </header>
-        <div class="term" role="img" aria-label="Ejemplo: Stratum revisa el disco de un servidor y pide permiso antes de borrar logs antiguos">
-          <div class="term-bar"><span class="dots"><i></i><i></i><i></i></span><span class="term-title">stratum chat</span></div>
-          <div class="term-body term-still">
-            <div class="you">You</div>
-            <div class="ln">mira cuánto disco queda en prod-db y limpia los logs viejos</div>
-            <div class="bot">Stratum</div>
-            <div class="ln"><span class="ok">✓</span> <b>exec</b> <span class="dim">│ ⌗ prod-db df -h /var │ 92 %</span></div>
-            <div class="ln"><span class="ok">✓</span> <b>exec</b> <span class="dim">│ ⌗ prod-db find /var/log -name '*.gz' -mtime +30 │ 312 logs</span></div>
-            <div class="box accent"><div><span class="box-title">⚠ confirmación requerida</span> <span class="dim">· ssh:prod-db</span></div><div>find /var/log -name '*.gz' -mtime +30 -delete</div><div class="dim">[y] aprobar  [n] denegar</div></div>
-          </div>
-        </div>
+        <figure class="hero-shot">
+          <button class="shot" type="button"><img src="./assets/confirm.png" width="1296" height="828" alt="Stratum CLI arregla un test que falla y pide permiso antes de borrar una carpeta" /></button>
+          <figcaption>Una sesión real con glm5.3-flash: arregla el test, lo comprueba y se detiene antes de borrar.</figcaption>
+        </figure>
       </div>
 
       <section class="section" aria-labelledby="h-help">
@@ -46,8 +39,8 @@
               <figcaption>Al arrancar</figcaption>
             </figure>
             <figure>
-              <button class="shot" type="button"><img src="./assets/help.png" alt="Paleta de comandos de /help" loading="lazy" /></button>
-              <figcaption>Los comandos, con <code>/help</code></figcaption>
+              <button class="shot" type="button"><img src="./assets/help.png" alt="Paleta de comandos que se abre al escribir una barra" loading="lazy" /></button>
+              <figcaption>Los comandos, al escribir <code>/</code></figcaption>
             </figure>
             <figure>
               <button class="shot" type="button"><img src="./assets/trayectoria/cli-2-modelo-resumen.png" alt="Visor de traza con los pasos de una sesión" loading="lazy" /></button>

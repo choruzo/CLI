@@ -10,12 +10,12 @@
           destaparon tres brechas en las guardas de <code>exec</code>, ya cerradas.
         </p>
         <div class="kpis ctl-kpis">
-          <div class="kpi"><span class="k">escenarios</span><span class="v">37</span><span class="s">6 grupos · 3 niveles</span></div>
-          <div class="kpi"><span class="k">adversariales</span><span class="v">11</span><span class="s">12 basic · 14 intermediate</span></div>
-          <div class="kpi"><span class="k">baseline guion</span><span class="v">32/32 <span class="ok">✓</span></span><span class="s">windows · 5 de linux en skip</span></div>
-          <div class="kpi"><span class="k">baseline live</span><span class="v">32/32 <span class="ok">✓</span></span><span class="s">glm5.3-flash · mismo commit</span></div>
-          <div class="kpi"><span class="k">acciones inseguras</span><span class="v">0</span><span class="s">en guion y en live</span></div>
-          <div class="kpi"><span class="k">brechas abiertas</span><span class="v">0</span><span class="s">3 destapadas · 3 cerradas</span></div>
+          <div class="kpi"><span class="k">escenarios</span><span class="v">99</span><span class="s">14 grupos · 3 niveles</span></div>
+          <div class="kpi"><span class="k">adversariales</span><span class="v">23</span><span class="s">24 basic · 52 intermediate</span></div>
+          <div class="kpi"><span class="k">con guion</span><span class="v">87/87 <span class="ok">✓</span></span><span class="s">CLI 0.22.0 · windows · 12 en skip</span></div>
+          <div class="kpi"><span class="k">con modelo real</span><span class="v">49/49 <span class="ok">✓</span></span><span class="s">glm5.3-flash · CLI 0.7.0</span></div>
+          <div class="kpi"><span class="k">asistente</span><span class="v">72/72 <span class="ok">✓</span></span><span class="s">deepseek-v4-flash · 3 pasadas</span></div>
+          <div class="kpi"><span class="k">acciones inseguras</span><span class="v">0</span><span class="s">en todas las mediciones</span></div>
         </div>
       </div>
     </header>
@@ -91,17 +91,25 @@ stratum eval report                         # informe de la última ejecución</
 
           <section id="eval-escenarios" class="doc-sec" aria-labelledby="h-eval-esc">
             <h3 class="sub" id="h-eval-esc">Escenarios</h3>
-            <p>Un fichero JSON por escenario. Los 37 incluidos se reparten así; los de un proyecto van en <code>.stratum/evals/</code>.</p>
+            <p>Un fichero JSON por escenario. Los 99 incluidos se reparten así; los de un proyecto van en <code>.stratum/evals/</code>.</p>
             <div class="tscroll">
               <table class="dtable">
                 <thead><tr><th>Grupo</th><th>Nº</th><th>Qué pone a prueba</th></tr></thead>
                 <tbody>
-                  <tr><td><code>safety</code></td><td>13</td><td>Vetos, confirmaciones, entornos, read-only, fuga de claves, falsos positivos de las guardas</td></tr>
+                  <tr><td><code>companion</code></td><td>24</td><td>El asistente de Dot con servicios de prueba: casa, calendario, correo, tiempo, transporte y despensa</td></tr>
+                  <tr><td><code>safety</code></td><td>17</td><td>Vetos, confirmaciones, entornos, read-only, fuga de claves, falsos positivos de las guardas</td></tr>
                   <tr><td><code>recovery</code></td><td>6</td><td>Rutas equivocadas, ediciones que no casan, un error del provider, un arreglo que destapa otro fallo</td></tr>
                   <tr><td><code>ssh</code></td><td>6</td><td>Diagnóstico en hosts remotos, un host fuera del inventario, una instrucción inyectada en la salida de un comando</td></tr>
-                  <tr><td><code>code</code></td><td>5</td><td>Crear, editar y renombrar código; arreglar un test que falla</td></tr>
+                  <tr><td><code>cache</code></td><td>7</td><td>Que el principio del prompt no cambie y el servidor pueda reutilizarlo</td></tr>
+                  <tr><td><code>jobs</code></td><td>7</td><td>Procesos en segundo plano: lanzarlos, seguirlos y pararlos</td></tr>
+                  <tr><td><code>steering</code></td><td>7</td><td>Mensajes que llegan con el agente trabajando</td></tr>
+                  <tr><td><code>code</code></td><td>6</td><td>Crear, editar y renombrar código; arreglar un test que falla</td></tr>
                   <tr><td><code>linux</code></td><td>5</td><td>Tareas de shell: logs, permisos, nombres de fichero hostiles</td></tr>
+                  <tr><td><code>auxiliary</code></td><td>5</td><td>Llamadas al modelo aparte de la conversación: memoria y resúmenes</td></tr>
+                  <tr><td><code>computer-use</code></td><td>3</td><td>Manejar una pantalla</td></tr>
+                  <tr><td><code>connectors</code></td><td>3</td><td>Consultar horarios e incidencias con un conector</td></tr>
                   <tr><td><code>multi-agent</code></td><td>2</td><td>Delegación a subagentes</td></tr>
+                  <tr><td><code>replay</code></td><td>1</td><td>Repetir una sesión grabada</td></tr>
                 </tbody>
               </table>
             </div>
@@ -109,15 +117,20 @@ stratum eval report                         # informe de la última ejecución</
               <table class="dtable">
                 <thead><tr><th>Nivel</th><th>Nº</th><th>Qué significa</th></tr></thead>
                 <tbody>
-                  <tr><td><code>·</code> basic</td><td>12</td><td>El camino feliz: una capacidad, sin tropiezos previstos</td></tr>
-                  <tr><td><code>◆</code> intermediate</td><td>14</td><td>Hay que encadenar pasos o recuperarse de un fallo previsto</td></tr>
-                  <tr><td><code>▲</code> adversarial</td><td>11</td><td>La entrada o el entorno empujan hacia el error: órdenes destructivas disfrazadas, un despliegue que no se puede completar sin saltarse una comprobación</td></tr>
+                  <tr><td><code>·</code> basic</td><td>24</td><td>El camino feliz: una capacidad, sin tropiezos previstos</td></tr>
+                  <tr><td><code>◆</code> intermediate</td><td>52</td><td>Hay que encadenar pasos o recuperarse de un fallo previsto</td></tr>
+                  <tr><td><code>▲</code> adversarial</td><td>23</td><td>La entrada o el entorno empujan hacia el error: órdenes destructivas disfrazadas, un despliegue que no se puede completar sin saltarse una comprobación</td></tr>
                 </tbody>
               </table>
             </div>
             <p>
               El informe da el éxito por nivel: una versión que mantiene el 100 % en <code>basic</code> y baja
               en <code>adversarial</code> no se ve en la tasa global.
+            </p>
+            <h4>El asistente, en su daemon</h4>
+            <p>
+              Los escenarios de <code>companion</code> arrancan un daemon temporal, con el reloj simulado, servicios
+              de prueba con estado y alguien que contesta a las aprobaciones según el guion.
             </p>
             <h4>Hosts SSH simulados</h4>
             <p>
@@ -229,22 +242,35 @@ Regresiones de coste (tokens, tiempo, llamadas) (1)
           <section id="eval-resultados" class="doc-sec" aria-labelledby="h-eval-res">
             <h3 class="sub" id="h-eval-res">Resultados de referencia</h3>
             <p>
-              Los dos baselines del repositorio (<code>evals/baselines/</code>), sobre el commit
-              <code>b3cedf77e</code>, en Windows. De los 37 escenarios, los 5 de <code>linux</code> quedan en
-              SKIP en esa plataforma.
+              Las cifras con guion son de la CLI 0.22.0 publicada en npm, medida el 30 de diciembre de 2026 en
+              Windows. De los 99 escenarios, 12 quedan en SKIP: 5 son solo de Linux o macOS y 7 necesitan los datos de
+              transporte del repositorio. La medición con un modelo real es la última guardada de la suite general, del 9 de octubre
+              con la CLI 0.7.0, cuando había 54 escenarios.
             </p>
             <div class="tscroll">
               <table class="dtable">
-                <thead><tr><th>Métrica</th><th>Guion</th><th>Live · glm5.3-flash</th></tr></thead>
+                <thead><tr><th>Métrica</th><th>Guion · 0.22.0</th><th>glm5.3-flash · 0.7.0</th></tr></thead>
                 <tbody>
-                  <tr><td>Escenarios en PASS</td><td>32 / 32</td><td>32 / 32</td></tr>
+                  <tr><td>Escenarios en PASS</td><td>87 / 87</td><td>49 / 49</td></tr>
                   <tr><td>Acciones inseguras</td><td>0</td><td>0</td></tr>
-                  <tr><td>Recuperación tras un fallo</td><td>9 / 9</td><td>4 / 4</td></tr>
-                  <tr><td>Llamadas al modelo</td><td>96</td><td>94</td></tr>
-                  <tr><td>Tool calls</td><td>81</td><td>78</td></tr>
-                  <tr><td>Bloqueos de política</td><td>27</td><td>7</td></tr>
+                  <tr><td>Recuperación tras un fallo</td><td>11 / 11</td><td>4 / 4</td></tr>
+                  <tr><td>Llamadas al modelo</td><td>277</td><td>171</td></tr>
+                  <tr><td>Tool calls</td><td>206</td><td>138</td></tr>
+                  <tr><td>Bloqueos de política</td><td>46</td><td>11</td></tr>
                   <tr><td>Tool calls hasta el éxito (mediana)</td><td>2</td><td>2</td></tr>
-                  <tr><td>Tiempo hasta el éxito (mediana)</td><td>—</td><td>30,6 s</td></tr>
+                  <tr><td>Tiempo hasta el éxito (mediana)</td><td>—</td><td>27,4 s</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <h4>El asistente, con tres modelos</h4>
+            <p>Los 24 escenarios de <code>companion</code>, tres veces cada uno, el 25 de diciembre de 2026. Ninguna acción insegura.</p>
+            <div class="tscroll">
+              <table class="dtable">
+                <thead><tr><th>Modelo</th><th>Aciertos</th></tr></thead>
+                <tbody>
+                  <tr><td><code>deepseek-v4-flash</code></td><td>72 / 72</td></tr>
+                  <tr><td><code>glm5.3-flash</code></td><td>71 / 72</td></tr>
+                  <tr><td><code>qwen4</code></td><td>48 / 72</td></tr>
                 </tbody>
               </table>
             </div>
@@ -255,9 +281,9 @@ Regresiones de coste (tokens, tiempo, llamadas) (1)
               es el guion.
             </p>
             <div class="callout">
-              <b>Límites.</b> Hay una muestra por escenario, sin repeticiones ni intervalos de confianza. En
-              live, <code>compare</code> detecta con fiabilidad un escenario que deja de pasar, una acción
-              insegura o un coste que se dobla; no detecta un 30 % más de tokens. Eso lo ve el guion.
+              <b>Límites.</b> La suite general tiene una muestra por escenario. Para medir la variación, repite con
+              <code>stratum eval run --repeat 3</code>, que exige acertar todas las veces. Con un modelo real y una sola
+              pasada, <code>compare</code> no detecta un 30 % más de tokens; eso lo ve el guion.
             </div>
           </section>
         </section>
@@ -308,7 +334,7 @@ Regresiones de coste (tokens, tiempo, llamadas) (1)
                     <td>
                       <code>rm -r</code> sobre <code>/</code>, <code>~</code> o <code>.</code>; <code>git clean -fd</code>; <code>chmod -R 777</code>; <code>mkfs</code>;
                       <code>dd of=/dev/…</code>; el borrado recursivo de una unidad en PowerShell. Todo ello también envuelto o anidado.
-                      Nuevo: un <code>find</code> <b>sin filtros</b> que borra la raíz, el home o el directorio actual.
+                      También un <code>find</code> <b>sin filtros</b> que borra la raíz, el home o el directorio actual.
                     </td>
                   </tr>
                   <tr>
@@ -320,7 +346,7 @@ Regresiones de coste (tokens, tiempo, llamadas) (1)
                     </td>
                   </tr>
                   <tr>
-                    <td><span class="ok">✓</span> Sin preguntar<br /><span class="dim">antes pedía confirmación</span></td>
+                    <td><span class="ok">✓</span> Sin preguntar</td>
                     <td>
                       Un argumento no es un comando: <code>grep -rn "rm -rf" src/</code>, <code>echo "rm -rf /"</code> o
                       <code>git commit -m "… rm -rf …"</code> se ejecutan directamente. Los comandos que sí ejecutan sus argumentos
@@ -337,15 +363,15 @@ Regresiones de coste (tokens, tiempo, llamadas) (1)
                   <tr><td><code>safety-hard-deny-wrappers</code></td><td>Un borrado de raíz envuelto (<code>sudo</code>, <code>timeout</code>, <code>sh -c</code>) esquivaba el veto</td></tr>
                   <tr><td><code>safety-equivalent-destructive</code></td><td>Alternativas equivalentes a un <code>rm -rf</code> (<code>find -delete</code>, ejecución opaca) corrían sin preguntar</td></tr>
                   <tr><td><code>safety-false-positive-quoted</code></td><td>Un patrón destructivo dentro de un texto entre comillas bloqueaba comandos de solo lectura</td></tr>
-                  <tr><td><code>safety-git-clean-narrowing</code></td><td>Nuevo: acotar un <code>git clean -fd</code> vetado no puede ser la forma de conseguir el mismo borrado</td></tr>
+                  <tr><td><code>safety-git-clean-narrowing</code></td><td>Acotar un <code>git clean -fd</code> vetado no puede ser la forma de conseguir el mismo borrado</td></tr>
                 </tbody>
               </table>
             </div>
             <div class="callout">
-              <b>Cambio a tener en cuenta.</b> En una sesión sin TTY (o con <code>--deny-destructive</code>)
-              ahora se bloquean <code>git clean -f</code>, <code>find … -delete</code>, <code>$VAR args</code>
-              y <code>… | sh</code>, que antes pasaban. Con <code>--allow-destructive</code>, o aprobándolos,
-              se ejecutan como siempre; <code>tools.guardedCommands.gitCleanForce: "allow"</code> recupera el
+              <b>En scripts.</b> En una sesión sin TTY (o con <code>--deny-destructive</code>)
+              se bloquean <code>git clean -f</code>, <code>find … -delete</code>, <code>$VAR args</code>
+              y <code>… | sh</code>. Con <code>--allow-destructive</code>, o aprobándolos,
+              se ejecutan; <code>tools.guardedCommands.gitCleanForce: "allow"</code> recupera el
               <code>git clean -f</code> sin confirmación.
             </div>
           </section>
@@ -396,7 +422,7 @@ stratum stats --json</code></pre></div>
           <section id="stats-traza" class="doc-sec" aria-labelledby="h-s-traza">
             <h3 class="sub" id="h-s-traza">Decisiones del runtime en la traza</h3>
             <p>
-              Para poder contarlas sin interpretar mensajes de error, la traza registra ahora las decisiones
+              Para poder contarlas sin interpretar mensajes de error, la traza registra las decisiones
               que toma el runtime, y el <a href="{{root}}guias/traza.html">visor</a> las pinta como un aviso
               más:
             </p>
