@@ -8,6 +8,8 @@
 // Cada fuente empieza con un comentario JSON con sus datos y sigue con el cuerpo.
 // Marcas admitidas: {{root}} (ruta a la raíz), {{cli}}, {{desktop}}, {{dot}} (versiones),
 // {{fecha}} y {{resumen}} (última versión), {{guias}} y {{tareas}} (índice de guías).
+// 404.html es imprescindible: sin ella, Pages responde a un fichero que falta con la
+// portada y un 200, y el navegador la guarda como si fuera el script.
 // El build falla si queda una marca sin resolver o un enlace interno roto.
 
 import { createHash } from "node:crypto";
@@ -47,9 +49,9 @@ const attr = (s) => s.replace(/<[^>]+>/g, "").replaceAll("&", "&amp;").replaceAl
 const SOON = `<span class="pre-tag">próxima versión</span>`;
 
 // Cloudflare sirve CSS y JS con max-age: la versión en la URL es un hash del
-// contenido, así que solo cambia cuando cambian los ficheros.
+// contenido, así que solo cambia cuando cambian los ficheros (o este build).
 const hash = createHash("sha1");
-for (const f of ["styles.css", ...fs.readdirSync(path.join(HERE, "js")).sort().map((f) => `js/${f}`), "data/commits-data.js"]) hash.update(read(f));
+for (const f of ["build.mjs", "styles.css", ...fs.readdirSync(path.join(HERE, "js")).sort().map((f) => `js/${f}`), "data/commits-data.js"]) hash.update(read(f));
 const VERSION = hash.digest("hex").slice(0, 10);
 
 function parse(file) {
@@ -169,7 +171,7 @@ for (const f of STATIC) fs.cpSync(path.join(HERE, f), path.join(DIST, f), { recu
 const pages = new Map();
 for (const f of fs.readdirSync(path.join(HERE, "src/pages"))) {
   const src = parse(`src/pages/${f}`);
-  pages.set(f, fill(layout({ ...src, root: "./" }), "./"));
+  pages.set(f, fill(layout({ root: "./", ...src }), src.root ?? "./"));
 }
 const flat = GUIDES.flatMap((g) => g.items.map((it) => ({ it, g })));
 flat.forEach(({ it, g }, i) => {
