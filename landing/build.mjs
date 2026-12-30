@@ -14,6 +14,8 @@
 // Los textos en inglés de guias.mjs están en guias.en.mjs y los de js/proyecto.js, en
 // js/proyecto-en.js. Una página en español lleva a su versión en inglés a quien no tiene
 // el español como primer idioma del navegador, salvo que haya elegido idioma en la barra.
+// Los estilos, scripts e imágenes salen con un hash de su contenido en el nombre
+// (styles.1a2b3c4d5e.css): en src/ se escriben sin él. También genera sitemap.xml y robots.txt.
 // El build falla si queda una marca sin resolver, un enlace interno roto o algo sin traducir.
 
 import { createHash } from "node:crypto";
@@ -88,12 +90,6 @@ const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewB
 
 const attr = (s) => s.replace(/<[^>]+>/g, "").replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
-// Cloudflare sirve CSS y JS con max-age: la versión en la URL es un hash del
-// contenido, así que solo cambia cuando cambian los ficheros (o este build).
-const hash = createHash("sha1");
-for (const f of ["build.mjs", "styles.css", ...fs.readdirSync(path.join(HERE, "js")).sort().map((f) => `js/${f}`), "data/commits-data.js"]) hash.update(read(f));
-const VERSION = hash.digest("hex").slice(0, 10);
-
 function parse(file) {
   const m = read(file).match(/^<!--(\{[\s\S]*?\})-->\n([\s\S]*)$/);
   if (!m) throw new Error(`${file}: falta el comentario JSON inicial.`);
@@ -114,18 +110,22 @@ const pickLanguage = (href) => `
       })();
     </script>`;
 
+// Dirección pública de una página: Pages las sirve sin .html.
+const url = (lang, name) => `${SITE}/${lang === "en" ? "en/" : ""}${name.replace(/(^index)?\.html$/, "")}`;
+
 // `root` es la raíz del idioma de la página; `base`, la de la web (estilos, scripts, imágenes).
 function layout({ lang, name, page, root, base, title, description, scripts = [], body }) {
   const t = TEXT[lang];
   const nav = NAV.map(([id, href, label], i) =>
     `<li><a href="${root}${href}"${id === page ? ' class="active" aria-current="page"' : ""}>${i}:${(lang === "en" && NAV_EN[id]) || label}</a></li>`).join("\n        ");
-  const js = ["js/base.js", ...scripts].map((s) => `<script src="${base}${s}?v=${VERSION}" defer></script>`).join("\n    ");
+  const js = ["js/base.js", ...scripts].map((s) => `<script src="${base}${s}" defer></script>`).join("\n    ");
   const lost = name === "404.html";
   const twin = `${base}${lang === "en" ? "" : "en/"}${lost ? "index.html" : name}`;
-  const url = (prefix) => `${SITE}/${prefix}${name.replace(/(^index)?\.html$/, "")}`;
   const alternates = lost ? "" : `
-    <link rel="alternate" hreflang="es" href="${url("")}" />
-    <link rel="alternate" hreflang="en" href="${url("en/")}" />`;
+    <link rel="canonical" href="${url(lang, name)}" />
+    <link rel="alternate" hreflang="es" href="${url("es", name)}" />
+    <link rel="alternate" hreflang="en" href="${url("en", name)}" />
+    <link rel="alternate" hreflang="x-default" href="${url("es", name)}" />`;
   const other = lang === "en"
     ? `<a class="tbtn" id="lang-toggle" href="${twin}?lang=es" hreflang="es" lang="es" aria-label="Ver en español">es</a>`
     : `<a class="tbtn" id="lang-toggle" href="${twin}" hreflang="en" lang="en" aria-label="View in English">en</a>`;
@@ -141,7 +141,7 @@ function layout({ lang, name, page, root, base, title, description, scripts = []
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="${base}styles.css?v=${VERSION}" />
+    <link rel="stylesheet" href="${base}styles.css" />
   </head>
   <body data-page="${page}">
     <a class="skip" href="#main">${t.skip}</a>
@@ -256,7 +256,46 @@ for (const lang of ["es", "en"]) {
     pages.set(dir + name, fill(layout({ lang, name, page: "guias", root: "../", base: `../${up}`, title: `${it.title} · Stratum`, description: src.description, body }), "../", lang));
   });
 }
+
+/* ─── Nombres con hash ─────────────────────────────────────────── */
+
+// Cloudflare deja que el navegador guarde CSS, JS e imágenes varias horas. Con el hash en
+// el nombre, una página nunca carga el fichero de otra versión: o es el suyo o no está
+// (y un 404 no se guarda). Con `?v=`, mientras se propagaba una publicación, el fichero
+// antiguo se guardaba con la dirección del nuevo.
+const hashed = new Map();
+for (const f of fs.readdirSync(DIST, { recursive: true })) {
+  const file = f.replaceAll("\\", "/");
+  if (!/\.(css|js|png|jpe?g|webp|gif|svg)$/.test(file)) continue;
+  const sum = createHash("sha1").update(fs.readFileSync(path.join(DIST, file))).digest("hex").slice(0, 10);
+  const name = file.replace(/(\.\w+)$/, `.${sum}$1`);
+  fs.renameSync(path.join(DIST, file), path.join(DIST, name));
+  hashed.set(file, name);
+}
+const resolve = (from, rel) => rel.startsWith("/") ? rel.slice(1) : path.posix.join(path.posix.dirname(from), rel);
+for (const [name, html] of pages) {
+  pages.set(name, html.replace(/((?:href|src)=")([^"#?:]+)"/g, (all, pre, rel) => {
+    const to = hashed.get(resolve(name, rel));
+    return to ? `${pre}${path.posix.join(path.posix.dirname(rel), path.posix.basename(to)).replace(/^(?![./])/, "./")}"` : all;
+  }));
+}
 for (const [name, html] of pages) fs.writeFileSync(path.join(DIST, name), html);
+
+/* ─── Mapa del sitio ───────────────────────────────────────────── */
+
+const listed = [...pages.keys()].filter((n) => !n.startsWith("en/") && n !== "404.html");
+const entry = (lang, name) => `  <url>
+    <loc>${url(lang, name)}</loc>
+    <xhtml:link rel="alternate" hreflang="es" href="${url("es", name)}"/>
+    <xhtml:link rel="alternate" hreflang="en" href="${url("en", name)}"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="${url("es", name)}"/>
+  </url>`;
+fs.writeFileSync(path.join(DIST, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${["es", "en"].flatMap((lang) => listed.map((n) => entry(lang, n))).join("\n")}
+</urlset>
+`);
+fs.writeFileSync(path.join(DIST, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 
 /* ─── Comprobar enlaces internos y anclas ──────────────────────── */
 
@@ -265,7 +304,7 @@ const ids = (html) => new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m
 function check(from, href) {
   const [file, anchor] = href.split("#");
   const rel = file.split("?")[0];
-  const target = !rel ? from : rel.startsWith("/") ? rel.slice(1) : path.posix.join(path.posix.dirname(from), rel);
+  const target = !rel ? from : resolve(from, rel);
   if (!pages.has(target)) {
     if (!fs.existsSync(path.join(DIST, target))) broken.push(`${from} → ${href}`);
   } else if (anchor && !ids(pages.get(target)).has(anchor)) broken.push(`${from} → ${href} (falta el ancla)`);
@@ -295,4 +334,4 @@ if (broken.length) {
   process.exit(1);
 }
 
-console.log(`${pages.size} páginas en landing/dist (?v=${VERSION}).`);
+console.log(`${pages.size} páginas en landing/dist, ${hashed.size} ficheros con hash y ${listed.length * 2} direcciones en el mapa.`);
